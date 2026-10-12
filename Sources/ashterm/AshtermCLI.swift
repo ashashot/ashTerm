@@ -1,0 +1,243 @@
+import AshCore
+import Darwin
+import Foundation
+
+let help = """
+ashterm — debug CLI for the ashTerm core
+
+USAGE:
+  ashterm ps [--here] [--tty NAME] [--watch [SECONDS]]
+      Processes grouped by terminal session, with CPU, memory, ports and git.
+      --here     only the session this command runs in
+      --tty      only the given tty, e.g. ttys009
+      --watch    redraw every N seconds (default 2)
+  ashterm tree [PID]
+      Process subtree of PID (default: the calling shell).
+  ashterm git [PATH]
+      Git status of PATH (default: current directory).
+"""
+
+// MARK: - Output helpers
+
+let useColor = isatty(STDOUT_FILENO) != 0
+let home = FileManager.default.homeDirectoryForCurrentUser.path
+
+func style(_ text: String, _ code: String) -> String {
+    useColor ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
+}
+
+func terminalWidth() -> Int {
+    var size = winsize()
+    guard ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0, size.ws_col > 0 else { return 120 }
+    return Int(size.ws_col)
+}
+
+func abbreviate(_ path: String) -> String {
+    path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+}
+
+func formatBytes(_ bytes: UInt64) -> String {
+    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
+}
+
+func formatPorts(_ ports: [ListeningPort]) -> String {
+    Array(Set(ports.map(\.port))).sorted().map { ":\($0)" }.joined(separator: " ")
+}
+
+func truncate(_ text: String, to width: Int) -> String {
+    guard width > 1 else { return "" }
+    return text.count <= width ? text : String(text.prefix(width - 1)) + "…"
+}
+
+func pad(_ text: String, to width: Int) -> String {
+    text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
+}
+
+func commandLabel(_ process: ProcessRecord) -> String {
+    guard let arguments = process.arguments, arguments.count > 1 else { return process.displayName }
+    return ([process.displayName] + arguments.dropFirst().map(abbreviate)).joined(separator: " ")
+}
+
+func gitSummary(_ status: GitStatus) -> String {
+    var parts = ["⎇ " + (status.branch ?? "detached@" + (status.headCommit?.prefix(7) ?? "?"))]
+    if status.isLinkedWorktree { parts.append("(worktree)") }
+    if status.ahead > 0 { parts.append("↑\(status.ahead)") }
+    if status.behind > 0 { parts.append("↓\(status.behind)") }
+    if status.staged > 0 { parts.append("+\(status.staged)") }
+    if status.modified > 0 { parts.append("~\(status.modified)") }
+    if status.untracked > 0 { parts.append("?\(status.untracked)") }
+    if status.conflicted > 0 { parts.append("!\(status.conflicted)") }
+    return parts.joined(separator: " ")
+}
+
+// MARK: - Rendering
+
+struct Renderer {
+    let tree: ProcessTree
+    let width = terminalWidth()
+    private var gitCache: [String: GitStatus?] = [:]
+
+    init(tree: ProcessTree) {
+        self.tree = tree
+    }
+
+    mutating func git(for directory: String?) -> GitStatus? {
+        guard let directory else { return nil }
+        if let cached = gitCache[directory] { return cached }
+        let status = GitInspector.status(at: directory)
+        gitCache[directory] = status
+        return status
+    }
+
+    mutating func render(_ group: SessionGroup) -> String {
+        var header = [style(group.key.description, "1")]
+        let directory = group.shell?.workingDirectory
+        if let directory { header.append(abbreviate(directory)) }
+        if let status = git(for: directory) { header.append(style(gitSummary(status), "33")) }
+        header.append("\(group.processes.count) proc")
+        header.append(String(format: "CPU %.1f%%", group.cpuPercent))
+        header.append("MEM " + formatBytes(group.footprintBytes))
+        let ports = formatPorts(group.listeningPorts)
+        if !ports.isEmpty { header.append(style(ports, "36")) }
+
+        var lines = [header.joined(separator: " · ")]
+        let members = Set(group.processes.map(\.pid))
+        for (index, root) in group.roots.enumerated() {
+            lines += renderSubtree(root, prefix: "", isLast: index == group.roots.count - 1, members: members)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    func renderSubtree(_ process: ProcessRecord, prefix: String, isLast: Bool, members: Set<Int32>?) -> [String] {
+        let branch = prefix + (isLast ? "└─ " : "├─ ")
+        let classification = ProcessClassifier.classify(process)
+
+        let metrics = [
+            process.cpuPercent.map { String(format: "%5.1f%%", $0) } ?? "     –",
+            process.usage.map { formatBytes($0.footprintBytes) } ?? "–",
+        ]
+        var right = pad(metrics[0], to: 7) + pad(metrics[1], to: 10) + pad(String(process.pid), to: 7)
+        let ports = formatPorts(process.listeningPorts)
+        if !ports.isEmpty { right += " " + ports }
+
+        let labelWidth = max(20, width - right.count - 2)
+        var tag = ""
+        switch classification.kind {
+        case .agent: tag = " [\(classification.label ?? "agent")]"
+        case .mcpServer: tag = " [MCP]"
+        case .devServer: tag = " [dev]"
+        case .build: tag = " [build]"
+        case .shell, .other: break
+        }
+        let label = truncate(branch + commandLabel(process), to: labelWidth - tag.count) + tag
+        var line = pad(label, to: labelWidth) + "  " + right
+        switch classification.kind {
+        case .agent: line = style(line, "1;35")
+        case .mcpServer: line = style(line, "34")
+        case .devServer: line = style(line, "36")
+        default: break
+        }
+
+        let children = tree.children(of: process.pid).filter { members?.contains($0.pid) ?? true }
+        let childPrefix = prefix + (isLast ? "   " : "│  ")
+        var lines = [line]
+        for (index, child) in children.enumerated() {
+            lines += renderSubtree(child, prefix: childPrefix, isLast: index == children.count - 1, members: members)
+        }
+        return lines
+    }
+}
+
+// MARK: - Commands
+
+/// Two snapshots half a second apart, so CPU % is meaningful.
+func sampledTree(using collector: inout ProcessCollector, warmUp: Bool) -> ProcessTree {
+    if warmUp {
+        _ = collector.snapshot()
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+    return ProcessTree(collector.snapshot())
+}
+
+func ps(_ arguments: [String]) {
+    var onlyHere = false
+    var onlyTTY: String?
+    var watchInterval: Double?
+    var iterator = arguments.makeIterator()
+    while let argument = iterator.next() {
+        switch argument {
+        case "--here": onlyHere = true
+        case "--tty": onlyTTY = iterator.next()
+        case "--watch":
+            watchInterval = 2
+            if let next = iterator.next() {
+                guard let seconds = Double(next) else { fail("--watch expects seconds, got \(next)") }
+                watchInterval = seconds
+            }
+        default: fail("unknown option \(argument)")
+        }
+    }
+
+    var collector = ProcessCollector()
+    var first = true
+    repeat {
+        let tree = sampledTree(using: &collector, warmUp: first)
+        first = false
+        let hereKey = onlyHere ? SessionResolver.key(for: getpid(), in: tree) : nil
+        let groups = SessionResolver.groups(in: tree).filter { group in
+            if onlyHere, group.key != hereKey { return false }
+            if let onlyTTY, group.key != .tty(onlyTTY) { return false }
+            return true
+        }
+
+        var renderer = Renderer(tree: tree)
+        let output = groups.map { renderer.render($0) }.joined(separator: "\n\n")
+        if watchInterval != nil { print("\u{1B}[H\u{1B}[2J", terminator: "") }
+        print(output.isEmpty ? "No matching sessions." : output)
+        if let watchInterval { Thread.sleep(forTimeInterval: max(watchInterval - 0.5, 0.1)) }
+    } while watchInterval != nil
+}
+
+func treeCommand(_ arguments: [String]) {
+    var collector = ProcessCollector()
+    let tree = sampledTree(using: &collector, warmUp: true)
+    let pid: Int32
+    if let argument = arguments.first {
+        guard let value = Int32(argument) else { fail("PID must be a number, got \(argument)") }
+        pid = value
+    } else {
+        pid = getppid()
+    }
+    guard let root = tree[pid] else { fail("no process with PID \(pid)") }
+    let renderer = Renderer(tree: tree)
+    print(renderer.renderSubtree(root, prefix: "", isLast: true, members: nil).joined(separator: "\n"))
+}
+
+func gitCommand(_ arguments: [String]) {
+    let path = arguments.first ?? FileManager.default.currentDirectoryPath
+    guard let status = GitInspector.status(at: path) else { fail("\(path) is not inside a git work tree") }
+    print(abbreviate(status.repositoryRoot))
+    print(gitSummary(status))
+    if let upstream = status.upstream { print("upstream: \(upstream)") }
+}
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data("ashterm: \(message)\n".utf8))
+    exit(1)
+}
+
+// MARK: - Entry point
+
+@main
+enum AshtermCLI {
+    static func main() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        switch arguments.first {
+        case "ps": ps(Array(arguments.dropFirst()))
+        case "tree": treeCommand(Array(arguments.dropFirst()))
+        case "git": gitCommand(Array(arguments.dropFirst()))
+        case nil, "help", "-h", "--help": print(help)
+        default: fail("unknown command \(arguments[0])\n\n\(help)")
+        }
+    }
+}

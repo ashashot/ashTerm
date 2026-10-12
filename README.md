@@ -1,0 +1,36 @@
+# ashTerm
+
+Нативный терминал для macOS 27+, который показывает, что запущено в каждой сессии: процессы, ресурсы, порты, git, AI-агенты. Спецификация: [docs/SPEC.md](docs/SPEC.md).
+
+## Сборка
+
+Нужен Xcode с компонентом Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+Если `xcode-select` указывает на Command Line Tools, задайте `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+
+```sh
+scripts/build-app.sh          # build/ashTerm.app (release)
+scripts/build-app.sh debug    # отладочная сборка
+open build/ashTerm.app
+
+swift test                    # тесты ядра
+swift run ashterm ps --here   # отладочный CLI: процессы текущей сессии
+```
+
+## Структура
+
+| Путь | Что там |
+|---|---|
+| `Sources/AshCore` | Ядро: процессы (sysctl/libproc), дерево, сессии, классификация, git |
+| `Sources/AshTermApp` | Приложение: SwiftUI, три колонки, SwiftTerm |
+| `Sources/ashterm` | Отладочный CLI поверх ядра |
+| `Tests/AshCoreTests` | Тесты ядра |
+
+## Горячие клавиши
+
+| Клавиши | Действие |
+|---|---|
+| ⌘T | Новая сессия в папке текущей |
+| ⌘W | Закрыть сессию |
+| ⌘1…⌘9 | Перейти к сессии |
+| ⌘⇧] / ⌘⇧[ | Следующая / предыдущая сессия |
+| ⌘I | Показать / скрыть панель информации |

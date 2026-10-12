@@ -85,7 +85,7 @@ struct SessionCommands: Commands {
         }
         CommandMenu("Агенты") {
             ForEach(AgentCatalog.presets) { preset in
-                Button(preset.title) { store.launch(preset) }
+                Button(preset.title) { store.quickLaunch(preset) }
             }
             Divider()
             Button("Запустить агента…") { store.presentedSheet = .launchAgent }

@@ -44,6 +44,10 @@ struct MainView: View {
         .navigationSubtitle(store.selected?.summary.activity ?? "")
         .toolbar {
             ToolbarItem {
+                Button("Новый проект", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
+                    .help("Новый проект: папка, git, шаблон и агент (⌘⇧N)")
+            }
+            ToolbarItem {
                 AgentMenu()
             }
             ToolbarItem {
@@ -119,11 +123,11 @@ private struct AgentMenu: View {
     var body: some View {
         Menu {
             ForEach(AgentCatalog.presets) { preset in
-                Button(preset.title) { store.launch(preset) }
+                Button(preset.title) { store.quickLaunch(preset) }
             }
             Divider()
-            Button("Запустить агента…") { store.presentedSheet = .launchAgent }
             Button("Новый проект…") { store.presentedSheet = .newProject }
+            Button("Запустить агента…") { store.presentedSheet = .launchAgent }
             let recent = RecentProjects.all
             if !recent.isEmpty {
                 Divider()
@@ -138,8 +142,8 @@ private struct AgentMenu: View {
         } label: {
             Label("Claude Code", systemImage: "sparkles")
         } primaryAction: {
-            store.launch(AgentCatalog.defaultPreset)
+            store.quickLaunch(AgentCatalog.defaultPreset)
         }
-        .help("Запустить Claude Code в папке текущей сессии")
+        .help("Запустить Claude Code в папке текущей сессии (в домашней папке — спросит, где)")
     }
 }

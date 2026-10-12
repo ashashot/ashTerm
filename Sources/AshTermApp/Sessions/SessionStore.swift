@@ -197,6 +197,16 @@ final class SessionStore {
         selected.map { $0.summary.workingDirectory ?? $0.workingDirectory } ?? NSHomeDirectory()
     }
 
+    /// One-click start in the current folder. In the home folder an agent would see everything,
+    /// and that is rarely meant, so the launch sheet asks where instead.
+    func quickLaunch(_ preset: AgentPreset) {
+        if currentDirectory == NSHomeDirectory() {
+            presentedSheet = .launchAgent
+        } else {
+            launch(preset)
+        }
+    }
+
     /// Starts an agent in a new session (or the current one) in `directory`.
     func launch(_ preset: AgentPreset, in directory: String? = nil, prompt: String? = nil, inCurrentSession: Bool = false) {
         let directory = directory ?? currentDirectory

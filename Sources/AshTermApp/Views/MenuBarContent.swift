@@ -23,7 +23,7 @@ struct MenuBarContent: View {
         }
         Button("Запустить Claude Code") {
             NSApp.activate()
-            store.launch(AgentCatalog.defaultPreset)
+            store.quickLaunch(AgentCatalog.defaultPreset)
         }
         Button("Отчёт о расходах…") {
             NSApp.activate()

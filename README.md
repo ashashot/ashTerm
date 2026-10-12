@@ -12,7 +12,7 @@ scripts/build-app.sh          # build/ashTerm.app (release)
 scripts/build-app.sh debug    # отладочная сборка
 open build/ashTerm.app
 
-swift test                    # тесты ядра
+scripts/test.sh               # тесты ядра (в отдельной папке сборки, см. комментарий в скрипте)
 swift run ashterm ps --here   # отладочный CLI: процессы текущей сессии
 swift run ashterm agents      # запущенные Claude Code: статус, токены, стоимость
 ```

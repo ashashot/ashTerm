@@ -1,3 +1,4 @@
+import AppKit
 import AshCore
 import SwiftUI
 
@@ -15,8 +16,10 @@ struct SessionSidebar: View {
                             Button("Новая сессия в этой папке") {
                                 store.newSession(in: session.summary.workingDirectory ?? session.workingDirectory)
                             }
+                            Button("Завершить все процессы…") { store.requestStopJobs(session) }
+                                .disabled(session.summary.jobs.isEmpty)
                             Divider()
-                            Button("Закрыть сессию") { store.close(session) }
+                            Button("Закрыть сессию") { store.requestClose(session) }
                         }
                 }
             }
@@ -84,6 +87,30 @@ enum Format {
 
     static func percent(_ value: Double) -> String {
         String(format: "CPU %.0f%%", value)
+    }
+
+    static func git(_ git: GitStatus) -> String {
+        var parts = [git.branch ?? "detached"]
+        if git.isLinkedWorktree { parts.append("worktree") }
+        if git.ahead > 0 { parts.append("↑\(git.ahead)") }
+        if git.behind > 0 { parts.append("↓\(git.behind)") }
+        let changed = git.staged + git.modified + git.untracked + git.conflicted
+        if changed > 0 { parts.append("\(changed) изм.") }
+        return parts.joined(separator: " ")
+    }
+
+    static func usage(_ row: SessionSummary.Row) -> String {
+        [row.cpuPercent.map { String(format: "%.0f%%", $0) }, row.footprintBytes.map(bytes)]
+            .compactMap(\.self)
+            .joined(separator: " · ")
+    }
+
+    /// Russian plural: 1 процесс, 2 процесса, 5 процессов.
+    static func count(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
+        let mod10 = n % 10, mod100 = n % 100
+        let word = mod10 == 1 && mod100 != 11 ? one
+            : (2...4).contains(mod10) && !(12...14).contains(mod100) ? few : many
+        return "\(n) \(word)"
     }
 
     static func abbreviatePath(_ path: String) -> String {

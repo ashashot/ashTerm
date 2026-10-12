@@ -66,6 +66,19 @@ public struct ProcessRecord: Sendable, Hashable, Identifiable {
         self.listeningPorts = listeningPorts
     }
 
+    public var identity: ProcessIdentity { ProcessIdentity(pid: pid, startTime: startTime) }
+
+    /// Name plus the arguments that tell runs of the same program apart, for display:
+    /// `python3 -m http.server 8765` rather than `Python`. Paths are shortened to file names.
+    public var shortCommand: String {
+        guard let arguments, arguments.count > 1 else { return displayName }
+        let rest = arguments.dropFirst().prefix(4).map { argument in
+            argument.hasPrefix("/") ? String(argument.split(separator: "/").last ?? Substring(argument)) : argument
+        }
+        let suffix = arguments.count > 5 ? " …" : ""
+        return ([displayName] + rest).joined(separator: " ") + suffix
+    }
+
     /// The name the process was started as (`argv[0]`), like `ps` shows it. Falls back to the
     /// executable file name, then to the kernel name (truncated to 16 chars).
     ///
@@ -111,5 +124,17 @@ public struct ListeningPort: Sendable, Hashable, Comparable {
 
     public static func < (lhs: ListeningPort, rhs: ListeningPort) -> Bool {
         (lhs.port, lhs.family == .ipv4 ? 0 : 1) < (rhs.port, rhs.family == .ipv4 ? 0 : 1)
+    }
+}
+
+/// A PID paired with its start time. PIDs are reused, so signals and bookkeeping go through
+/// this pair to never hit an unrelated process that happens to get the same number later.
+public struct ProcessIdentity: Sendable, Hashable {
+    public let pid: Int32
+    public let startTime: Date
+
+    public init(pid: Int32, startTime: Date) {
+        self.pid = pid
+        self.startTime = startTime
     }
 }

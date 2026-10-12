@@ -1,18 +1,39 @@
 import AppKit
+import AshCore
 import Foundation
 import Observation
+
+/// A destructive action waiting for the user's confirmation.
+struct PendingTermination: Identifiable {
+    enum Kind {
+        /// Close the session and terminate everything it started.
+        case closeSession
+        /// Terminate everything the session started, keep the shell.
+        case stopJobs
+    }
+
+    let id = UUID()
+    let session: TerminalSession
+    let kind: Kind
+}
 
 @MainActor @Observable
 final class SessionStore {
     private(set) var sessions: [TerminalSession] = []
     var selectedID: TerminalSession.ID?
     var isInspectorPresented = true
+    var pendingTermination: PendingTermination?
 
     @ObservationIgnored private let monitor = SessionMonitor()
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
 
     var selected: TerminalSession? {
         sessions.first { $0.id == selectedID }
+    }
+
+    /// Sessions running anything besides their shell.
+    var busySessions: [TerminalSession] {
+        sessions.filter { !$0.summary.jobs.isEmpty }
     }
 
     init() {
@@ -41,21 +62,65 @@ final class SessionStore {
         newSession(in: directory)
     }
 
-    func close(_ session: TerminalSession) {
-        session.onExit = nil
-        session.hangUp()
-        remove(session)
-    }
-
-    func closeSelected() {
-        if let selected { close(selected) }
-    }
-
-    func hangUpAll() {
-        for session in sessions {
-            session.onExit = nil
-            session.hangUp()
+    /// Closes right away when only the shell is running, otherwise asks first.
+    func requestClose(_ session: TerminalSession) {
+        if session.summary.jobs.isEmpty {
+            perform(PendingTermination(session: session, kind: .closeSession))
+        } else {
+            pendingTermination = PendingTermination(session: session, kind: .closeSession)
         }
+    }
+
+    func requestCloseSelected() {
+        if let selected { requestClose(selected) }
+    }
+
+    func requestStopJobs(_ session: TerminalSession) {
+        guard !session.summary.jobs.isEmpty else { return }
+        pendingTermination = PendingTermination(session: session, kind: .stopJobs)
+    }
+
+    func perform(_ termination: PendingTermination) {
+        pendingTermination = nil
+        let session = termination.session
+        switch termination.kind {
+        case .closeSession:
+            session.onExit = nil
+            remove(session)
+            Task { await terminate(session, includingShell: true) }
+        case .stopJobs:
+            Task { await terminate(session, includingShell: false) }
+        }
+    }
+
+    /// Terminates every session and everything in it; used when quitting.
+    func terminateAll() async {
+        await withTaskGroup(of: Void.self) { group in
+            for session in sessions {
+                session.onExit = nil
+                group.addTask { await self.terminate(session, includingShell: true) }
+            }
+        }
+    }
+
+    /// SIGHUP to the shell, SIGTERM to everything else in the session (including detached
+    /// jobs), SIGKILL after a grace period to whatever is left.
+    @discardableResult
+    private func terminate(_ session: TerminalSession, includingShell: Bool) async -> [ProcessIdentity] {
+        guard let shell = session.shellPID else { return [] }
+        var members = await monitor.members(shell: shell, sid: session.id)
+        if includingShell {
+            session.hangUp()
+        } else {
+            members.removeAll { $0.pid == shell }
+        }
+        let survivors = await ProcessSignaler.terminate(members)
+        if !survivors.isEmpty {
+            // Typically processes started with sudo. Surfaced in history/notifications later.
+            NSLog("ashTerm: %d process(es) of session %@ survived termination: %@",
+                  survivors.count, session.id, survivors.map { String($0.pid) }.joined(separator: ", "))
+        }
+        return survivors
     }
 
     private func remove(_ session: TerminalSession) {
@@ -91,9 +156,7 @@ final class SessionStore {
                 }
                 let summaries = await monitor.sample(shells: shells)
                 for session in sessions {
-                    if let summary = summaries[session.id], summary != session.summary {
-                        session.summary = summary
-                    }
+                    if let summary = summaries[session.id] { session.record(summary) }
                 }
                 try? await Task.sleep(for: .seconds(1))
             }

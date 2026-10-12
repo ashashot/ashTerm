@@ -18,6 +18,10 @@ final class TerminalSession: Identifiable {
     private(set) var shellPID: Int32?
     private(set) var isRunning = false
     var summary = SessionSummary()
+    /// Last two minutes of session totals, one sample per monitor tick.
+    private(set) var history: [ResourceSample] = []
+
+    static let historyCapacity = 120
 
     @ObservationIgnored let terminalView: LocalProcessTerminalView
     @ObservationIgnored var onExit: ((TerminalSession) -> Void)?
@@ -55,11 +59,22 @@ final class TerminalSession: Identifiable {
         isRunning = shellPID != nil
     }
 
-    /// Hangs up the shell, which forwards SIGHUP to its jobs — what closing a Terminal.app tab does.
-    /// Killing everything the session started (including detached processes) comes with the inspector.
+    /// Hangs up the shell, which forwards SIGHUP to its jobs. An interactive zsh ignores
+    /// SIGTERM, so this is how the shell itself gets told to quit.
     func hangUp() {
         guard isRunning, let shellPID else { return }
         kill(shellPID, SIGHUP)
+    }
+
+    func record(_ summary: SessionSummary) {
+        if summary != self.summary { self.summary = summary }
+        let sample = ResourceSample(
+            sequence: (history.last?.sequence ?? -1) + 1,
+            cpuPercent: summary.cpuPercent,
+            footprintBytes: summary.footprintBytes
+        )
+        history.append(sample)
+        if history.count > Self.historyCapacity { history.removeFirst(history.count - Self.historyCapacity) }
     }
 
     fileprivate func processDidExit() {
@@ -97,6 +112,13 @@ final class TerminalSession: Identifiable {
     private static func makeID() -> String {
         String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)).lowercased()
     }
+}
+
+struct ResourceSample: Identifiable, Equatable {
+    var id: Int { sequence }
+    let sequence: Int
+    let cpuPercent: Double
+    let footprintBytes: UInt64
 }
 
 /// SwiftTerm's delegate protocol is not actor-annotated, but it is always called on the main queue.

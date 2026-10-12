@@ -28,6 +28,17 @@ enum Kernel {
         return []
     }
 
+    /// One process from the kernel table, or `nil` if it no longer exists.
+    static func process(pid: Int32) -> kinfo_proc? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0,
+              info.kp_proc.p_pid == pid
+        else { return nil }
+        return info
+    }
+
     static func record(from info: kinfo_proc) -> ProcessRecord {
         let start = info.kp_proc.p_un.__p_starttime
         let leader = getsid(info.kp_proc.p_pid)

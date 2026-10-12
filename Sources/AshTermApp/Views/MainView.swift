@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct MainView: View {
@@ -10,9 +11,13 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 380)
         } detail: {
             if let session = store.selected {
-                TerminalHost(session: session)
-                    .id(session.id)
-                    .ignoresSafeArea(.container, edges: .bottom)
+                VStack(spacing: 0) {
+                    TerminalHost(session: session)
+                        .id(session.id)
+                    Divider()
+                    SessionStatusBar(summary: session.summary)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
             } else {
                 ContentUnavailableView {
                     Label("Нет открытых сессий", systemImage: "terminal")
@@ -30,7 +35,7 @@ struct MainView: View {
                     Text("Сессия не выбрана").foregroundStyle(.secondary)
                 }
             }
-            .inspectorColumnWidth(min: 260, ideal: 340, max: 520)
+            .inspectorColumnWidth(min: 280, ideal: 360, max: 560)
         }
         .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? "ashTerm")
         .navigationSubtitle(store.selected?.summary.activity ?? "")
@@ -44,5 +49,48 @@ struct MainView: View {
                 }
             }
         }
+        .alert(
+            alertTitle,
+            isPresented: Binding(
+                get: { store.pendingTermination != nil },
+                set: { if !$0 { store.pendingTermination = nil } }
+            ),
+            presenting: store.pendingTermination
+        ) { termination in
+            Button(termination.kind == .closeSession ? "Завершить всё и закрыть" : "Завершить всё",
+                   role: .destructive) {
+                store.perform(termination)
+            }
+            // Return confirms, like closing a busy tab in Terminal.app; Escape cancels.
+            .keyboardShortcut(.defaultAction)
+            Button("Отмена", role: .cancel) {}
+        } message: { termination in
+            Text("Будет завершено: \(termination.session.summary.jobsDescription()).")
+        }
+        .background(CloseButtonQuitsApp())
     }
+
+    private var alertTitle: String {
+        guard let termination = store.pendingTermination else { return "" }
+        switch termination.kind {
+        case .closeSession: return "Закрыть сессию «\(termination.session.displayName)»?"
+        case .stopJobs: return "Завершить процессы в «\(termination.session.displayName)»?"
+        }
+    }
+}
+
+/// The window's close button goes through app termination, so quitting and closing the
+/// only window share one confirmation instead of the window vanishing before we can ask.
+private struct CloseButtonQuitsApp: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        Task { @MainActor in
+            guard let button = view.window?.standardWindowButton(.closeButton) else { return }
+            button.target = NSApp
+            button.action = #selector(NSApplication.terminate(_:))
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

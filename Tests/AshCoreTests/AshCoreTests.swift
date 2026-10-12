@@ -216,3 +216,33 @@ private func process(
         #expect(me.listeningPorts.contains(ListeningPort(port: port, family: .ipv4)))
     }
 }
+
+@Suite(.serialized) struct ProcessSignalerTests {
+    private func spawnSleep(_ arguments: [String] = ["30"]) throws -> (Process, ProcessIdentity) {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.arguments = arguments
+        try child.run()
+        var collector = ProcessCollector(options: [])
+        let record = try #require(collector.snapshot().processes[child.processIdentifier])
+        return (child, record.identity)
+    }
+
+    @Test func terminatesAndReportsNoSurvivors() async throws {
+        let (child, identity) = try spawnSleep()
+        #expect(ProcessSignaler.isAlive(identity))
+        let survivors = await ProcessSignaler.terminate([identity], gracePeriod: .seconds(2))
+        child.waitUntilExit()
+        #expect(survivors.isEmpty)
+        #expect(!ProcessSignaler.isAlive(identity))
+    }
+
+    @Test func refusesToSignalReusedPID() throws {
+        let (child, identity) = try spawnSleep()
+        defer { child.terminate() }
+        let impostor = ProcessIdentity(pid: identity.pid, startTime: identity.startTime.addingTimeInterval(-60))
+        #expect(!ProcessSignaler.isAlive(impostor))
+        #expect(!ProcessSignaler.send(SIGTERM, to: impostor))
+        #expect(child.isRunning)
+    }
+}

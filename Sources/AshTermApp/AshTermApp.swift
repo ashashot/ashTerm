@@ -28,8 +28,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { store?.hangUpAll() }
+    /// Asks before quitting when sessions still run something, then terminates all of it.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            guard let store, !store.sessions.isEmpty else { return .terminateNow }
+            let busy = store.busySessions
+            if !busy.isEmpty {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Выйти из ashTerm?"
+                alert.informativeText = busy.map { "\($0.displayName): \($0.summary.jobsDescription())" }
+                    .joined(separator: "\n") + "\n\nВсё это будет завершено."
+                alert.addButton(withTitle: "Завершить всё и выйти").hasDestructiveAction = true
+                alert.addButton(withTitle: "Отмена")
+                guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+            }
+            Task {
+                await store.terminateAll()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
     }
 }
 
@@ -42,7 +61,7 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("t")
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Закрыть сессию") { store.closeSelected() }
+            Button("Закрыть сессию") { store.requestCloseSelected() }
                 .keyboardShortcut("w")
                 .disabled(store.selected == nil)
         }

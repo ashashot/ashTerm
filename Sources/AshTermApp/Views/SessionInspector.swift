@@ -58,16 +58,24 @@ struct SessionInspector: View {
                 }
             }
 
-            if !summary.agents.isEmpty {
-                Section("Агенты") {
-                    ForEach(summary.agents) { agent in
-                        LabeledContent {
-                            Text(Format.usage(agent))
-                                .monospacedDigit()
-                        } label: {
-                            Label(agent.title, systemImage: "sparkles")
-                                .foregroundStyle(.purple)
-                        }
+            if !session.agentHistory.isEmpty || !summary.agents.isEmpty {
+                Section {
+                    if let attention = session.attention {
+                        Label(attention.message ?? "Программа ждёт вашего ответа", systemImage: "bell.badge.fill")
+                            .foregroundStyle(.orange)
+                    }
+                    ForEach(agentsForDisplay(summary)) { agent in
+                        AgentCard(agent: agent, isRunning: summary.agentInfos.contains { $0.id == agent.id })
+                    }
+                    // Agents we could not read (another vendor, or no session file yet).
+                    ForEach(summary.agents.filter { $0.agent == nil }) { row in
+                        LabeledContent(row.title, value: Format.usage(row))
+                    }
+                } header: {
+                    Text("Агенты")
+                } footer: {
+                    if session.agentHistory.count > 1 {
+                        Text("Всего за сессию: \(Format.tokens(session.agentUsage.total)) токенов · ≈ \(Format.dollars(session.agentCostUSD))")
                     }
                 }
             }
@@ -105,6 +113,15 @@ struct SessionInspector: View {
         }
         .formStyle(.grouped)
         .monospacedDigit()
+    }
+
+    /// Running agents first, then ones that already exited in this session.
+    private func agentsForDisplay(_ summary: SessionSummary) -> [AgentInfo] {
+        let live = summary.agentInfos
+        let finished = session.agentHistory.values
+            .filter { agent in !live.contains { $0.id == agent.id } }
+            .sorted { $0.requestCount > $1.requestCount }
+        return live + finished
     }
 
     // MARK: Tree
@@ -291,5 +308,85 @@ private struct ProcessTreeRow: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+private struct AgentCard: View {
+    let agent: AgentInfo
+    let isRunning: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(agent.label, systemImage: "sparkles")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.purple)
+                Spacer()
+                Text(activityTitle)
+                    .font(.caption)
+                    .foregroundStyle(activityColor)
+            }
+            if let name = agent.name {
+                Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if let fraction = agent.contextFraction {
+                HStack {
+                    Text("Контекст")
+                    Spacer()
+                    Text("\(Format.tokens(agent.contextTokens)) · \(Int(fraction * 100))%")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                // A bare ProgressView: labelled ones and Grid made the inspector column's
+                // minimum size oscillate and crash AppKit's constraint pass.
+                ProgressView(value: fraction)
+                    .tint(fraction > 0.8 ? .orange : .accentColor)
+            }
+            Text("Вход \(Format.tokens(agent.usage.input + agent.usage.cacheWrite)) · выход \(Format.tokens(agent.usage.output)) · из кеша \(Format.tokens(agent.usage.cacheRead))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            HStack {
+                Text("\(agent.model ?? "модель неизвестна") · \(agent.requestCount) запр.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Text("≈ " + Format.dollars(agent.costUSD))
+                    .fontWeight(.medium)
+                    .help("Стоимость по ценам Claude API. При подписке Pro/Max это эквивалент, а не счёт.")
+            }
+        }
+        .padding(.vertical, 4)
+        .contextMenu {
+            Button("Копировать ID разговора") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(agent.agentSessionID, forType: .string)
+            }
+            Button("Копировать команду продолжения") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("claude --resume \(agent.agentSessionID)", forType: .string)
+            }
+        }
+    }
+
+    private var activityTitle: String {
+        guard isRunning else { return "завершён" }
+        switch agent.activity {
+        case .working: return "работает"
+        case .waitingForInput: return "ждёт задания"
+        case .other(let status): return status
+        case .unknown: return "—"
+        }
+    }
+
+    private var activityColor: Color {
+        guard isRunning else { return .secondary }
+        switch agent.activity {
+        case .working: return .green
+        case .waitingForInput: return .purple
+        default: return .secondary
+        }
     }
 }

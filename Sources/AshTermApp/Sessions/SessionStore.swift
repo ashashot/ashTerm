@@ -17,12 +17,21 @@ struct PendingTermination: Identifiable {
     let kind: Kind
 }
 
+enum StoreSheet: String, Identifiable {
+    case launchAgent
+    case newProject
+    var id: String { rawValue }
+}
+
 @MainActor @Observable
 final class SessionStore {
     private(set) var sessions: [TerminalSession] = []
     var selectedID: TerminalSession.ID?
     var isInspectorPresented = true
     var pendingTermination: PendingTermination?
+    var presentedSheet: StoreSheet?
+    /// Sessions already warned about exceeding the budget.
+    private(set) var overBudget: Set<TerminalSession.ID> = []
 
     @ObservationIgnored private let monitor = SessionMonitor()
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
@@ -37,19 +46,26 @@ final class SessionStore {
     }
 
     init() {
-        newSession()
+        Preferences.register()
+        Notifier.shared.setUp()
+        Notifier.shared.onOpenSession = { [weak self] id in
+            if self?.sessions.contains(where: { $0.id == id }) == true { self?.selectedID = id }
+        }
+        // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in the first session.
+        newSession(command: ProcessInfo.processInfo.environment["ASHTERM_INITIAL_COMMAND"])
         startMonitoring()
     }
 
     // MARK: Lifecycle
 
     @discardableResult
-    func newSession(in directory: String? = nil) -> TerminalSession {
-        let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory())
+    func newSession(in directory: String? = nil, command: String? = nil) -> TerminalSession {
+        let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory(), initialCommand: command)
         session.onExit = { [weak self] session in
             // Like Terminal.app: a shell that exits closes its tab.
             self?.remove(session)
         }
+        session.onEvent = { [weak self] session, event in self?.handle(event, from: session) }
         sessions.append(session)
         selectedID = session.id
         session.start()
@@ -60,6 +76,65 @@ final class SessionStore {
     func newSessionFromCurrent() {
         let directory = selected.map { $0.summary.workingDirectory ?? $0.workingDirectory }
         newSession(in: directory)
+    }
+
+    var currentDirectory: String {
+        selected.map { $0.summary.workingDirectory ?? $0.workingDirectory } ?? NSHomeDirectory()
+    }
+
+    /// Starts an agent in a new session (or the current one) in `directory`.
+    func launch(_ preset: AgentPreset, in directory: String? = nil, prompt: String? = nil, inCurrentSession: Bool = false) {
+        let directory = directory ?? currentDirectory
+        let command = preset.command(prompt: prompt)
+        RecentProjects.add(directory)
+        if inCurrentSession, let selected, selected.isRunning {
+            let current = selected.summary.workingDirectory ?? selected.workingDirectory
+            selected.runCommand(current == directory ? command : "cd \(Shell.quote(directory)) && \(command)")
+        } else {
+            newSession(in: directory, command: command)
+        }
+    }
+
+    func createProject(_ request: ProjectRequest) throws {
+        let (directory, command) = try ProjectCreator.create(request)
+        UserDefaults.standard.set(request.parentDirectory, forKey: Preferences.projectsDirectory)
+        newSession(in: directory, command: command)
+    }
+
+    // MARK: Events
+
+    private func handle(_ event: SessionEvent, from session: TerminalSession) {
+        // No banner for what the user is looking at right now.
+        let isVisible = NSApp.isActive && selectedID == session.id
+        let defaults = UserDefaults.standard
+        switch event {
+        case .attention(let message):
+            guard !isVisible, defaults.bool(forKey: Preferences.notifyAttention) else { return }
+            let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "Процесс"
+            Notifier.shared.post(
+                title: "\(agent) в «\(session.displayName)» ждёт вас",
+                body: message ?? "Нужен ваш ответ или подтверждение.",
+                sessionID: session.id
+            )
+        case .agentFinishedTurn(let agent):
+            guard !isVisible, defaults.bool(forKey: Preferences.notifyAgentFinished) else { return }
+            Notifier.shared.post(
+                title: "\(agent.label) в «\(session.displayName)» закончил",
+                body: agent.name.map { "\($0) — ждёт следующего задания." } ?? "Ждёт следующего задания.",
+                sessionID: session.id
+            )
+        }
+    }
+
+    private func checkBudget(_ session: TerminalSession) {
+        let budget = UserDefaults.standard.double(forKey: Preferences.sessionBudgetUSD)
+        guard budget > 0, let cost = session.agentCostUSD, cost >= budget, !overBudget.contains(session.id) else { return }
+        overBudget.insert(session.id)
+        Notifier.shared.post(
+            title: "Бюджет сессии «\(session.displayName)» превышен",
+            body: String(format: "Потрачено ≈ $%.2f по API-ценам при бюджете $%.2f.", cost, budget),
+            sessionID: session.id
+        )
     }
 
     /// Closes right away when only the shell is running, otherwise asks first.
@@ -156,7 +231,10 @@ final class SessionStore {
                 }
                 let summaries = await monitor.sample(shells: shells)
                 for session in sessions {
-                    if let summary = summaries[session.id] { session.record(summary) }
+                    if let summary = summaries[session.id] {
+                        session.record(summary)
+                        checkBudget(session)
+                    }
                 }
                 try? await Task.sleep(for: .seconds(1))
             }

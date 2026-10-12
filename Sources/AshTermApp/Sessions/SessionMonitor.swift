@@ -2,6 +2,40 @@ import AshCore
 import Darwin
 import Foundation
 
+enum AgentActivity: Sendable, Equatable {
+    case working
+    case waitingForInput
+    /// A status this version does not know; shown as is.
+    case other(String)
+    case unknown
+
+    init(claudeStatus: String?) {
+        switch claudeStatus {
+        case "busy", "working", "running": self = .working
+        case "idle", "waiting": self = .waitingForInput
+        case let status?: self = .other(status)
+        case nil: self = .unknown
+        }
+    }
+}
+
+/// An agent's own view of its work: status, tokens, cost.
+struct AgentInfo: Sendable, Equatable, Identifiable {
+    var id: String { agentSessionID }
+    let pid: Int32
+    let label: String
+    /// The agent's session ID (for Claude Code, what `claude --resume` takes).
+    let agentSessionID: String
+    let name: String?
+    let activity: AgentActivity
+    let model: String?
+    let usage: TokenUsage
+    let costUSD: Double?
+    let contextTokens: Int
+    let contextFraction: Double?
+    let requestCount: Int
+}
+
 /// What the UI shows about a session, computed off the main thread.
 struct SessionSummary: Sendable, Equatable {
     struct Row: Sendable, Equatable, Identifiable {
@@ -18,6 +52,7 @@ struct SessionSummary: Sendable, Equatable {
         let footprintBytes: UInt64?
         let ports: [UInt16]
         let workingDirectory: String?
+        var agent: AgentInfo?
 
         var title: String { label ?? command }
     }
@@ -32,6 +67,7 @@ struct SessionSummary: Sendable, Equatable {
 
     var processCount: Int { rows.count }
     var agents: [Row] { rows.filter { $0.kind == .agent } }
+    var agentInfos: [AgentInfo] { rows.compactMap(\.agent) }
     /// Everything except the session's own shell.
     var jobs: [Row] { rows.filter { $0.depth > 0 || $0.kind != .shell } }
 
@@ -58,6 +94,8 @@ struct SessionSummary: Sendable, Equatable {
 actor SessionMonitor {
     private var collector = ProcessCollector()
     private var gitCache: [String: (status: GitStatus?, checkedAt: Date)] = [:]
+    /// One reader per transcript file, so each tick only reads what was appended.
+    private var transcripts: [URL: ClaudeTranscriptReader] = [:]
     private let gitRefreshInterval: TimeInterval = 3
 
     /// - Parameter shells: shell PID → session ID. Each shell leads its own Unix session
@@ -118,7 +156,7 @@ actor SessionMonitor {
             let depth = depths[process.ppid].map { $0 + 1 } ?? 0
             depths[process.pid] = depth
             let classification = ProcessClassifier.classify(process)
-            return SessionSummary.Row(
+            var row = SessionSummary.Row(
                 identity: process.identity,
                 depth: depth,
                 name: process.displayName,
@@ -131,6 +169,10 @@ actor SessionMonitor {
                 ports: Array(Set(process.listeningPorts.map(\.port))).sorted(),
                 workingDirectory: process.workingDirectory
             )
+            if classification.label == "Claude Code" {
+                row.agent = claudeAgent(process)
+            }
+            return row
         }
 
         let directory = shell?.workingDirectory
@@ -141,6 +183,32 @@ actor SessionMonitor {
             footprintBytes: group.footprintBytes,
             ports: Array(Set(group.listeningPorts.map(\.port))).sorted(),
             rows: rows
+        )
+    }
+
+    private func claudeAgent(_ process: ProcessRecord) -> AgentInfo? {
+        let config = ClaudeCode.configDirectory(environment: process.environment)
+        guard let info = ClaudeCode.sessionInfo(pid: process.pid, configDirectory: config) else { return nil }
+
+        var transcript = ClaudeTranscriptSummary()
+        if let url = ClaudeCode.transcriptURL(for: info, configDirectory: config) {
+            var reader = transcripts[url] ?? ClaudeTranscriptReader(url: url)
+            reader.update()
+            transcripts[url] = reader
+            transcript = reader.summary
+        }
+        return AgentInfo(
+            pid: process.pid,
+            label: "Claude Code",
+            agentSessionID: info.sessionID,
+            name: info.name,
+            activity: AgentActivity(claudeStatus: info.status),
+            model: transcript.model,
+            usage: transcript.usage,
+            costUSD: transcript.costUSD,
+            contextTokens: transcript.contextTokens,
+            contextFraction: transcript.contextFraction,
+            requestCount: transcript.requestCount
         )
     }
 

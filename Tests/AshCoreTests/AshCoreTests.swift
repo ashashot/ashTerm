@@ -246,3 +246,79 @@ private func process(
         #expect(child.isRunning)
     }
 }
+
+// MARK: - Claude Code
+
+@Suite struct ClaudeCodeTests {
+    @Test func parsesSessionFileAndRejectsOtherPID() throws {
+        let json = Data("""
+        {"pid":42,"sessionId":"abc-123","cwd":"/tmp/p","startedAt":1791800260015,"version":"2.1.293",
+         "name":"demo","status":"idle","statusUpdatedAt":1791804939708,"futureField":true}
+        """.utf8)
+        let info = try #require(ClaudeCode.parseSessionInfo(json, pid: 42))
+        #expect(info.sessionID == "abc-123")
+        #expect(info.status == "idle")
+        #expect(info.workingDirectory == "/tmp/p")
+        #expect(info.startedAt == Date(timeIntervalSince1970: 1_791_800_260.015))
+        #expect(ClaudeCode.parseSessionInfo(json, pid: 43) == nil)
+    }
+
+    @Test func encodesProjectFolderLikeClaudeCode() {
+        #expect(ClaudeCode.projectFolderName(for: "/Users/me/Sites/MBX Solutions/ashTerm") == "-Users-me-Sites-MBX-Solutions-ashTerm")
+        #expect(ClaudeCode.projectFolderName(for: "/Users/me/site.com/face_eng") == "-Users-me-site-com-face-eng")
+    }
+
+    private func line(id: String, model: String = "claude-opus-5-5", input: Int, output: Int,
+                      read: Int = 0, write1h: Int = 0, stop: String = "end_turn", sidechain: Bool = false) -> String {
+        """
+        {"type":"assistant","isSidechain":\(sidechain),"timestamp":"2026-10-12T10:00:00.000Z","message":{"id":"\(id)","model":"\(model)","stop_reason":"\(stop)","content":[{"type":"text","text":"usage"}],"usage":{"input_tokens":\(input),"output_tokens":\(output),"cache_read_input_tokens":\(read),"cache_creation_input_tokens":\(write1h),"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":\(write1h)}}}}
+
+        """
+    }
+
+    @Test func readsIncrementallyAndDeduplicatesMessages() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-\(UUID()).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let first = line(id: "m1", input: 10, output: 100, read: 1000, write1h: 500, stop: "tool_use")
+        // Same message written twice (one line per content block), plus a half-written line.
+        let partial = String(line(id: "m2", input: 5, output: 50).prefix(40))
+        try Data((first + first + #"{"type":"user","message":{"content":"x"}}"# + "\n" + partial).utf8).write(to: url)
+
+        var reader = ClaudeTranscriptReader(url: url)
+        var changed = reader.update()
+        #expect(changed)
+        #expect(reader.summary.requestCount == 1)
+        #expect(reader.summary.usage == TokenUsage(input: 10, output: 100, cacheRead: 1000, cacheWrite1h: 500))
+        #expect(reader.summary.lastStopReason == "tool_use")
+        #expect(reader.summary.contextTokens == 1510)
+
+        let rest = String(line(id: "m2", input: 5, output: 50).dropFirst(40))
+            + line(id: "s1", model: "claude-haiku-5-5", input: 7, output: 7, sidechain: true)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(rest.utf8))
+        try handle.close()
+
+        changed = reader.update()
+        #expect(changed)
+        #expect(reader.summary.requestCount == 3)
+        #expect(reader.summary.usageByModel["claude-opus-5-5"]?.output == 150)
+        #expect(reader.summary.usageByModel["claude-haiku-5-5"]?.input == 7)
+        // A subagent request does not change the main thread's context or stop reason.
+        #expect(reader.summary.contextTokens == 5)
+        #expect(reader.summary.lastStopReason == "end_turn")
+        changed = reader.update()
+        #expect(!changed)
+    }
+
+    @Test func pricesKnownModelsAndRefusesUnknown() throws {
+        let opus = try #require(ModelPricing.price(for: "claude-opus-5-5[1m]"))
+        // 1M input at $4, 1M output at $20, 1M cache read at $0.20, 1M 1h-write at 2 × $4.
+        let usage = TokenUsage(input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite1h: 1_000_000)
+        #expect(abs(opus.cost(of: usage) - 32.2) < 0.0001)
+        #expect(ModelPricing.price(for: "claude-opus-5")?.input == 5)
+        let haiku = try #require(ModelPricing.price(for: "claude-haiku-5-5"))
+        #expect(abs(haiku.cost(of: TokenUsage(input: 200_000)) - 0.1) < 0.0001)
+        #expect(ModelPricing.price(for: "gpt-5") == nil)
+    }
+}

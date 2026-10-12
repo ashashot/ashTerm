@@ -14,6 +14,10 @@ struct AshTermApp: App {
         }
         .defaultSize(width: 1400, height: 860)
         .commands { SessionCommands(store: store) }
+
+        Settings {
+            SettingsView()
+        }
     }
 }
 
@@ -59,6 +63,17 @@ struct SessionCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Новая сессия") { store.newSessionFromCurrent() }
                 .keyboardShortcut("t")
+            Button("Новый проект…") { store.presentedSheet = .newProject }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+        }
+        CommandMenu("Агенты") {
+            ForEach(AgentCatalog.presets) { preset in
+                Button(preset.title) { store.launch(preset) }
+            }
+            Divider()
+            Button("Запустить агента…") { store.presentedSheet = .launchAgent }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+            Button("Новый проект…") { store.presentedSheet = .newProject }
         }
         CommandGroup(replacing: .saveItem) {
             Button("Закрыть сессию") { store.requestCloseSelected() }

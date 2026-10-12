@@ -59,9 +59,11 @@ private struct SessionRow: View {
                     .foregroundStyle(git.isDirty ? Color.orange : Color.secondary)
                     .lineLimit(1)
             }
-            if let activity = summary.activity {
+            if let status = session.status {
+                StatusBadge(status: status, message: session.attention?.message)
+            } else if let activity = summary.activity {
                 Text(activity)
-                    .foregroundStyle(summary.agents.isEmpty ? Color.secondary : Color.purple)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Text(metrics(summary))
@@ -75,14 +77,69 @@ private struct SessionRow: View {
 
     private func metrics(_ summary: SessionSummary) -> String {
         var parts = [Format.percent(summary.cpuPercent), Format.bytes(summary.footprintBytes)]
+        if !session.agentHistory.isEmpty {
+            parts.append(Format.tokens(session.agentUsage.total) + " tok")
+            parts.append(Format.dollars(session.agentCostUSD))
+        }
         if !summary.ports.isEmpty { parts.append(summary.ports.map { ":\($0)" }.joined(separator: " ")) }
         return parts.joined(separator: " · ")
+    }
+}
+
+struct StatusBadge: View {
+    let status: SessionStatus
+    var message: String?
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .foregroundStyle(color)
+            .fontWeight(status == .needsAttention ? .semibold : .regular)
+            .lineLimit(1)
+            .help(message ?? title)
+    }
+
+    private var title: String {
+        switch status {
+        case .working: "работает"
+        case .waitingForInput: "ждёт задания"
+        case .needsAttention: "ждёт вас"
+        }
+    }
+
+    private var symbol: String {
+        switch status {
+        case .working: "circle.dotted.circle"
+        case .waitingForInput: "checkmark.circle"
+        case .needsAttention: "bell.badge.fill"
+        }
+    }
+
+    private var color: Color {
+        switch status {
+        case .working: .green
+        case .waitingForInput: .purple
+        case .needsAttention: .orange
+        }
     }
 }
 
 enum Format {
     static func bytes(_ value: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .memory)
+    }
+
+    /// 950 → "950", 18_400 → "18.4k", 2_300_000 → "2.3M".
+    static func tokens(_ value: Int) -> String {
+        switch value {
+        case ..<1_000: String(value)
+        case ..<1_000_000: String(format: value < 10_000 ? "%.1fk" : "%.0fk", Double(value) / 1_000)
+        default: String(format: "%.1fM", Double(value) / 1_000_000)
+        }
+    }
+
+    static func dollars(_ value: Double?) -> String {
+        guard let value else { return "$?" }
+        return String(format: value < 10 ? "$%.2f" : "$%.0f", value)
     }
 
     static func percent(_ value: Double) -> String {

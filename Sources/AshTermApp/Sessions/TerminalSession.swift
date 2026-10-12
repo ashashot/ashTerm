@@ -18,24 +18,80 @@ final class TerminalSession: Identifiable {
     private(set) var shellPID: Int32?
     private(set) var isRunning = false
     var summary = SessionSummary()
+    /// Set when a program rang the bell or sent a notification; cleared when the user types.
+    private(set) var attention: Attention?
+    /// Every agent seen in this session, including ones that already exited, so totals
+    /// survive restarting `claude`. Keyed by the agent's own session ID.
+    private(set) var agentHistory: [String: AgentInfo] = [:]
     /// Last two minutes of session totals, one sample per monitor tick.
     private(set) var history: [ResourceSample] = []
 
     static let historyCapacity = 120
 
-    @ObservationIgnored let terminalView: LocalProcessTerminalView
+    @ObservationIgnored let terminalView: AshTerminalView
     @ObservationIgnored var onExit: ((TerminalSession) -> Void)?
+    /// Called when `attention` is raised or an agent changes activity, for notifications.
+    @ObservationIgnored var onEvent: ((TerminalSession, SessionEvent) -> Void)?
+    /// Typed into the shell once it starts, e.g. `claude` for a quick-launched agent.
+    @ObservationIgnored private var initialCommand: String?
     @ObservationIgnored private var delegateProxy: DelegateProxy?
 
-    init(workingDirectory: String) {
+    init(workingDirectory: String, initialCommand: String? = nil) {
         id = Self.makeID()
         self.workingDirectory = workingDirectory
-        terminalView = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        self.initialCommand = initialCommand
+        terminalView = AshTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         terminalView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         terminalView.optionAsMetaKey = false  // Terminal.app default: Option types special characters.
         let proxy = DelegateProxy(session: self)
         delegateProxy = proxy
         terminalView.processDelegate = proxy
+        terminalView.onAttention = { [weak self] message in self?.raiseAttention(message) }
+        terminalView.onUserInput = { [weak self] in self?.clearAttention() }
+    }
+
+    struct Attention: Equatable {
+        let message: String?
+        let raisedAt: Date
+    }
+
+    /// Totals over every agent this session has run.
+    var agentUsage: TokenUsage { agentHistory.values.reduce(TokenUsage()) { $0 + $1.usage } }
+    var agentCostUSD: Double? {
+        agentHistory.values.reduce(Double?(0)) { total, agent in
+            guard let total, let cost = agent.costUSD else { return nil }
+            return total + cost
+        }
+    }
+
+    /// What the sidebar should flag, most urgent first.
+    var status: SessionStatus? {
+        if attention != nil { return .needsAttention }
+        let live = summary.agentInfos
+        if live.contains(where: { $0.activity == .waitingForInput }) { return .waitingForInput }
+        if live.contains(where: { $0.activity == .working }) { return .working }
+        return nil
+    }
+
+    func runCommand(_ command: String) {
+        terminalView.send(txt: command + "\r")
+    }
+
+    private func raiseAttention(_ message: String?) {
+        // Only interesting while something runs; a bell at an empty prompt is just a typo.
+        guard !summary.jobs.isEmpty else { return }
+        // Programs often send a notification and ring the bell together; keep the text and
+        // notify once.
+        if let current = attention, Date().timeIntervalSince(current.raisedAt) < 2 {
+            if current.message == nil, let message { attention = Attention(message: message, raisedAt: current.raisedAt) }
+            return
+        }
+        attention = Attention(message: message, raisedAt: Date())
+        onEvent?(self, .attention(message))
+    }
+
+    private func clearAttention() {
+        if attention != nil { attention = nil }
     }
 
     var displayName: String {
@@ -57,6 +113,11 @@ final class TerminalSession: Identifiable {
         let pid = terminalView.process.shellPid
         shellPID = pid > 0 ? pid : nil
         isRunning = shellPID != nil
+        if let initialCommand, isRunning {
+            // The pty buffers this until the shell reads its first line.
+            runCommand(initialCommand)
+            self.initialCommand = nil
+        }
     }
 
     /// Hangs up the shell, which forwards SIGHUP to its jobs. An interactive zsh ignores
@@ -67,7 +128,14 @@ final class TerminalSession: Identifiable {
     }
 
     func record(_ summary: SessionSummary) {
+        let previous = Dictionary(self.summary.agentInfos.map { ($0.agentSessionID, $0.activity) }, uniquingKeysWith: { a, _ in a })
         if summary != self.summary { self.summary = summary }
+        for agent in summary.agentInfos {
+            if agentHistory[agent.agentSessionID] != agent { agentHistory[agent.agentSessionID] = agent }
+            if previous[agent.agentSessionID] == .working, agent.activity == .waitingForInput {
+                onEvent?(self, .agentFinishedTurn(agent))
+            }
+        }
         let sample = ResourceSample(
             sequence: (history.last?.sequence ?? -1) + 1,
             cpuPercent: summary.cpuPercent,
@@ -86,7 +154,7 @@ final class TerminalSession: Identifiable {
         var environment = ProcessInfo.processInfo.environment
         // Variables that describe whoever launched ashTerm, not the new session.
         for key in ["TERM_SESSION_ID", "SHLVL", "PWD", "OLDPWD", "ITERM_SESSION_ID", "ITERM_PROFILE",
-                    "TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] {
+                    "TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ASHTERM_INITIAL_COMMAND"] {
             environment.removeValue(forKey: key)
         }
         environment["TERM"] = "xterm-256color"
@@ -112,6 +180,17 @@ final class TerminalSession: Identifiable {
     private static func makeID() -> String {
         String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)).lowercased()
     }
+}
+
+enum SessionStatus: Equatable {
+    case working
+    case waitingForInput
+    case needsAttention
+}
+
+enum SessionEvent {
+    case attention(String?)
+    case agentFinishedTurn(AgentInfo)
 }
 
 struct ResourceSample: Identifiable, Equatable {

@@ -15,6 +15,8 @@ USAGE:
       Process subtree of PID (default: the calling shell).
   ashterm git [PATH]
       Git status of PATH (default: current directory).
+  ashterm agents
+      Running Claude Code instances with status, tokens and estimated cost.
 """
 
 // MARK: - Output helpers
@@ -221,6 +223,39 @@ func gitCommand(_ arguments: [String]) {
     if let upstream = status.upstream { print("upstream: \(upstream)") }
 }
 
+func agentsCommand() {
+    var collector = ProcessCollector(options: [.arguments, .paths])
+    let tree = ProcessTree(collector.snapshot())
+    let agents = tree.processes.values
+        .filter { ProcessClassifier.classify($0).label == "Claude Code" }
+        .sorted { $0.pid < $1.pid }
+    guard !agents.isEmpty else { return print("No Claude Code instances running.") }
+
+    for process in agents {
+        let config = ClaudeCode.configDirectory(environment: process.environment)
+        guard let info = ClaudeCode.sessionInfo(pid: process.pid, configDirectory: config) else {
+            print("PID \(process.pid): no session file")
+            continue
+        }
+        print(style("Claude Code", "1;35") + " PID \(process.pid) · \(info.name ?? info.sessionID) · \(info.status ?? "?")")
+        print("  " + abbreviate(info.workingDirectory ?? "?") + " · v\(info.version ?? "?")")
+        guard let url = ClaudeCode.transcriptURL(for: info, configDirectory: config) else {
+            print("  transcript not found")
+            continue
+        }
+        var reader = ClaudeTranscriptReader(url: url)
+        reader.update()
+        let summary = reader.summary
+        let usage = summary.usage
+        print("  \(summary.model ?? "?") · \(summary.requestCount) requests · stop: \(summary.lastStopReason ?? "-")")
+        print("  tokens: in \(usage.input) · out \(usage.output) · cache read \(usage.cacheRead) · cache write \(usage.cacheWrite)")
+        if let fraction = summary.contextFraction {
+            print(String(format: "  context: %d tokens (%.0f%%)", summary.contextTokens, fraction * 100))
+        }
+        print(summary.costUSD.map { String(format: "  ≈ $%.2f at API prices", $0) } ?? "  cost: unknown model")
+    }
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("ashterm: \(message)\n".utf8))
     exit(1)
@@ -236,6 +271,7 @@ enum AshtermCLI {
         case "ps": ps(Array(arguments.dropFirst()))
         case "tree": treeCommand(Array(arguments.dropFirst()))
         case "git": gitCommand(Array(arguments.dropFirst()))
+        case "agents": agentsCommand()
         case nil, "help", "-h", "--help": print(help)
         default: fail("unknown command \(arguments[0])\n\n\(help)")
         }

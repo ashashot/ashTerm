@@ -15,7 +15,7 @@ struct MainView: View {
                     TerminalHost(session: session)
                         .id(session.id)
                     Divider()
-                    SessionStatusBar(summary: session.summary)
+                    SessionStatusBar(session: session)
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
             } else {
@@ -40,6 +40,9 @@ struct MainView: View {
         .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? "ashTerm")
         .navigationSubtitle(store.selected?.summary.activity ?? "")
         .toolbar {
+            ToolbarItem {
+                AgentMenu()
+            }
             ToolbarItem {
                 Button("Новая сессия", systemImage: "plus") { store.newSessionFromCurrent() }
             }
@@ -68,6 +71,15 @@ struct MainView: View {
             Text("Будет завершено: \(termination.session.summary.jobsDescription()).")
         }
         .background(CloseButtonQuitsApp())
+        .sheet(item: $store.presentedSheet) { sheet in
+            NavigationStack {
+                switch sheet {
+                case .launchAgent: AgentLaunchSheet()
+                case .newProject: NewProjectSheet()
+                }
+            }
+            .environment(store)
+        }
     }
 
     private var alertTitle: String {
@@ -93,4 +105,36 @@ private struct CloseButtonQuitsApp: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+/// Toolbar button: one click starts Claude Code in the current folder; the menu has the rest.
+private struct AgentMenu: View {
+    @Environment(SessionStore.self) private var store
+
+    var body: some View {
+        Menu {
+            ForEach(AgentCatalog.presets) { preset in
+                Button(preset.title) { store.launch(preset) }
+            }
+            Divider()
+            Button("Запустить агента…") { store.presentedSheet = .launchAgent }
+            Button("Новый проект…") { store.presentedSheet = .newProject }
+            let recent = RecentProjects.all
+            if !recent.isEmpty {
+                Divider()
+                Menu("Недавние проекты") {
+                    ForEach(recent, id: \.self) { path in
+                        Button(Format.abbreviatePath(path)) {
+                            store.launch(AgentCatalog.defaultPreset, in: path)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Claude Code", systemImage: "sparkles")
+        } primaryAction: {
+            store.launch(AgentCatalog.defaultPreset)
+        }
+        .help("Запустить Claude Code в папке текущей сессии")
+    }
 }

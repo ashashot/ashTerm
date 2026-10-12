@@ -6,6 +6,8 @@ import SwiftUI
 /// switching sessions only moves it in and out of the hierarchy, the shell keeps running.
 struct TerminalHost: NSViewRepresentable {
     let session: TerminalSession
+    /// Whether this pane should hold keyboard focus.
+    var isFocused = true
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(Preferences.themeID) private var themeID = ThemeLibrary.systemID
     @AppStorage(Preferences.fontName) private var fontName = TerminalProfile.systemFontName
@@ -15,24 +17,32 @@ struct TerminalHost: NSViewRepresentable {
     @AppStorage(Preferences.optionAsMeta) private var optionAsMeta = false
 
     func makeNSView(context: Context) -> TerminalContainerView {
-        TerminalContainerView(terminal: session.terminalView)
+        let view = TerminalContainerView(terminal: session.terminalView)
+        view.wantsFocus = isFocused
+        return view
     }
 
     func updateNSView(_ view: TerminalContainerView, context: Context) {
         let profile = TerminalProfile(themeID: themeID, fontName: fontName, fontSize: fontSize, cursor: cursor,
                                       cursorBlinks: cursorBlinks, optionAsMeta: optionAsMeta)
         view.apply(profile, palette: ThemeLibrary.palette(id: themeID, scheme: colorScheme))
+        view.wantsFocus = isFocused
+        if isFocused { view.focusTerminal() }
     }
 }
 
 final class TerminalContainerView: NSView {
     private static let padding: CGFloat = 8
-    let terminal: LocalProcessTerminalView
+    let terminal: AshTerminalView
 
-    init(terminal: LocalProcessTerminalView) {
+    init(terminal: AshTerminalView) {
         self.terminal = terminal
         super.init(frame: .zero)
         wantsLayer = true
+        // Clicking a pane focuses it. The recognizer only watches; the terminal still gets the click.
+        let click = NSClickGestureRecognizer(target: self, action: #selector(paneClicked))
+        click.delaysPrimaryMouseButtonEvents = false
+        addGestureRecognizer(click)
         terminal.removeFromSuperview()
         terminal.translatesAutoresizingMaskIntoConstraints = false
         addSubview(terminal)
@@ -47,12 +57,23 @@ final class TerminalContainerView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    var wantsFocus = true
+
+    @objc private func paneClicked() {
+        terminal.onFocus?()
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard window != nil else { return }
-        // Give keyboard focus to the terminal whenever its session is shown.
+        if wantsFocus { focusTerminal() }
+    }
+
+    /// Gives the terminal keyboard focus once it is in a window. Only the focused pane of a
+    /// split asks, otherwise panes appearing together would steal focus from each other.
+    func focusTerminal() {
         Task { @MainActor in
-            self.window?.makeFirstResponder(self.terminal)
+            guard let window = self.window, window.firstResponder !== self.terminal else { return }
+            window.makeFirstResponder(self.terminal)
         }
     }
 

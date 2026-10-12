@@ -12,8 +12,7 @@ struct MainView: View {
         } detail: {
             if let session = store.selected {
                 VStack(spacing: 0) {
-                    TerminalHost(session: session)
-                        .id(session.id)
+                    PaneLayoutView(tabID: session.tabID)
                     Divider()
                     SessionStatusBar(session: session)
                 }
@@ -72,7 +71,7 @@ struct MainView: View {
             .keyboardShortcut(.defaultAction)
             Button("Отмена", role: .cancel) {}
         } message: { termination in
-            Text("Будет завершено: \(termination.session.summary.jobsDescription()).")
+            Text("Будет завершено: \(termination.jobsDescription).")
         }
         .background(CloseButtonQuitsApp())
         .sheet(item: $store.presentedSheet) { sheet in
@@ -89,6 +88,8 @@ struct MainView: View {
     private var alertTitle: String {
         guard let termination = store.pendingTermination else { return "" }
         switch termination.kind {
+        case .closeSession where termination.sessions.count > 1:
+            return "Закрыть вкладку «\(termination.session.displayName)» и все её панели?"
         case .closeSession: return "Закрыть сессию «\(termination.session.displayName)»?"
         case .stopJobs: return "Завершить процессы в «\(termination.session.displayName)»?"
         }

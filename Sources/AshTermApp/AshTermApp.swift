@@ -91,6 +91,15 @@ struct SessionCommands: Commands {
                 .disabled(store.selected == nil)
         }
         CommandMenu("Сессия") {
+            Button("Разделить по вертикали") { store.split(.sideBySide) }
+                .keyboardShortcut("d")
+            Button("Разделить по горизонтали") { store.split(.stacked) }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Следующая панель") { store.focusPane(offset: 1) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            Button("Предыдущая панель") { store.focusPane(offset: -1) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Divider()
             Button("Следующая сессия") { store.selectNext(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Предыдущая сессия") { store.selectNext(offset: -1) }

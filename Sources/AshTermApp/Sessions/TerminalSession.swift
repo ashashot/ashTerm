@@ -9,6 +9,8 @@ import SwiftTerm
 final class TerminalSession: Identifiable {
     /// Also exported to the shell as `ASHTERM_SID`.
     let id: String
+    /// The tab this pane belongs to: the ID of the tab's first pane.
+    var tabID: String
     let startedAt = Date()
 
     /// Title set by the running program through OSC 0/2, if any.
@@ -32,6 +34,7 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored var onExit: ((TerminalSession) -> Void)?
     /// Called when `attention` is raised or an agent changes activity, for notifications.
     @ObservationIgnored var onEvent: ((TerminalSession, SessionEvent) -> Void)?
+    @ObservationIgnored var onFocus: ((TerminalSession) -> Void)?
     /// Typed into the shell once it starts, e.g. `claude` for a quick-launched agent.
     @ObservationIgnored private var initialCommand: String?
     @ObservationIgnored private var delegateProxy: DelegateProxy?
@@ -41,6 +44,7 @@ final class TerminalSession: Identifiable {
 
     init(workingDirectory: String, initialCommand: String? = nil, restoredOutput: (text: String, date: Date)? = nil) {
         id = Self.makeID()
+        tabID = id
         self.workingDirectory = workingDirectory
         self.initialCommand = initialCommand
         self.restoredOutput = restoredOutput
@@ -53,6 +57,10 @@ final class TerminalSession: Identifiable {
         terminalView.onAttention = { [weak self] message in self?.raiseAttention(message) }
         terminalView.onUserInput = { [weak self] in self?.clearAttention() }
         terminalView.onShellEvent = { [weak self] event in self?.handle(event) }
+        terminalView.onFocus = { [weak self] in
+            guard let self else { return }
+            self.onFocus?(self)
+        }
     }
 
     struct Attention: Equatable {

@@ -8,6 +8,7 @@ final class AshTerminalView: LocalProcessTerminalView {
     var onAttention: ((String?) -> Void)?
     var onUserInput: (() -> Void)?
     var onShellEvent: ((ShellEvent) -> Void)?
+    var onFocus: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)

@@ -4,6 +4,7 @@ import Foundation
 import Observation
 
 /// A destructive action waiting for the user's confirmation.
+@MainActor
 struct PendingTermination: Identifiable {
     enum Kind {
         /// Close the session and terminate everything it started.
@@ -13,8 +14,21 @@ struct PendingTermination: Identifiable {
     }
 
     let id = UUID()
+    /// The pane the action was asked for; it names the dialog.
     let session: TerminalSession
     let kind: Kind
+    /// Every pane affected: one for a pane, all of them when closing a whole tab.
+    var sessions: [TerminalSession]
+
+    init(session: TerminalSession, kind: Kind, sessions: [TerminalSession]? = nil) {
+        self.session = session
+        self.kind = kind
+        self.sessions = sessions ?? [session]
+    }
+
+    var jobsDescription: String {
+        sessions.map { $0.summary.jobsDescription() }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 }
 
 /// A session to reopen at the next launch.
@@ -33,8 +47,14 @@ enum StoreSheet: String, Identifiable {
 
 @MainActor @Observable
 final class SessionStore {
+    /// Every pane of every tab.
     private(set) var sessions: [TerminalSession] = []
+    /// The focused pane, or a history entry.
     var selectedID: TerminalSession.ID?
+    /// Arrangement of each tab's panes, keyed by tab ID.
+    private(set) var layouts: [String: SplitNode] = [:]
+    /// The pane to focus when a tab is selected again.
+    @ObservationIgnored private var lastFocused: [String: String] = [:]
     var isInspectorPresented = true
     var pendingTermination: PendingTermination?
     var presentedSheet: StoreSheet?
@@ -53,6 +73,34 @@ final class SessionStore {
 
     var selected: TerminalSession? {
         sessions.first { $0.id == selectedID }
+    }
+
+    /// One entry per tab: its first pane.
+    var tabs: [TerminalSession] {
+        sessions.filter { $0.id == $0.tabID }
+    }
+
+    func panes(ofTab tabID: String) -> [TerminalSession] {
+        (layouts[tabID]?.paneIDs ?? [tabID]).compactMap { id in sessions.first { $0.id == id } }
+    }
+
+    /// What the sidebar highlights: the selected pane's tab, or a history entry.
+    var sidebarSelection: String? {
+        get { selected?.tabID ?? selectedID }
+        set {
+            guard let newValue else { return }
+            if let tab = tabs.first(where: { $0.id == newValue }) {
+                selectedID = lastFocused[tab.id].flatMap { id in sessions.contains { $0.id == id } ? id : nil } ?? tab.id
+            } else {
+                selectedID = newValue
+            }
+        }
+    }
+
+    /// Called when a pane's terminal gains keyboard focus.
+    func focus(_ session: TerminalSession) {
+        lastFocused[session.tabID] = session.id
+        if selectedID != session.id, sessions.contains(where: { $0.id == session.id }) { selectedID = session.id }
     }
 
     var selectedHistory: HistorySession? {
@@ -104,11 +152,37 @@ final class SessionStore {
             }
         }
         session.onEvent = { [weak self] session, event in self?.handle(event, from: session) }
+        session.onFocus = { [weak self] session in self?.focus(session) }
         sessions.append(session)
+        layouts[session.id] = .pane(session.id)
         selectedID = session.id
         session.start()
         recorder.sessionStarted(session)
         return session
+    }
+
+    /// Splits the focused pane: a new shell in the same folder, next to or below it.
+    func split(_ axis: SplitAxis) {
+        guard let current = selected, let layout = layouts[current.tabID] else { return }
+        let tabID = current.tabID
+        let pane = newSession(in: current.summary.workingDirectory ?? current.workingDirectory)
+        // newSession made it a tab of its own; fold it into the current one.
+        layouts[pane.id] = nil
+        pane.tabID = tabID
+        layouts[tabID] = layout.inserting(pane.id, after: current.id, axis: axis)
+        if let index = sessions.firstIndex(where: { $0.id == pane.id }),
+           let anchor = sessions.lastIndex(where: { $0.tabID == tabID && $0.id != pane.id }) {
+            sessions.move(fromOffsets: IndexSet(integer: index), toOffset: anchor + 1)
+        }
+        selectedID = pane.id
+    }
+
+    /// Moves focus to the next or previous pane of the current tab.
+    func focusPane(offset: Int) {
+        guard let current = selected else { return }
+        let ids = layouts[current.tabID]?.paneIDs ?? []
+        guard ids.count > 1, let index = ids.firstIndex(of: current.id) else { return }
+        selectedID = ids[(index + offset + ids.count) % ids.count]
     }
 
     /// New session next to the current one, in its directory.
@@ -182,12 +256,21 @@ final class SessionStore {
         )
     }
 
-    /// Closes right away when only the shell is running, otherwise asks first.
+    /// Closes one pane right away when only the shell is running, otherwise asks first.
     func requestClose(_ session: TerminalSession) {
-        if session.summary.jobs.isEmpty {
-            perform(PendingTermination(session: session, kind: .closeSession))
+        request(PendingTermination(session: session, kind: .closeSession))
+    }
+
+    /// Closes every pane of the tab.
+    func requestCloseTab(_ tab: TerminalSession) {
+        request(PendingTermination(session: tab, kind: .closeSession, sessions: panes(ofTab: tab.tabID)))
+    }
+
+    private func request(_ termination: PendingTermination) {
+        if termination.sessions.allSatisfy({ $0.summary.jobs.isEmpty }) {
+            perform(termination)
         } else {
-            pendingTermination = PendingTermination(session: session, kind: .closeSession)
+            pendingTermination = termination
         }
     }
 
@@ -200,20 +283,27 @@ final class SessionStore {
         pendingTermination = PendingTermination(session: session, kind: .stopJobs)
     }
 
+    func requestStopJobs(inTab tab: TerminalSession) {
+        let panes = panes(ofTab: tab.tabID).filter { !$0.summary.jobs.isEmpty }
+        guard !panes.isEmpty else { return }
+        pendingTermination = PendingTermination(session: tab, kind: .stopJobs, sessions: panes)
+    }
+
     func perform(_ termination: PendingTermination) {
         pendingTermination = nil
-        let session = termination.session
-        switch termination.kind {
-        case .closeSession:
-            session.onExit = nil
-            remove(session)
-            Task {
-                await recorder.sessionEnded(session)
-                reloadHistory()
-                await terminate(session, includingShell: true)
+        for session in termination.sessions {
+            switch termination.kind {
+            case .closeSession:
+                session.onExit = nil
+                remove(session)
+                Task {
+                    await recorder.sessionEnded(session)
+                    reloadHistory()
+                    await terminate(session, includingShell: true)
+                }
+            case .stopJobs:
+                Task { await terminate(session, includingShell: false) }
             }
-        case .stopJobs:
-            Task { await terminate(session, includingShell: false) }
         }
     }
 
@@ -259,9 +349,31 @@ final class SessionStore {
 
     private func remove(_ session: TerminalSession) {
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        let tabID = session.tabID
+        let tabIndex = tabs.firstIndex { $0.id == tabID }
         sessions.remove(at: index)
+        lastFocused[tabID] = nil
+
+        if let remaining = layouts[tabID]?.removing(session.id) {
+            // A pane closed and the tab lives on. If it was the tab's first pane, the next one
+            // takes over the tab ID so the sidebar row stays.
+            let newTabID = remaining.paneIDs[0]
+            for pane in sessions where pane.tabID == tabID { pane.tabID = newTabID }
+            layouts[tabID] = nil
+            layouts[newTabID] = remaining
+            if selectedID == session.id { selectedID = remaining.paneIDs.first }
+            return
+        }
+
+        layouts[tabID] = nil
         if selectedID == session.id {
-            selectedID = sessions.isEmpty ? nil : sessions[min(index, sessions.count - 1)].id
+            let remainingTabs = tabs
+            if remainingTabs.isEmpty {
+                selectedID = nil
+            } else {
+                let next = remainingTabs[min(tabIndex ?? 0, remainingTabs.count - 1)]
+                sidebarSelection = next.id
+            }
         }
     }
 
@@ -335,14 +447,16 @@ final class SessionStore {
     // MARK: Navigation
 
     func select(index: Int) {
-        guard sessions.indices.contains(index) else { return }
-        selectedID = sessions[index].id
+        let tabs = tabs
+        guard tabs.indices.contains(index) else { return }
+        sidebarSelection = tabs[index].id
     }
 
     func selectNext(offset: Int) {
-        guard !sessions.isEmpty else { return }
-        let current = sessions.firstIndex { $0.id == selectedID } ?? 0
-        selectedID = sessions[(current + offset + sessions.count) % sessions.count].id
+        let tabs = tabs
+        guard !tabs.isEmpty else { return }
+        let current = tabs.firstIndex { $0.id == selected?.tabID } ?? 0
+        sidebarSelection = tabs[(current + offset + tabs.count) % tabs.count].id
     }
 
     // MARK: Monitoring

@@ -7,20 +7,19 @@ struct SessionSidebar: View {
 
     var body: some View {
         @Bindable var store = store
-        List(selection: $store.selectedID) {
+        List(selection: $store.sidebarSelection) {
             if !store.sessions.isEmpty {
                 Section("Активные") {
-                    ForEach(store.sessions) { session in
-                        SessionRow(session: session)
+                    ForEach(store.tabs) { session in
+                        SessionRow(session: session, panes: store.panes(ofTab: session.id))
                             .tag(session.id)
                             .contextMenu {
                                 Button("Новая сессия в этой папке") {
                                     store.newSession(in: session.summary.workingDirectory ?? session.workingDirectory)
                                 }
-                                Button("Завершить все процессы…") { store.requestStopJobs(session) }
-                                    .disabled(session.summary.jobs.isEmpty)
+                                Button("Завершить все процессы…") { store.requestStopJobs(inTab: session) }
                                 Divider()
-                                Button("Закрыть сессию") { store.requestClose(session) }
+                                Button("Закрыть сессию") { store.requestCloseTab(session) }
                             }
                     }
                 }
@@ -45,32 +44,42 @@ struct SessionSidebar: View {
 
 private struct SessionRow: View {
     let session: TerminalSession
+    /// All panes of the tab, the row sums them up.
+    let panes: [TerminalSession]
 
     var body: some View {
-        let summary = session.summary
+        let summaries = panes.map(\.summary)
+        let hasAgents = summaries.contains { !$0.agents.isEmpty }
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Image(systemName: summary.agents.isEmpty ? "terminal" : "sparkles")
-                    .foregroundStyle(summary.agents.isEmpty ? Color.secondary : Color.purple)
+                Image(systemName: hasAgents ? "sparkles" : "terminal")
+                    .foregroundStyle(hasAgents ? Color.purple : Color.secondary)
                     .frame(width: 16)
                 Text(session.displayName)
                     .fontWeight(.medium)
                     .lineLimit(1)
+                if panes.count > 1 {
+                    Text("\(panes.count)")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 5)
+                        .background(.quaternary, in: Capsule())
+                        .help(Format.count(panes.count, "панель", "панели", "панелей"))
+                }
             }
-            if let git = summary.git {
+            if let git = session.summary.git {
                 Label(git.branch ?? "detached", systemImage: "arrow.triangle.branch")
                     .labelStyle(.titleAndIcon)
                     .foregroundStyle(git.isDirty ? Color.orange : Color.secondary)
                     .lineLimit(1)
             }
-            if let status = session.status {
-                StatusBadge(status: status, message: session.attention?.message)
-            } else if let activity = summary.activity {
+            if let (status, message) = mostUrgentStatus {
+                StatusBadge(status: status, message: message)
+            } else if let activity = summaries.lazy.compactMap(\.activity).first {
                 Text(activity)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            Text(metrics(summary))
+            Text(metrics(summaries))
                 .foregroundStyle(.tertiary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -79,13 +88,30 @@ private struct SessionRow: View {
         .padding(.vertical, 3)
     }
 
-    private func metrics(_ summary: SessionSummary) -> String {
-        var parts = [Format.percent(summary.cpuPercent), Format.bytes(summary.footprintBytes)]
-        if !session.agentHistory.isEmpty {
-            parts.append(Format.tokens(session.agentUsage.total) + " tok")
-            parts.append(Format.dollars(session.agentCostUSD))
+    private var mostUrgentStatus: (SessionStatus, String?)? {
+        let order: [SessionStatus] = [.needsAttention, .waitingForInput, .working]
+        for status in order {
+            if let pane = panes.first(where: { $0.status == status }) { return (status, pane.attention?.message) }
         }
-        if !summary.ports.isEmpty { parts.append(summary.ports.map { ":\($0)" }.joined(separator: " ")) }
+        return nil
+    }
+
+    private func metrics(_ summaries: [SessionSummary]) -> String {
+        let cpu = summaries.reduce(0) { $0 + $1.cpuPercent }
+        let memory = summaries.reduce(UInt64(0)) { $0 + $1.footprintBytes }
+        var parts = [Format.percent(cpu), Format.bytes(memory)]
+        let ports = Array(Set(summaries.flatMap(\.ports))).sorted()
+        if !ports.isEmpty { parts.append(ports.map { ":\($0)" }.joined(separator: " ")) }
+        let withAgents = panes.filter { !$0.agentHistory.isEmpty }
+        if !withAgents.isEmpty {
+            let tokens = withAgents.reduce(0) { $0 + $1.agentUsage.total }
+            let cost = withAgents.reduce(Double?(0)) { total, pane in
+                guard let total, let cost = pane.agentCostUSD else { return nil }
+                return total + cost
+            }
+            parts.append(Format.tokens(tokens) + " tok")
+            parts.append(Format.dollars(cost))
+        }
         return parts.joined(separator: " · ")
     }
 }

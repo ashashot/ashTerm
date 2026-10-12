@@ -5,6 +5,8 @@ enum ShellEvent: Equatable {
     case commandStarted(String)
     case commandFinished(exitCode: Int?)
     case directoryChanged(String)
+    /// First prompt, stamped by the shell's own clock.
+    case ready(Date)
 
     /// Parses the payload of `ESC ] 6973 ; <payload> BEL`:
     /// `cmd;<base64 command>`, `done;<exit code>`, `cwd;<base64 path>`.
@@ -19,6 +21,7 @@ enum ShellEvent: Equatable {
         case "cmd": guard let command = decoded() else { return nil }; self = .commandStarted(command)
         case "done": self = .commandFinished(exitCode: Int(value))
         case "cwd": guard let path = decoded(), !path.isEmpty else { return nil }; self = .directoryChanged(path)
+        case "ready": guard let seconds = Double(value) else { return nil }; self = .ready(Date(timeIntervalSince1970: seconds))
         default: return nil
         }
     }
@@ -79,7 +82,8 @@ enum ShellIntegration {
     private static let hooks = #"""
     # ashTerm: report each command, its exit code and the working directory to the terminal.
     [[ -o interactive && -z $_ashterm_hooked ]] || return 0
-    typeset -g _ashterm_hooked=1 _ashterm_running= _ashterm_pwd=
+    typeset -g _ashterm_hooked=1 _ashterm_running= _ashterm_pwd= _ashterm_ready=
+    zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
 
     _ashterm_b64() { builtin printf '%s' "$1" | /usr/bin/base64 | /usr/bin/tr -d '\n' }
     _ashterm_osc() { builtin printf '\e]6973;%s\a' "$1" }
@@ -96,6 +100,11 @@ enum ShellIntegration {
         _ashterm_osc "done;$code"
         builtin printf '\e]133;D;%s\a' "$code"
         _ashterm_running=
+      fi
+      if [[ -z $_ashterm_ready ]]; then
+        # Everything before this moment was the dotfiles loading, not the user's commands.
+        _ashterm_ready=1
+        _ashterm_osc "ready;${EPOCHREALTIME:-}"
       fi
       if [[ $PWD != "$_ashterm_pwd" ]]; then
         _ashterm_pwd=$PWD

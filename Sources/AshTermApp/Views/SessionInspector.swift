@@ -80,6 +80,28 @@ struct SessionInspector: View {
                 }
             }
 
+            let actions = agentsForDisplay(summary).flatMap(\.actions).sorted { $0.startedAt > $1.startedAt }
+            if !actions.isEmpty {
+                Section {
+                    ForEach(actions.prefix(15)) { action in
+                        AgentActionRow(action: action)
+                    }
+                } header: {
+                    Text("Действия агента · \(agentsForDisplay(summary).reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) })")
+                } footer: {
+                    Text(toolBreakdown(agentsForDisplay(summary)))
+                }
+            }
+
+            let finished = session.spawned.filter { $0.exitedAt != nil }.reversed().prefix(12)
+            if !finished.isEmpty {
+                Section("Недавно завершённые") {
+                    ForEach(Array(finished)) { process in
+                        SpawnedProcessRow(process: process)
+                    }
+                }
+            }
+
             if let git = summary.git, !git.changes.isEmpty {
                 Section {
                     ForEach(git.changes.prefix(30), id: \.self) { change in
@@ -127,6 +149,13 @@ struct SessionInspector: View {
         }
         .formStyle(.grouped)
         .monospacedDigit()
+    }
+
+    /// "Bash 12 · Read 8 · Edit 3"
+    private func toolBreakdown(_ agents: [AgentInfo]) -> String {
+        var counts: [String: Int] = [:]
+        for agent in agents { counts.merge(agent.toolCounts, uniquingKeysWith: +) }
+        return counts.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " · ")
     }
 
     /// Running agents first, then ones that already exited in this session.
@@ -455,5 +484,108 @@ private struct ChangedFileRow: View {
         case .modified, .renamed: .orange
         case .deleted, .conflicted: .red
         }
+    }
+}
+
+private struct AgentActionRow: View {
+    let action: AgentAction
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol)
+                .foregroundStyle(action.failed == true ? Color.red : Color.purple)
+                .frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(action.summary.isEmpty ? action.tool : action.summary)
+                    .font(action.tool == "Bash" ? .callout.monospaced() : .callout)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(action.failed == true ? Color.red : Color.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .help(tooltip)
+        .contextMenu {
+            Button("Копировать") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(action.summary, forType: .string)
+            }
+            if let output = action.outputPreview {
+                Button("Копировать вывод") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(output, forType: .string)
+                }
+            }
+        }
+    }
+
+    private var caption: String {
+        var parts = [action.tool, action.startedAt.formatted(date: .omitted, time: .standard)]
+        if let duration = action.duration {
+            parts.append(duration < 1 ? String(format: "%.0f мс", duration * 1000) : Format.duration(duration))
+        } else {
+            parts.append("выполняется…")
+        }
+        if action.failed == true { parts.append("ошибка") }
+        if let detail = action.detail { parts.append(detail) }
+        return parts.joined(separator: " · ")
+    }
+
+    private var tooltip: String {
+        var text = action.summary
+        if let output = action.outputPreview { text += "\n\n→ " + output }
+        return text
+    }
+
+    private var symbol: String {
+        switch action.tool {
+        case "Bash": "terminal"
+        case "Read": "doc.text"
+        case "Edit", "MultiEdit", "Write", "NotebookEdit": "pencil"
+        case "Grep", "Glob": "magnifyingglass"
+        case "WebFetch", "WebSearch": "globe"
+        case "Task", "Agent": "person.2"
+        case "TodoWrite": "checklist"
+        default: "hammer"
+        }
+    }
+}
+
+private struct SpawnedProcessRow: View {
+    let process: SpawnedProcess
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(shortCommand)
+                .font(.callout.monospaced())
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Text(caption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .help(process.command)
+        .contextMenu {
+            Button("Копировать команду") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(process.command, forType: .string)
+            }
+        }
+    }
+
+    /// `/opt/…/Python.app/Contents/MacOS/Python -c …` → `Python -c …`
+    private var shortCommand: String {
+        guard let first = process.command.split(separator: " ").first, first.hasPrefix("/") else { return process.command }
+        return (String(first) as NSString).lastPathComponent + process.command.dropFirst(first.count)
+    }
+
+    private var caption: String {
+        var parts = ["PID \(process.identity.pid)", process.identity.startTime.formatted(date: .omitted, time: .standard)]
+        if let duration = process.duration {
+            parts.append(duration < 1 ? String(format: "%.0f мс", duration * 1000) : Format.duration(duration))
+        }
+        return parts.joined(separator: " · ")
     }
 }

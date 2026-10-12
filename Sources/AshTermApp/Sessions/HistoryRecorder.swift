@@ -83,6 +83,14 @@ final class HistoryRecorder {
         }
         processes[session.id] = peaks
 
+        for agent in summary.agentInfos {
+            for action in agent.actions where action.finishedAt != nil && !recordedActions.contains(action.id) {
+                recordedActions.insert(action.id)
+                let failed = action.failed == true ? " (ошибка)" : ""
+                addEvent(session, kind: "agent-tool", detail: "\(action.tool): \(action.summary)\(failed)", at: action.startedAt)
+            }
+        }
+
         if let branch = summary.git?.branch, gitBranches[session.id] != branch {
             if gitBranches[session.id] != nil {
                 addEvent(session, kind: "git-branch", detail: branch)
@@ -93,6 +101,18 @@ final class HistoryRecorder {
         if now.timeIntervalSince(lastFlush[session.id] ?? .distantPast) >= flushInterval {
             flush(session, at: now)
         }
+    }
+
+    /// A process the snapshot may never have seen; it still belongs in the session's history.
+    func recordExited(_ process: SpawnedProcess, in session: TerminalSession) {
+        guard let end = process.exitedAt, processes[session.id]?[process.identity] == nil else { return }
+        let record = HistoryProcess(
+            sessionID: session.id, identity: process.identity, name: process.name, command: process.command,
+            kind: ProcessClassifier.classify(ProcessRecord(pid: process.identity.pid, ppid: process.parent,
+                                                           name: process.name, arguments: process.command.components(separatedBy: " "))).kind.rawValue,
+            firstSeen: process.identity.startTime, lastSeen: end, cpuPeak: 0, memoryPeak: 0, ports: []
+        )
+        enqueue { try await $0.saveProcesses([record]) }
     }
 
     func handle(_ event: ShellEvent, in session: TerminalSession) {
@@ -106,13 +126,16 @@ final class HistoryRecorder {
         case .commandFinished(let code):
             let id = session.id
             enqueue { try await $0.finishCommand(sessionID: id, exitCode: code, at: now) }
-        case .directoryChanged:
+        case .directoryChanged, .ready:
             break
         }
     }
 
-    func addEvent(_ session: TerminalSession, kind: String, detail: String?) {
-        let event = HistoryEvent(sessionID: session.id, at: Date(), kind: kind, detail: detail)
+    /// Agent tool calls already written, so each lands in the timeline once.
+    private var recordedActions: Set<String> = []
+
+    func addEvent(_ session: TerminalSession, kind: String, detail: String?, at date: Date = Date()) {
+        let event = HistoryEvent(sessionID: session.id, at: date, kind: kind, detail: detail)
         enqueue { try await $0.addEvent(event) }
     }
 

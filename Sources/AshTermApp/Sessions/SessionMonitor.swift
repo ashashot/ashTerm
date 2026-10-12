@@ -34,6 +34,9 @@ struct AgentInfo: Sendable, Equatable, Identifiable {
     let contextTokens: Int
     let contextFraction: Double?
     let requestCount: Int
+    /// Latest tool calls, oldest first.
+    var actions: [AgentAction] = []
+    var toolCounts: [String: Int] = [:]
 }
 
 /// What the UI shows about a session, computed off the main thread.
@@ -208,7 +211,9 @@ actor SessionMonitor {
             costUSD: transcript.costUSD,
             contextTokens: transcript.contextTokens,
             contextFraction: transcript.contextFraction,
-            requestCount: transcript.requestCount
+            requestCount: transcript.requestCount,
+            actions: transcript.actions,
+            toolCounts: transcript.toolCounts
         )
     }
 

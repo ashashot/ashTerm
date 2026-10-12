@@ -218,9 +218,13 @@ private struct TimelineView: View {
             case "agent-finished": ("checkmark.circle", .purple, "Агент закончил ход")
             case "git-branch": ("arrow.triangle.branch", .orange, "Ветка git")
             case "budget": ("dollarsign.circle", .red, "Превышен бюджет сессии")
+            case "agent-tool": ("hammer", .purple, "Агент: " + (event.detail?.components(separatedBy: ":").first ?? "инструмент"))
             default: ("circle", .secondary, event.kind)
             }
-            items.append(Item(id: "e\(index)", date: event.at, symbol: symbol, color: color, title: title, detail: event.detail))
+            let detail = event.kind == "agent-tool"
+                ? event.detail.map { String($0.drop { $0 != ":" }.dropFirst()).trimmingCharacters(in: .whitespaces) }
+                : event.detail
+            items.append(Item(id: "e\(index)", date: event.at, symbol: symbol, color: color, title: title, detail: detail))
         }
         if let end = session.endedAt {
             items.append(Item(id: "end", date: end, symbol: "stop.circle", color: .secondary, title: "Сессия закрыта",

@@ -72,6 +72,24 @@ public enum ClaudeCode {
     }
 }
 
+/// One tool call made by an agent: a shell command, a file read or edit, a web fetch…
+public struct AgentAction: Sendable, Equatable, Identifiable {
+    public let id: String
+    /// Tool name as the agent reports it: `Bash`, `Read`, `Edit`, `WebFetch`, …
+    public let tool: String
+    /// The essential argument: the command, file path, URL or search pattern.
+    public let summary: String
+    /// The agent's own explanation, when it gives one (`description` of a Bash call).
+    public let detail: String?
+    public let startedAt: Date
+    public var finishedAt: Date?
+    public var failed: Bool?
+    /// Beginning of the tool's output.
+    public var outputPreview: String?
+
+    public var duration: TimeInterval? { finishedAt.map { $0.timeIntervalSince(startedAt) } }
+}
+
 /// Running totals for one Claude Code transcript, built incrementally.
 public struct ClaudeTranscriptSummary: Sendable, Equatable {
     public var usageByModel: [String: TokenUsage] = [:]
@@ -85,6 +103,11 @@ public struct ClaudeTranscriptSummary: Sendable, Equatable {
     /// Stop reason of the latest main-thread response (`end_turn`, `tool_use`, …).
     public var lastStopReason: String?
     public var lastActivity: Date?
+    /// Most recent tool calls, oldest first, at most `actionLimit`.
+    public var actions: [AgentAction] = []
+    /// Tool calls over the whole transcript, by tool name.
+    public var toolCounts: [String: Int] = [:]
+    public static let actionLimit = 100
 
     public init() {}
 
@@ -144,10 +167,15 @@ public struct ClaudeTranscriptReader: Sendable {
     }
 
     private static let usageMarker = Data("\"usage\"".utf8)
+    private static let toolUseMarker = Data("\"tool_use\"".utf8)
+    private static let toolResultMarker = Data("\"tool_result\"".utf8)
     private static let decoder = JSONDecoder()
     private static let timestampFormat = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     private mutating func ingestLine(_ line: Data) {
+        if line.range(of: Self.toolUseMarker) != nil || line.range(of: Self.toolResultMarker) != nil {
+            ingestTools(line)
+        }
         // Most lines are tool results and file snapshots; skip them before paying for JSON.
         guard line.range(of: Self.usageMarker) != nil,
               let entry = try? Self.decoder.decode(TranscriptLine.self, from: line),
@@ -192,6 +220,66 @@ public struct ClaudeTranscriptReader: Sendable {
             summary.contextWindow = ModelPricing.price(for: model)?.contextWindow
             if let stop = message.stop_reason { summary.lastStopReason = stop }
         }
+    }
+
+    /// Tool calls live in `message.content` blocks: `tool_use` in assistant lines, the matching
+    /// `tool_result` in the next user line. Inputs are free-form JSON, hence JSONSerialization.
+    private mutating func ingestTools(_ line: Data) {
+        guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+              let message = entry["message"] as? [String: Any],
+              let blocks = message["content"] as? [[String: Any]]
+        else { return }
+        let date = (entry["timestamp"] as? String).flatMap { try? Self.timestampFormat.parse($0) } ?? Date()
+
+        for block in blocks {
+            switch block["type"] as? String {
+            case "tool_use":
+                guard let id = block["id"] as? String, let name = block["name"] as? String,
+                      !summary.actions.contains(where: { $0.id == id })
+                else { continue }
+                let input = block["input"] as? [String: Any] ?? [:]
+                summary.toolCounts[name, default: 0] += 1
+                summary.actions.append(AgentAction(
+                    id: id, tool: name, summary: Self.describe(tool: name, input: input),
+                    detail: input["description"] as? String, startedAt: date
+                ))
+                if summary.actions.count > ClaudeTranscriptSummary.actionLimit {
+                    summary.actions.removeFirst(summary.actions.count - ClaudeTranscriptSummary.actionLimit)
+                }
+            case "tool_result":
+                guard let id = block["tool_use_id"] as? String,
+                      let index = summary.actions.lastIndex(where: { $0.id == id })
+                else { continue }
+                summary.actions[index].finishedAt = date
+                summary.actions[index].failed = block["is_error"] as? Bool ?? false
+                summary.actions[index].outputPreview = Self.preview(block["content"])
+            default:
+                continue
+            }
+        }
+    }
+
+    /// The one argument worth showing for each tool.
+    static func describe(tool: String, input: [String: Any]) -> String {
+        let keys = ["command", "file_path", "notebook_path", "path", "url", "query", "pattern", "prompt", "skill"]
+        for key in keys {
+            if let value = input[key] as? String, !value.isEmpty {
+                return value.count > 500 ? String(value.prefix(500)) + "…" : value
+            }
+        }
+        if let todos = input["todos"] as? [Any] { return "\(todos.count) задач" }
+        return ""
+    }
+
+    private static func preview(_ content: Any?) -> String? {
+        var text: String?
+        if let string = content as? String {
+            text = string
+        } else if let blocks = content as? [[String: Any]] {
+            text = blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        }
+        guard let text, !text.isEmpty else { return nil }
+        return text.count > 600 ? String(text.prefix(600)) + "…" : text
     }
 
     private mutating func finish() {

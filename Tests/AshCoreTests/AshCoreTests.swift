@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 @testable import AshCore
 
@@ -349,6 +350,32 @@ private func process(
         #expect(!changed)
     }
 
+    @Test func collectsToolCallsWithResults() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-tools-\(UUID()).jsonl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let lines = [
+            #"{"type":"assistant","timestamp":"2026-10-12T12:41:15.113Z","message":{"id":"m1","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"python3 -c \"print(10*10)\"","description":"Run Python"}}],"usage":{"input_tokens":1,"output_tokens":2}}}"#,
+            #"{"type":"user","timestamp":"2026-10-12T12:41:15.174Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":false,"content":"100"}]}}"#,
+            #"{"type":"assistant","timestamp":"2026-10-12T12:41:16.000Z","message":{"id":"m2","model":"claude-sonnet-5-5","content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/p/README.md"}}],"usage":{"input_tokens":1,"output_tokens":2}}}"#,
+            #"{"type":"user","timestamp":"2026-10-12T12:41:16.500Z","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":[{"type":"text","text":"File not found"}]}]}}"#,
+        ]
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url)
+        var reader = ClaudeTranscriptReader(url: url)
+        reader.update()
+        let actions = reader.summary.actions
+        #expect(actions.map(\.tool) == ["Bash", "Read"])
+        #expect(actions[0].summary == #"python3 -c "print(10*10)""#)
+        #expect(actions[0].detail == "Run Python")
+        #expect(actions[0].outputPreview == "100")
+        #expect(actions[0].failed == false)
+        #expect(abs((actions[0].duration ?? 0) - 0.061) < 0.001)
+        #expect(actions[1].summary == "/p/README.md")
+        #expect(actions[1].failed == true)
+        #expect(actions[1].outputPreview == "File not found")
+        #expect(reader.summary.toolCounts == ["Bash": 1, "Read": 1])
+        #expect(reader.summary.requestCount == 2)
+    }
+
     @Test func pricesKnownModelsAndRefusesUnknown() throws {
         let opus = try #require(ModelPricing.price(for: "claude-opus-5-5[1m]"))
         // 1M input at $4, 1M output at $20, 1M cache read at $0.20, 1M 1h-write at 2 × $4.
@@ -470,5 +497,28 @@ private func process(
             try ControlSocket.send(ControlRequest(sessionID: "s", command: .name, text: "", directory: nil),
                                    to: "/tmp/ashterm-missing-\(UUID()).sock")
         }
+    }
+}
+
+@Suite(.serialized) struct SpawnWatcherTests {
+    @Test func catchesShortLivedChildrenAndTheirExit() async throws {
+        let events = Mutex<[SpawnedProcess]>([])
+        let watcher = SpawnWatcher { event in events.withLock { $0.append(event) } }
+        defer { watcher.stop() }
+        watcher.watch(getpid())
+
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        child.arguments = ["-c", "/bin/echo hi >/dev/null; /bin/sleep 0.1"]
+        try child.run()
+        child.waitUntilExit()
+        try await Task.sleep(for: .milliseconds(400))
+
+        let seen = events.withLock { $0 }
+        #expect(seen.contains { $0.command.contains("/bin/sh -c") && $0.root == getpid() })
+        // Exact command: other tests run in parallel in this process and spawn their own sleeps.
+        let sleep = try #require(seen.last { $0.command == "/bin/sleep 0.1" })
+        #expect(sleep.exitedAt != nil)
+        #expect((sleep.duration ?? 0) >= 0.09)
     }
 }

@@ -70,6 +70,10 @@ final class SessionStore {
 
     @ObservationIgnored private let monitor = SessionMonitor()
     @ObservationIgnored private var controlServer: ControlServer?
+    /// Follows every session's process tree to catch commands too short for the monitor.
+    @ObservationIgnored private lazy var spawnWatcher = SpawnWatcher { [weak self] process in
+        Task { @MainActor in self?.handleSpawn(process) }
+    }
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
 
     var selected: TerminalSession? {
@@ -159,6 +163,7 @@ final class SessionStore {
         layouts[session.id] = .pane(session.id)
         selectedID = session.id
         session.start()
+        if let shell = session.shellPID { spawnWatcher.watch(shell) }
         recorder.sessionStarted(session)
         return session
     }
@@ -244,6 +249,9 @@ final class SessionStore {
             )
         case .shell(let shellEvent):
             recorder.handle(shellEvent, in: session)
+            return
+        case .processExited(let process):
+            recorder.recordExited(process, in: session)
             return
         case .agentFinishedTurn(let agent):
             recorder.addEvent(session, kind: "agent-finished", detail: agent.name ?? agent.label)
@@ -359,8 +367,14 @@ final class SessionStore {
         return survivors
     }
 
+    private func handleSpawn(_ process: SpawnedProcess) {
+        guard let session = sessions.first(where: { $0.shellPID == process.root }) else { return }
+        session.recordSpawn(process)
+    }
+
     private func remove(_ session: TerminalSession) {
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        if let shell = session.shellPID { spawnWatcher.forget(root: shell) }
         let tabID = session.tabID
         let tabIndex = tabs.firstIndex { $0.id == tabID }
         sessions.remove(at: index)

@@ -27,6 +27,11 @@ final class TerminalSession: Identifiable {
     /// Every agent seen in this session, including ones that already exited, so totals
     /// survive restarting `claude`. Keyed by the agent's own session ID.
     private(set) var agentHistory: [String: AgentInfo] = [:]
+    /// Processes started in this session, including ones gone before any snapshot saw them.
+    /// Newest last, at most `spawnLimit`.
+    private(set) var spawned: [SpawnedProcess] = []
+    static let spawnLimit = 60
+
     /// Last two minutes of session totals, one sample per monitor tick.
     private(set) var history: [ResourceSample] = []
 
@@ -93,6 +98,10 @@ final class TerminalSession: Identifiable {
     }
 
     private func handle(_ event: ShellEvent) {
+        if case .ready(let date) = event {
+            promptReadyAt = date
+            return
+        }
         if case .directoryChanged(let path) = event { workingDirectory = path }
         onEvent?(self, .shell(event))
     }
@@ -159,6 +168,45 @@ final class TerminalSession: Identifiable {
     func hangUp() {
         guard isRunning, let shellPID else { return }
         kill(shellPID, SIGHUP)
+    }
+
+    /// When the shell first reported in (its first prompt). Processes before that are the
+    /// user's dotfiles loading, not commands.
+    @ObservationIgnored private var promptReadyAt: Date? {
+        didSet {
+            // Replay what arrived before the stamp, now that it can be judged.
+            let pending = pendingSpawns
+            pendingSpawns = []
+            pending.forEach(recordSpawn)
+        }
+    }
+    @ObservationIgnored private var pendingSpawns: [SpawnedProcess] = []
+
+    func recordSpawn(_ process: SpawnedProcess) {
+        if let promptReadyAt {
+            guard process.identity.startTime >= promptReadyAt else { return }
+        } else if Date().timeIntervalSince(startedAt) < 5 {
+            // The ready event can arrive after processes it should exclude; hold them back.
+            pendingSpawns.append(process)
+            return
+        }
+        guard !Self.isIntegrationNoise(process, shellPID: shellPID) else { return }
+        if process.exitedAt != nil { onEvent?(self, .processExited(process)) }
+        if let index = spawned.lastIndex(where: { $0.identity == process.identity }) {
+            spawned[index] = process
+        } else {
+            spawned.append(process)
+            if spawned.count > Self.spawnLimit { spawned.removeFirst(spawned.count - Self.spawnLimit) }
+        }
+    }
+
+    /// Our own zsh hooks run `base64` and `tr` for every command, and `$(…)` forks a copy of
+    /// the shell; none of that is something the user started.
+    private static func isIntegrationNoise(_ process: SpawnedProcess, shellPID: Int32?) -> Bool {
+        // The hooks pipe through base64 and tr inside `$(…)`, so never as direct shell children.
+        if process.parent != shellPID, ["base64", "tr"].contains(process.name) { return true }
+        if process.parent == shellPID, process.name.hasPrefix("-") || process.name == "zsh" { return true }
+        return false
     }
 
     func record(_ summary: SessionSummary) {
@@ -241,6 +289,8 @@ enum SessionEvent {
     case attention(String?)
     case agentFinishedTurn(AgentInfo)
     case shell(ShellEvent)
+    /// A process started in the session ended (after filtering out shell noise).
+    case processExited(SpawnedProcess)
 }
 
 struct ResourceSample: Identifiable, Equatable {

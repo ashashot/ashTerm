@@ -94,10 +94,12 @@ private struct AgentSettings: View {
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
     @AppStorage(Preferences.dailyBudgetUSD) private var dailyBudget = 0.0
     @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
+    @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
 
     var body: some View {
         Form {
             Section("Уведомления") {
+                Toggle("Значок в строке меню", isOn: $showMenuBarItem)
                 Toggle("Агент закончил и ждёт задания", isOn: $notifyAgentFinished)
                 Toggle("Программа просит внимания (звонок, запрос подтверждения)", isOn: $notifyAttention)
             }

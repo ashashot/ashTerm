@@ -5,6 +5,7 @@ import SwiftUI
 struct AshTermApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store = SessionStore()
+    @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
 
     var body: some Scene {
         Window("ashTerm", id: "main") {
@@ -23,6 +24,14 @@ struct AshTermApp: App {
 
         Settings {
             SettingsView()
+        }
+
+        MenuBarExtra(isInserted: $showMenuBarItem) {
+            MenuBarContent()
+                .environment(store)
+        } label: {
+            MenuBarLabel()
+                .environment(store)
         }
     }
 }
@@ -55,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             Task {
                 await store.terminateAll()
+                store.stopControlServer()
                 NSApp.reply(toApplicationShouldTerminate: true)
             }
             return .terminateLater

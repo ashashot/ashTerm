@@ -17,6 +17,11 @@ USAGE:
       Git status of PATH (default: current directory).
   ashterm agents
       Running Claude Code instances with status, tokens and estimated cost.
+
+Inside an ashTerm session:
+  ashterm notify MESSAGE        macOS notification, session marked as waiting for you
+  ashterm name [NAME]           name this session in the sidebar (empty: back to folder name)
+  ashterm run [--split] COMMAND run COMMAND in a new tab (or a pane next to this one)
 """
 
 // MARK: - Output helpers
@@ -256,6 +261,28 @@ func agentsCommand() {
     }
 }
 
+func control(_ command: ControlRequest.Command, _ arguments: [String]) {
+    guard let sid = ProcessInfo.processInfo.environment[SessionResolver.environmentKey], !sid.isEmpty else {
+        fail("run this inside an ashTerm session")
+    }
+    var arguments = arguments
+    var split = false
+    if command == .run, arguments.first == "--split" {
+        split = true
+        arguments.removeFirst()
+    }
+    let text = arguments.joined(separator: " ")
+    if command != .name, text.isEmpty { fail("missing text\n\n\(help)") }
+    let request = ControlRequest(sessionID: sid, command: command, text: text,
+                                 directory: FileManager.default.currentDirectoryPath, split: split)
+    do {
+        let response = try ControlSocket.send(request)
+        guard response.ok else { fail(response.message ?? "ashTerm refused the request") }
+    } catch {
+        fail(String(describing: error))
+    }
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("ashterm: \(message)\n".utf8))
     exit(1)
@@ -272,6 +299,9 @@ enum AshtermCLI {
         case "tree": treeCommand(Array(arguments.dropFirst()))
         case "git": gitCommand(Array(arguments.dropFirst()))
         case "agents": agentsCommand()
+        case "notify": control(.notify, Array(arguments.dropFirst()))
+        case "name": control(.name, Array(arguments.dropFirst()))
+        case "run": control(.run, Array(arguments.dropFirst()))
         case nil, "help", "-h", "--help": print(help)
         default: fail("unknown command \(arguments[0])\n\n\(help)")
         }

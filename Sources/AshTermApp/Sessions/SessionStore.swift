@@ -69,6 +69,7 @@ final class SessionStore {
     private(set) var overBudget: Set<TerminalSession.ID> = []
 
     @ObservationIgnored private let monitor = SessionMonitor()
+    @ObservationIgnored private var controlServer: ControlServer?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
 
     var selected: TerminalSession? {
@@ -127,6 +128,7 @@ final class SessionStore {
             newSession(command: initialCommand)
         }
         startMonitoring()
+        startControlServer()
         Task {
             await recorder.prepare(openIDs: Set(sessions.map(\.id)))
             reloadHistory()
@@ -374,6 +376,49 @@ final class SessionStore {
                 let next = remainingTabs[min(tabIndex ?? 0, remainingTabs.count - 1)]
                 sidebarSelection = next.id
             }
+        }
+    }
+
+    // MARK: Control socket
+
+    private func startControlServer() {
+        let server = ControlServer { [weak self] request in
+            self?.handle(request) ?? ControlResponse(ok: false, message: "ashTerm закрывается")
+        }
+        do {
+            try server.start()
+            controlServer = server
+        } catch {
+            NSLog("ashTerm: control socket unavailable: %@", String(describing: error))
+        }
+    }
+
+    func stopControlServer() {
+        controlServer?.stop()
+    }
+
+    /// Requests from the `ashterm` CLI running inside a session.
+    private func handle(_ request: ControlRequest) -> ControlResponse {
+        guard let session = sessions.first(where: { $0.id == request.sessionID }) else {
+            return ControlResponse(ok: false, message: "сессия \(request.sessionID) не найдена")
+        }
+        switch request.command {
+        case .notify:
+            session.notify(request.text)
+            return ControlResponse(ok: true)
+        case .name:
+            session.customName = request.text.isEmpty ? nil : request.text
+            return ControlResponse(ok: true)
+        case .run:
+            let directory = request.directory ?? session.summary.workingDirectory ?? session.workingDirectory
+            if request.split {
+                selectedID = session.id
+                split(.sideBySide)
+                selected?.runCommand(request.text)
+            } else {
+                newSession(in: directory, command: request.text)
+            }
+            return ControlResponse(ok: true)
         }
     }
 

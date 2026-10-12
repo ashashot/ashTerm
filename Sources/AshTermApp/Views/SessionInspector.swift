@@ -80,6 +80,20 @@ struct SessionInspector: View {
                 }
             }
 
+            if let git = summary.git, !git.changes.isEmpty {
+                Section {
+                    ForEach(git.changes.prefix(30), id: \.self) { change in
+                        ChangedFileRow(change: change, root: git.repositoryRoot)
+                    }
+                } header: {
+                    Text("Изменённые файлы · \(git.staged + git.modified + git.untracked + git.conflicted)")
+                } footer: {
+                    if git.changes.count > 30 {
+                        Text("Показаны первые 30.")
+                    }
+                }
+            }
+
             Section {
                 ForEach(visibleRows(summary.rows), id: \.row.id) { item in
                     ProcessTreeRow(
@@ -387,6 +401,59 @@ private struct AgentCard: View {
         case .working: return .green
         case .waitingForInput: return .purple
         default: return .secondary
+        }
+    }
+}
+
+private struct ChangedFileRow: View {
+    let change: GitChange
+    let root: String
+
+    var body: some View {
+        let url = URL(fileURLWithPath: root).appendingPathComponent(change.path)
+        HStack(spacing: 6) {
+            Text(letter)
+                .font(.caption.monospaced().weight(.bold))
+                .foregroundStyle(color)
+                .frame(width: 14)
+            Text(change.path)
+                .lineLimit(1)
+                .truncationMode(.head)
+            Spacer(minLength: 4)
+            if change.staged {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.secondary)
+                    .help("Добавлен в индекс (git add)")
+            }
+        }
+        .font(.callout)
+        .help(change.path)
+        .contextMenu {
+            Button("Открыть") { NSWorkspace.shared.open(url) }
+            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Копировать путь") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.path, forType: .string)
+            }
+        }
+    }
+
+    private var letter: String {
+        switch change.kind {
+        case .added: "A"
+        case .modified: "M"
+        case .deleted: "D"
+        case .renamed: "R"
+        case .untracked: "?"
+        case .conflicted: "U"
+        }
+    }
+
+    private var color: Color {
+        switch change.kind {
+        case .added, .untracked: .green
+        case .modified, .renamed: .orange
+        case .deleted, .conflicted: .red
         }
     }
 }

@@ -59,6 +59,44 @@ private func process(
         #expect(status.conflicted == 1)
         #expect(status.untracked == 1)
         #expect(status.isDirty)
+        #expect(status.changes.map(\.path) == ["staged.swift", "modified.swift", "both.swift", "new.swift",
+                                               "conflict.swift", "untracked.txt"])
+        #expect(status.changes.map(\.kind) == [.modified, .modified, .modified, .renamed, .conflicted, .untracked])
+        #expect(status.changes.map(\.staged) == [true, false, true, true, false, false])
+    }
+
+    @Test func createsWorktreeNextToRepository() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-wt-\(UUID())")
+        let repo = base.appendingPathComponent("app")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        func git(_ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"] + arguments
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+        }
+        try git("init", "-q")
+        try "x".write(to: repo.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        try git("add", ".")
+        try git("commit", "-qm", "init")
+
+        let path = try GitInspector.addWorktree(repository: repo.path, branch: "agent/fix tests")
+        #expect(URL(fileURLWithPath: path).lastPathComponent == "app-agent-fix-tests")
+        let status = try #require(GitInspector.status(at: path))
+        #expect(status.isLinkedWorktree)
+        #expect(throws: GitInspector.WorktreeError.self) {
+            try GitInspector.addWorktree(repository: base.path, branch: "x")
+        }
+    }
+
+    @Test func keepsSpacesInChangedPaths() {
+        let output = "1 .M N... 100644 100644 100644 aaa bbb My File.txt\n? new folder/a b.txt\n"
+        let status = GitInspector.parsePorcelainV2(output, repositoryRoot: "/r")
+        #expect(status.changes.map(\.path) == ["My File.txt", "new folder/a b.txt"])
     }
 
     @Test func detachedHeadHasNoBranch() {
@@ -406,5 +444,31 @@ private func process(
         #expect(removed == ["/tmp/out.txt"])
         #expect(try await store.sessions().isEmpty)
         #expect(try await store.processes(sessionID: "s").isEmpty)
+    }
+}
+
+@Suite struct ControlSocketTests {
+    @Test func roundTripsARequest() async throws {
+        let path = "/tmp/ashterm-test-\(UUID().uuidString.prefix(8)).sock"
+        let server = ControlServer(path: path) { request in
+            ControlResponse(ok: request.command == .notify, message: request.text.uppercased())
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let response = try await Task.detached {
+            try ControlSocket.send(ControlRequest(sessionID: "s1", command: .notify, text: "готово", directory: "/tmp"), to: path)
+        }.value
+        #expect(response == ControlResponse(ok: true, message: "ГОТОВО"))
+        // The socket is private to the user.
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        #expect((attributes[.posixPermissions] as? Int) == 0o600)
+    }
+
+    @Test func reportsWhenAppIsNotRunning() {
+        #expect(throws: ControlError.self) {
+            try ControlSocket.send(ControlRequest(sessionID: "s", command: .name, text: "", directory: nil),
+                                   to: "/tmp/ashterm-missing-\(UUID()).sock")
+        }
     }
 }

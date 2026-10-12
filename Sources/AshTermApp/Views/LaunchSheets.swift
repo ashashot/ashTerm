@@ -1,4 +1,5 @@
 import AppKit
+import AshCore
 import SwiftUI
 
 /// ⌘⇧A: pick an agent preset and a folder, start it.
@@ -9,6 +10,9 @@ struct AgentLaunchSheet: View {
     @State private var directory = ""
     @State private var prompt = ""
     @State private var inCurrentSession = false
+    @State private var useWorktree = false
+    @State private var branch = "agent/" + Date().formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)", timeZone: .current, calendar: .current))
+    @State private var error: String?
 
     private var preset: AgentPreset { AgentCatalog.preset(id: presetID) ?? AgentCatalog.defaultPreset }
 
@@ -38,7 +42,18 @@ struct AgentLaunchSheet: View {
                     .lineLimit(3...6)
             }
             Toggle("В текущей сессии", isOn: $inCurrentSession)
-                .disabled(store.selected == nil)
+                .disabled(store.selected == nil || useWorktree)
+            Toggle("В отдельном git worktree", isOn: $useWorktree)
+                .help("Новая ветка и папка рядом с репозиторием: агенты не мешают друг другу и вашей работе.")
+            if useWorktree {
+                TextField("Ветка", text: $branch)
+                Text("Папка: \(Format.abbreviatePath(directory))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 520)
@@ -46,14 +61,25 @@ struct AgentLaunchSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Запустить") {
-                    store.launch(preset, in: directory, prompt: prompt, inCurrentSession: inCurrentSession)
-                    dismiss()
-                }
+                Button("Запустить") { launch() }
                 .disabled(directory.isEmpty)
             }
         }
         .onAppear { directory = store.currentDirectory }
+    }
+
+    private func launch() {
+        var target = directory
+        if useWorktree {
+            do {
+                target = try GitInspector.addWorktree(repository: directory, branch: branch)
+            } catch {
+                self.error = String(describing: error)
+                return
+            }
+        }
+        store.launch(preset, in: target, prompt: prompt, inCurrentSession: inCurrentSession && !useWorktree)
+        dismiss()
     }
 }
 

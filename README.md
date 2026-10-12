@@ -12,7 +12,7 @@ scripts/build-app.sh          # build/ashTerm.app (release)
 scripts/build-app.sh debug    # отладочная сборка
 open build/ashTerm.app
 
-scripts/test.sh               # тесты ядра (в отдельной папке сборки, см. комментарий в скрипте)
+scripts/test.sh               # тесты ядра
 swift run ashterm ps --here   # отладочный CLI: процессы текущей сессии
 swift run ashterm agents      # запущенные Claude Code: статус, токены, стоимость
 ```
@@ -46,5 +46,14 @@ swift run ashterm agents      # запущенные Claude Code: статус, 
 | ⌘, | Настройки: уведомления, бюджеты, история, папка проектов |
 
 История: `~/Library/Application Support/ashTerm/history.sqlite`, снимки вывода — в `output/` рядом.
+
+Внутри каждой сессии доступна команда `ashterm` (её можно вызывать и из агентов):
+
+```sh
+ashterm notify "тесты прошли"     # уведомление macOS и отметка «ждёт вас»
+ashterm name "рефакторинг API"    # название сессии в боковой панели
+ashterm run --split "npm run dev" # команда в соседней панели (без --split — в новой вкладке)
+ashterm agents                    # Claude Code: статус, токены, стоимость
+```
 
 Запуск с командой в первой сессии: `open -a build/ashTerm.app --env ASHTERM_INITIAL_COMMAND='claude'`.

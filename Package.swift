@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "AshCore", targets: ["AshCore"]),
         .executable(name: "ashterm", targets: ["ashterm"]),
-        .executable(name: "AshTerm", targets: ["AshTermApp"]),
+        .executable(name: "AshTermApp", targets: ["AshTermApp"]),
     ],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.20.0"),

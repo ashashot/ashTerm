@@ -15,6 +15,8 @@ final class TerminalSession: Identifiable {
 
     /// Title set by the running program through OSC 0/2, if any.
     var terminalTitle: String?
+    /// Set with `ashterm name`; replaces the folder name in the UI.
+    var customName: String?
     /// Last known working directory of the shell.
     var workingDirectory: String
     private(set) var shellPID: Int32?
@@ -95,6 +97,12 @@ final class TerminalSession: Identifiable {
         onEvent?(self, .shell(event))
     }
 
+    /// `ashterm notify`: an explicit request from inside the session, so no "is anything running" check.
+    func notify(_ message: String) {
+        attention = Attention(message: message, raisedAt: Date())
+        onEvent?(self, .attention(message))
+    }
+
     private func raiseAttention(_ message: String?) {
         // Only interesting while something runs; a bell at an empty prompt is just a typo.
         guard !summary.jobs.isEmpty else { return }
@@ -113,6 +121,7 @@ final class TerminalSession: Identifiable {
     }
 
     var displayName: String {
+        if let customName, !customName.isEmpty { return customName }
         let directory = summary.workingDirectory ?? workingDirectory
         if directory == NSHomeDirectory() { return "~" }
         return URL(fileURLWithPath: directory).lastPathComponent
@@ -188,6 +197,10 @@ final class TerminalSession: Identifiable {
         environment["TERM_PROGRAM"] = "ashTerm"
         environment["TERM_PROGRAM_VERSION"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
         environment[SessionResolver.environmentKey] = id
+        if let cli = Self.cliDirectory {
+            // `ashterm notify|name|run` inside the session.
+            environment["PATH"] = cli + ":" + (environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+        }
         environment.merge(ShellIntegration.environment(shell: Self.loginShell(), current: environment)) { _, new in new }
         // Apps launched from Finder get no locale; without it zsh mangles non-ASCII input.
         if environment["LANG"] == nil, environment["LC_ALL"] == nil, environment["LC_CTYPE"] == nil {
@@ -195,6 +208,15 @@ final class TerminalSession: Identifiable {
         }
         return environment
     }
+
+    /// Where the `ashterm` CLI lives: inside the app bundle, or next to a development build.
+    private static let cliDirectory: String? = {
+        let candidates = [
+            Bundle.main.resourceURL?.appendingPathComponent("bin"),
+            Bundle.main.executableURL?.deletingLastPathComponent(),
+        ].compactMap(\.self)
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.appendingPathComponent("ashterm").path) }?.path
+    }()
 
     private static func loginShell() -> String {
         if let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell {

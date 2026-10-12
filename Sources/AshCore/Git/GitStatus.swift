@@ -1,5 +1,16 @@
 import Foundation
 
+public struct GitChange: Sendable, Equatable, Hashable {
+    public enum Kind: String, Sendable {
+        case added, modified, deleted, renamed, untracked, conflicted
+    }
+
+    public let path: String
+    public let kind: Kind
+    /// Staged in the index (as opposed to only changed in the work tree).
+    public let staged: Bool
+}
+
 public struct GitStatus: Sendable, Equatable {
     public var repositoryRoot: String
     /// `nil` when HEAD is detached.
@@ -14,8 +25,15 @@ public struct GitStatus: Sendable, Equatable {
     public var conflicted = 0
     /// The directory is a linked worktree (`git worktree add`), not the main checkout.
     public var isLinkedWorktree = false
+    /// Changed files, at most `changeLimit` of them; the counters above cover all.
+    public var changes: [GitChange] = []
+    public static let changeLimit = 200
 
     public var isDirty: Bool { staged + modified + untracked + conflicted > 0 }
+
+    mutating func appendChange(_ change: GitChange) {
+        if changes.count < Self.changeLimit { changes.append(change) }
+    }
 }
 
 public enum GitInspector {
@@ -55,13 +73,67 @@ public enum GitInspector {
                 if xy.count == 2 {
                     if xy[0] != "." { status.staged += 1 }
                     if xy[1] != "." { status.modified += 1 }
+                    // Path is the 9th field for "1", the 10th for "2" (followed by a tab and the old path).
+                    let pathIndex = tag == "1" ? 8 : 9
+                    if fields.count > pathIndex {
+                        let path = fields[pathIndex...].joined(separator: " ").split(separator: "\t").first.map(String.init) ?? ""
+                        let code = xy[0] != "." ? xy[0] : xy[1]
+                        let kind: GitChange.Kind = tag == "2" ? .renamed
+                            : code == "A" ? .added : code == "D" ? .deleted : .modified
+                        status.appendChange(GitChange(path: path, kind: kind, staged: xy[0] != "."))
+                    }
                 }
-            case "u": status.conflicted += 1
-            case "?": status.untracked += 1
+            case "u":
+                status.conflicted += 1
+                if fields.count > 10 {
+                    status.appendChange(GitChange(path: fields[10...].joined(separator: " "), kind: .conflicted, staged: false))
+                }
+            case "?":
+                status.untracked += 1
+                status.appendChange(GitChange(path: String(line.dropFirst(2)), kind: .untracked, staged: false))
             default: break
             }
         }
         return status
+    }
+
+    public struct WorktreeError: Error, CustomStringConvertible {
+        public let description: String
+    }
+
+    /// Creates a linked worktree next to the repository on a new branch from HEAD, so an agent
+    /// can work there without touching the main checkout: `~/code/app` → `~/code/app-<branch>`.
+    /// - Returns: the new worktree's path.
+    public static func addWorktree(repository directory: String, branch requested: String) throws -> String {
+        let branch = branchName(requested)
+        guard !branch.isEmpty else { throw WorktreeError(description: "Пустое имя ветки") }
+        guard let root = run(["rev-parse", "--show-toplevel"], in: directory)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
+        else { throw WorktreeError(description: "\(directory) — не git-репозиторий") }
+        let suffix = branch.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "-" }
+        let rootURL = URL(fileURLWithPath: root)
+        var path = rootURL.deletingLastPathComponent().appendingPathComponent(rootURL.lastPathComponent + "-" + String(suffix)).path
+        var attempt = 2
+        while FileManager.default.fileExists(atPath: path) {
+            path = rootURL.deletingLastPathComponent()
+                .appendingPathComponent(rootURL.lastPathComponent + "-" + String(suffix) + "-\(attempt)").path
+            attempt += 1
+        }
+        var error = ""
+        guard run(["worktree", "add", "-b", branch, path, "HEAD"], in: root, errorOutput: &error) != nil else {
+            throw WorktreeError(description: error.isEmpty ? "git worktree add не удался" : error.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return path
+    }
+
+    /// Makes a user-typed name a valid branch: "fix tests!" → "fix-tests".
+    public static func branchName(_ name: String) -> String {
+        let allowed = name.map { $0.isLetter || $0.isNumber || "-_/.".contains($0) ? $0 : "-" }
+        return String(allowed)
+            .replacingOccurrences(of: "..", with: "-")
+            .split(separator: "/").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "-.")) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "/")
     }
 
     /// In a linked worktree `.git` is a file pointing into `<main>/.git/worktrees/<name>`.
@@ -72,6 +144,11 @@ public enum GitInspector {
     }
 
     private static func run(_ arguments: [String], in directory: String) -> String? {
+        var ignored = ""
+        return run(arguments, in: directory, errorOutput: &ignored)
+    }
+
+    private static func run(_ arguments: [String], in directory: String, errorOutput: inout String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = ["-C", directory] + arguments
@@ -80,16 +157,21 @@ public enum GitInspector {
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         process.environment = environment
         let output = Pipe()
+        let errors = Pipe()
         process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errors
         do {
             try process.run()
         } catch {
             return nil
         }
         let data = output.fileHandleForReading.readDataToEndOfFile()
+        let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
+        guard process.terminationStatus == 0 else {
+            errorOutput = String(decoding: errorData, as: UTF8.self)
+            return nil
+        }
         return String(decoding: data, as: UTF8.self)
     }
 }

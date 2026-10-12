@@ -57,6 +57,12 @@ enum Preferences {
     static let notifyAttention = "notifyAttention"
     static let sessionBudgetUSD = "sessionBudgetUSD"
     static let projectsDirectory = "projectsDirectory"
+    static let dailyBudgetUSD = "dailyBudgetUSD"
+    static let recordCommands = "recordCommands"
+    static let saveOutput = "saveOutput"
+    static let outputLimitMB = "outputLimitMB"
+    /// 0 keeps history forever.
+    static let historyRetentionDays = "historyRetentionDays"
 
     static func register() {
         let sites = NSHomeDirectory() + "/Sites"
@@ -64,6 +70,11 @@ enum Preferences {
             notifyAgentFinished: true,
             notifyAttention: true,
             sessionBudgetUSD: 0.0,
+            dailyBudgetUSD: 0.0,
+            recordCommands: true,
+            saveOutput: true,
+            outputLimitMB: 5,
+            historyRetentionDays: 0,
             projectsDirectory: FileManager.default.fileExists(atPath: sites) ? sites : NSHomeDirectory(),
         ])
     }

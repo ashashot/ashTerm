@@ -153,6 +153,11 @@ struct SettingsView: View {
     @AppStorage(Preferences.notifyAttention) private var notifyAttention = true
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
     @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
+    @AppStorage(Preferences.dailyBudgetUSD) private var dailyBudget = 0.0
+    @AppStorage(Preferences.recordCommands) private var recordCommands = true
+    @AppStorage(Preferences.saveOutput) private var saveOutput = true
+    @AppStorage(Preferences.outputLimitMB) private var outputLimitMB = 5
+    @AppStorage(Preferences.historyRetentionDays) private var retentionDays = 0
 
     var body: some View {
         Form {
@@ -162,10 +167,27 @@ struct SettingsView: View {
             }
             Section {
                 TextField("Бюджет сессии, $", value: $sessionBudget, format: .number.precision(.fractionLength(0...2)))
+                TextField("Бюджет на день, $", value: $dailyBudget, format: .number.precision(.fractionLength(0...2)))
             } header: {
                 Text("Бюджет")
             } footer: {
-                Text("Уведомить, когда агенты одной сессии потратят больше, по API-ценам. 0 — без бюджета.")
+                Text("Уведомить, когда агенты потратят больше, по API-ценам. 0 — без бюджета.")
+            }
+            Section {
+                Toggle("Записывать команды", isOn: $recordCommands)
+                Toggle("Сохранять вывод терминала при закрытии", isOn: $saveOutput)
+                Stepper("Не больше \(outputLimitMB) МБ вывода на сессию", value: $outputLimitMB, in: 1...50)
+                    .disabled(!saveOutput)
+                Picker("Хранить историю", selection: $retentionDays) {
+                    Text("Всегда").tag(0)
+                    Text("30 дней").tag(30)
+                    Text("90 дней").tag(90)
+                    Text("Год").tag(365)
+                }
+            } header: {
+                Text("История")
+            } footer: {
+                Text("История хранится только на этом Mac. В выводе и командах могут оказаться пароли и ключи — отключите запись, если это важно.")
             }
             Section("Проекты") {
                 DirectoryField(title: "Папка для новых проектов", path: $projectsDirectory)

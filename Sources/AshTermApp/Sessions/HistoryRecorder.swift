@@ -1,0 +1,183 @@
+import AshCore
+import Foundation
+
+/// Writes what happens in sessions to the history database.
+///
+/// Live data arrives every second; peaks are accumulated in memory and flushed every few
+/// seconds, so the database sees a handful of small transactions instead of a constant stream.
+@MainActor
+final class HistoryRecorder {
+    let store: HistoryStore?
+    private let flushInterval: TimeInterval = 5
+    private var lastFlush: [String: Date] = [:]
+    private var processes: [String: [ProcessIdentity: HistoryProcess]] = [:]
+    private var agentsFirstSeen: [String: Date] = [:]
+    private var gitBranches: [String: String] = [:]
+    /// Writes run one after another, in the order they were requested.
+    private var lastWrite: Task<Void, Never>?
+
+    static var supportDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ashTerm")
+    }
+
+    static var outputDirectory: URL { supportDirectory.appendingPathComponent("output") }
+
+    init() {
+        do {
+            store = try HistoryStore(url: Self.supportDirectory.appendingPathComponent("history.sqlite"))
+        } catch {
+            NSLog("ashTerm: history disabled, cannot open database: %@", String(describing: error))
+            store = nil
+        }
+    }
+
+    /// Ends sessions a crash left open and applies the retention setting.
+    /// - Parameter openIDs: sessions of this launch, which must stay open.
+    func prepare(openIDs: Set<String>) async {
+        guard let store else { return }
+        await drain()
+        try? await store.closeDanglingSessions(except: openIDs)
+        let days = UserDefaults.standard.integer(forKey: Preferences.historyRetentionDays)
+        guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
+        for path in (try? await store.deleteSessions(endedBefore: cutoff)) ?? [] {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    private func enqueue(_ write: @escaping @Sendable (HistoryStore) async throws -> Void) {
+        guard let store else { return }
+        let previous = lastWrite
+        lastWrite = Task {
+            await previous?.value
+            try? await write(store)
+        }
+    }
+
+    /// Waits until everything queued so far is written.
+    func drain() async {
+        await lastWrite?.value
+    }
+
+    func sessionStarted(_ session: TerminalSession) {
+        let record = HistorySession(id: session.id, name: session.displayName, directory: session.workingDirectory,
+                                    startedAt: session.startedAt)
+        enqueue { try await $0.startSession(record) }
+    }
+
+    func record(_ session: TerminalSession) {
+        let summary = session.summary
+        let now = Date()
+
+        var peaks = processes[session.id] ?? [:]
+        for row in summary.rows {
+            var process = peaks[row.identity] ?? HistoryProcess(
+                sessionID: session.id, identity: row.identity, name: row.name, command: row.commandLine,
+                kind: row.kind.rawValue, firstSeen: now, lastSeen: now, cpuPeak: 0, memoryPeak: 0, ports: []
+            )
+            process.lastSeen = now
+            process.cpuPeak = max(process.cpuPeak, row.cpuPercent ?? 0)
+            process.memoryPeak = max(process.memoryPeak, row.footprintBytes ?? 0)
+            if !row.ports.isEmpty { process.ports = row.ports }
+            peaks[row.identity] = process
+        }
+        processes[session.id] = peaks
+
+        if let branch = summary.git?.branch, gitBranches[session.id] != branch {
+            if gitBranches[session.id] != nil {
+                addEvent(session, kind: "git-branch", detail: branch)
+            }
+            gitBranches[session.id] = branch
+        }
+
+        if now.timeIntervalSince(lastFlush[session.id] ?? .distantPast) >= flushInterval {
+            flush(session, at: now)
+        }
+    }
+
+    func handle(_ event: ShellEvent, in session: TerminalSession) {
+        guard UserDefaults.standard.bool(forKey: Preferences.recordCommands) else { return }
+        let now = Date()
+        switch event {
+        case .commandStarted(let command):
+            let directory = session.workingDirectory
+            let id = session.id
+            enqueue { try await $0.startCommand(sessionID: id, command: command, directory: directory, at: now) }
+        case .commandFinished(let code):
+            let id = session.id
+            enqueue { try await $0.finishCommand(sessionID: id, exitCode: code, at: now) }
+        case .directoryChanged:
+            break
+        }
+    }
+
+    func addEvent(_ session: TerminalSession, kind: String, detail: String?) {
+        let event = HistoryEvent(sessionID: session.id, at: Date(), kind: kind, detail: detail)
+        enqueue { try await $0.addEvent(event) }
+    }
+
+    /// Final write when a session closes: totals, output snapshot, end time.
+    func sessionEnded(_ session: TerminalSession) async {
+        let now = Date()
+        flush(session, at: now)
+        let outputPath = saveOutput(of: session)
+        let id = session.id
+        enqueue { try await $0.endSession(id: id, at: now, outputPath: outputPath) }
+        await drain()
+        processes[session.id] = nil
+        lastFlush[session.id] = nil
+        gitBranches[session.id] = nil
+    }
+
+    private func flush(_ session: TerminalSession, at now: Date) {
+        lastFlush[session.id] = now
+        let summary = session.summary
+        let name = session.displayName
+        let directory = summary.workingDirectory ?? session.workingDirectory
+        let branch = summary.git?.branch
+        let processList = Array((processes[session.id] ?? [:]).values)
+        let agents = session.agentHistory.values.map { agent in
+            let key = session.id + "/" + agent.agentSessionID
+            let firstSeen = agentsFirstSeen[key] ?? now
+            agentsFirstSeen[key] = firstSeen
+            return HistoryAgent(
+                sessionID: session.id, agentSessionID: agent.agentSessionID, label: agent.label, name: agent.name,
+                model: agent.model, firstSeen: firstSeen, lastSeen: now, usage: agent.usage,
+                costUSD: agent.costUSD, requests: agent.requestCount
+            )
+        }
+        let cpu = session.history.map(\.cpuPercent).max() ?? summary.cpuPercent
+        let memory = session.history.map(\.footprintBytes).max() ?? summary.footprintBytes
+        let processCount = summary.processCount
+        let id = session.id
+        enqueue { store in
+            try await store.updateSession(id: id, name: name, directory: directory, gitBranch: branch,
+                                          cpu: cpu, memory: memory, processes: processCount)
+            try await store.saveProcesses(processList)
+            for agent in agents { try await store.saveAgent(agent) }
+        }
+    }
+
+    /// Plain-text copy of the scrollback, trimmed to the configured size from the top.
+    private func saveOutput(of session: TerminalSession) -> String? {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: Preferences.saveOutput) else { return nil }
+        var data = session.terminalView.getTerminal().getBufferAsData(kind: .normal)
+        // Drop the blank screen rows below the last output.
+        while data.last == UInt8(ascii: "\n"), data.dropLast().last == UInt8(ascii: "\n") { data.removeLast() }
+        let limit = max(defaults.integer(forKey: Preferences.outputLimitMB), 1) * 1_048_576
+        if data.count > limit {
+            data = data.suffix(limit)
+            if let newline = data.firstIndex(of: UInt8(ascii: "\n")) { data = data[(newline + 1)...] }
+        }
+        guard !data.isEmpty else { return nil }
+        let url = Self.outputDirectory.appendingPathComponent(session.id + ".txt")
+        do {
+            try FileManager.default.createDirectory(at: Self.outputDirectory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return url.path
+        } catch {
+            return nil
+        }
+    }
+}

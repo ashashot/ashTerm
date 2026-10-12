@@ -15,6 +15,12 @@ struct AshTermApp: App {
         .defaultSize(width: 1400, height: 860)
         .commands { SessionCommands(store: store) }
 
+        Window("Отчёт", id: "report") {
+            ReportView()
+                .environment(store)
+        }
+        .defaultSize(width: 760, height: 640)
+
         Settings {
             SettingsView()
         }
@@ -58,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct SessionCommands: Commands {
     let store: SessionStore
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -74,6 +81,9 @@ struct SessionCommands: Commands {
             Button("Запустить агента…") { store.presentedSheet = .launchAgent }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Новый проект…") { store.presentedSheet = .newProject }
+            Divider()
+            Button("Отчёт о расходах…") { openWindow(id: "report") }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .saveItem) {
             Button("Закрыть сессию") { store.requestCloseSelected() }

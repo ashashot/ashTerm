@@ -48,6 +48,7 @@ final class TerminalSession: Identifiable {
         terminalView.processDelegate = proxy
         terminalView.onAttention = { [weak self] message in self?.raiseAttention(message) }
         terminalView.onUserInput = { [weak self] in self?.clearAttention() }
+        terminalView.onShellEvent = { [weak self] event in self?.handle(event) }
     }
 
     struct Attention: Equatable {
@@ -75,6 +76,11 @@ final class TerminalSession: Identifiable {
 
     func runCommand(_ command: String) {
         terminalView.send(txt: command + "\r")
+    }
+
+    private func handle(_ event: ShellEvent) {
+        if case .directoryChanged(let path) = event { workingDirectory = path }
+        onEvent?(self, .shell(event))
     }
 
     private func raiseAttention(_ message: String?) {
@@ -154,7 +160,8 @@ final class TerminalSession: Identifiable {
         var environment = ProcessInfo.processInfo.environment
         // Variables that describe whoever launched ashTerm, not the new session.
         for key in ["TERM_SESSION_ID", "SHLVL", "PWD", "OLDPWD", "ITERM_SESSION_ID", "ITERM_PROFILE",
-                    "TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ASHTERM_INITIAL_COMMAND"] {
+                    "TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ASHTERM_INITIAL_COMMAND",
+                    "ASHTERM_ZDOTDIR_ORIG", "ASHTERM_INTEGRATION"] {
             environment.removeValue(forKey: key)
         }
         environment["TERM"] = "xterm-256color"
@@ -162,6 +169,7 @@ final class TerminalSession: Identifiable {
         environment["TERM_PROGRAM"] = "ashTerm"
         environment["TERM_PROGRAM_VERSION"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
         environment[SessionResolver.environmentKey] = id
+        environment.merge(ShellIntegration.environment(shell: Self.loginShell(), current: environment)) { _, new in new }
         // Apps launched from Finder get no locale; without it zsh mangles non-ASCII input.
         if environment["LANG"] == nil, environment["LC_ALL"] == nil, environment["LC_CTYPE"] == nil {
             environment["LANG"] = "en_US.UTF-8"
@@ -191,6 +199,7 @@ enum SessionStatus: Equatable {
 enum SessionEvent {
     case attention(String?)
     case agentFinishedTurn(AgentInfo)
+    case shell(ShellEvent)
 }
 
 struct ResourceSample: Identifiable, Equatable {

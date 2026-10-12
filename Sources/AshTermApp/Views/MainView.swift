@@ -18,6 +18,8 @@ struct MainView: View {
                     SessionStatusBar(session: session)
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
+            } else if let past = store.selectedHistory {
+                HistoryDetailView(session: past)
             } else {
                 ContentUnavailableView {
                     Label("Нет открытых сессий", systemImage: "terminal")
@@ -31,13 +33,15 @@ struct MainView: View {
             Group {
                 if let session = store.selected {
                     SessionInspector(session: session)
+                } else if let past = store.selectedHistory {
+                    HistoryInspector(session: past)
                 } else {
                     Text("Сессия не выбрана").foregroundStyle(.secondary)
                 }
             }
             .inspectorColumnWidth(min: 280, ideal: 360, max: 560)
         }
-        .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? "ashTerm")
+        .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? store.selectedHistory?.name ?? "ashTerm")
         .navigationSubtitle(store.selected?.summary.activity ?? "")
         .toolbar {
             ToolbarItem {

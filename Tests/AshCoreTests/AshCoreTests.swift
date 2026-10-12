@@ -322,3 +322,89 @@ private func process(
         #expect(ModelPricing.price(for: "gpt-5") == nil)
     }
 }
+
+// MARK: - History
+
+@Suite struct HistoryStoreTests {
+    private func makeStore() throws -> HistoryStore {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-history-\(UUID()).sqlite")
+        return try HistoryStore(url: url)
+    }
+
+    private let t0 = Date(timeIntervalSince1970: 1_791_800_000)
+
+    @Test func recordsAndReadsASession() async throws {
+        let store = try makeStore()
+        try await store.startSession(HistorySession(id: "s1", name: "shop", directory: "/w/shop", startedAt: t0))
+        try await store.updateSession(id: "s1", name: "shop", directory: "/w/shop", gitBranch: "main",
+                                      cpu: 40, memory: 500, processes: 3)
+        // Peaks never go down.
+        try await store.updateSession(id: "s1", name: "shop", directory: "/w/shop", gitBranch: nil,
+                                      cpu: 5, memory: 100, processes: 1)
+        try await store.startCommand(sessionID: "s1", command: "npm run dev", directory: "/w/shop", at: t0 + 5)
+        try await store.finishCommand(sessionID: "s1", exitCode: 130, at: t0 + 65)
+        try await store.saveAgent(HistoryAgent(
+            sessionID: "s1", agentSessionID: "c1", label: "Claude Code", name: "cart", model: "claude-opus-5-5",
+            firstSeen: t0 + 70, lastSeen: t0 + 90, usage: TokenUsage(input: 10, output: 20, cacheRead: 30),
+            costUSD: 1.5, requests: 2))
+        // Updating the same agent replaces its totals.
+        try await store.saveAgent(HistoryAgent(
+            sessionID: "s1", agentSessionID: "c1", label: "Claude Code", name: "cart", model: nil,
+            firstSeen: t0 + 70, lastSeen: t0 + 120, usage: TokenUsage(input: 10, output: 40, cacheRead: 50),
+            costUSD: 2.5, requests: 3))
+        try await store.endSession(id: "s1", at: t0 + 200, outputPath: "/tmp/s1.txt")
+
+        let session = try #require(try await store.sessions().first)
+        #expect(session.gitBranch == "main")
+        #expect(session.cpuPeak == 40 && session.memoryPeak == 500 && session.processPeak == 3)
+        #expect(session.endedAt == t0 + 200)
+        #expect(session.tokens == 100)
+        #expect(session.costUSD == 2.5)
+        #expect(session.commandCount == 1)
+        #expect(session.agentLabels == ["Claude Code"])
+
+        let command = try #require(try await store.commands(sessionID: "s1").first)
+        #expect(command.exitCode == 130 && command.endedAt == t0 + 65)
+        let agent = try #require(try await store.agents(sessionID: "s1").first)
+        #expect(agent.model == "claude-opus-5-5")
+        #expect(agent.requests == 3)
+    }
+
+    @Test func searchesCommandsAndClosesDanglingSessions() async throws {
+        let store = try makeStore()
+        try await store.startSession(HistorySession(id: "a", name: "api", directory: "/w/api", startedAt: t0))
+        try await store.startSession(HistorySession(id: "b", name: "web", directory: "/w/web", startedAt: t0 + 10))
+        try await store.startCommand(sessionID: "a", command: "cargo test", directory: nil, at: t0 + 30)
+        #expect(try await store.sessions(search: "cargo").map(\.id) == ["a"])
+        #expect(try await store.sessions(search: "w/").map(\.id) == ["b", "a"])
+        #expect(try await store.sessions(search: "100%").isEmpty)
+
+        // "b" is still open in the app; "a" was left open by a crash.
+        try await store.closeDanglingSessions(except: ["b"])
+        let sessions = try await store.sessions()
+        #expect(sessions.first { $0.id == "a" }?.endedAt == t0 + 30)
+        #expect(sessions.first { $0.id == "b" }?.endedAt == nil)
+    }
+
+    @Test func mergesProcessPeaksAndDeletesOldSessions() async throws {
+        let store = try makeStore()
+        try await store.startSession(HistorySession(id: "s", name: "x", directory: "/x", startedAt: t0))
+        let identity = ProcessIdentity(pid: 42, startTime: t0)
+        func process(cpu: Double, memory: UInt64, ports: [UInt16], seen: Date) -> HistoryProcess {
+            HistoryProcess(sessionID: "s", identity: identity, name: "node", command: "node server.js", kind: "devServer",
+                           firstSeen: t0, lastSeen: seen, cpuPeak: cpu, memoryPeak: memory, ports: ports)
+        }
+        try await store.saveProcesses([process(cpu: 80, memory: 100, ports: [3000], seen: t0 + 1)])
+        try await store.saveProcesses([process(cpu: 10, memory: 300, ports: [], seen: t0 + 9)])
+        let saved = try #require(try await store.processes(sessionID: "s").first)
+        #expect(saved.cpuPeak == 80 && saved.memoryPeak == 300)
+        #expect(saved.ports == [3000])
+        #expect(saved.lastSeen == t0 + 9)
+
+        try await store.endSession(id: "s", at: t0 + 10, outputPath: "/tmp/out.txt")
+        let removed = try await store.deleteSessions(endedBefore: t0 + 11)
+        #expect(removed == ["/tmp/out.txt"])
+        #expect(try await store.sessions().isEmpty)
+        #expect(try await store.processes(sessionID: "s").isEmpty)
+    }
+}

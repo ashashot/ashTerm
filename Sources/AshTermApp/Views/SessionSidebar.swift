@@ -8,23 +8,27 @@ struct SessionSidebar: View {
     var body: some View {
         @Bindable var store = store
         List(selection: $store.selectedID) {
-            Section("Активные") {
-                ForEach(store.sessions) { session in
-                    SessionRow(session: session)
-                        .tag(session.id)
-                        .contextMenu {
-                            Button("Новая сессия в этой папке") {
-                                store.newSession(in: session.summary.workingDirectory ?? session.workingDirectory)
+            if !store.sessions.isEmpty {
+                Section("Активные") {
+                    ForEach(store.sessions) { session in
+                        SessionRow(session: session)
+                            .tag(session.id)
+                            .contextMenu {
+                                Button("Новая сессия в этой папке") {
+                                    store.newSession(in: session.summary.workingDirectory ?? session.workingDirectory)
+                                }
+                                Button("Завершить все процессы…") { store.requestStopJobs(session) }
+                                    .disabled(session.summary.jobs.isEmpty)
+                                Divider()
+                                Button("Закрыть сессию") { store.requestClose(session) }
                             }
-                            Button("Завершить все процессы…") { store.requestStopJobs(session) }
-                                .disabled(session.summary.jobs.isEmpty)
-                            Divider()
-                            Button("Закрыть сессию") { store.requestClose(session) }
-                        }
+                    }
                 }
             }
+            HistorySections()
         }
         .listStyle(.sidebar)
+        .searchable(text: $store.historySearch, placement: .sidebar, prompt: "Поиск в истории")
         .safeAreaInset(edge: .bottom) {
             Button {
                 store.newSessionFromCurrent()
@@ -168,6 +172,27 @@ enum Format {
         let word = mod10 == 1 && mod100 != 11 ? one
             : (2...4).contains(mod10) && !(12...14).contains(mod100) ? few : many
         return "\(n) \(word)"
+    }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : seconds >= 60 ? [.minute, .second] : [.second]
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 2
+        return formatter.string(from: max(seconds, 0)) ?? ""
+    }
+
+    static func timeRange(_ session: HistorySession) -> String {
+        let start = session.startedAt.formatted(date: .omitted, time: .shortened)
+        guard let end = session.endedAt else { return start }
+        return "\(start)–\(end.formatted(date: .omitted, time: .shortened)) · \(duration(end.timeIntervalSince(session.startedAt)))"
+    }
+
+    static func historySummary(_ session: HistorySession) -> String {
+        var parts = [timeRange(session)]
+        if session.commandCount > 0 { parts.append(count(session.commandCount, "команда", "команды", "команд")) }
+        if session.tokens > 0 { parts.append(dollars(session.costUSD)) }
+        return parts.joined(separator: " · ")
     }
 
     static func abbreviatePath(_ path: String) -> String {

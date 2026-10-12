@@ -30,6 +30,13 @@ final class SessionStore {
     var isInspectorPresented = true
     var pendingTermination: PendingTermination?
     var presentedSheet: StoreSheet?
+    /// Closed sessions, most recent first, filtered by `historySearch`.
+    private(set) var history: [HistorySession] = []
+    var historySearch = "" { didSet { reloadHistory() } }
+    /// Agent spending today across all sessions, refreshed periodically.
+    private(set) var todaySpendUSD: Double = 0
+    @ObservationIgnored let recorder = HistoryRecorder()
+    @ObservationIgnored private var dailyBudgetWarnedOn: Date?
     /// Sessions already warned about exceeding the budget.
     private(set) var overBudget: Set<TerminalSession.ID> = []
 
@@ -40,6 +47,11 @@ final class SessionStore {
         sessions.first { $0.id == selectedID }
     }
 
+    var selectedHistory: HistorySession? {
+        guard selected == nil else { return nil }
+        return history.first { $0.id == selectedID }
+    }
+
     /// Sessions running anything besides their shell.
     var busySessions: [TerminalSession] {
         sessions.filter { !$0.summary.jobs.isEmpty }
@@ -47,6 +59,7 @@ final class SessionStore {
 
     init() {
         Preferences.register()
+        ShellIntegration.install()
         Notifier.shared.setUp()
         Notifier.shared.onOpenSession = { [weak self] id in
             if self?.sessions.contains(where: { $0.id == id }) == true { self?.selectedID = id }
@@ -54,6 +67,10 @@ final class SessionStore {
         // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in the first session.
         newSession(command: ProcessInfo.processInfo.environment["ASHTERM_INITIAL_COMMAND"])
         startMonitoring()
+        Task {
+            await recorder.prepare(openIDs: Set(sessions.map(\.id)))
+            reloadHistory()
+        }
     }
 
     // MARK: Lifecycle
@@ -63,12 +80,20 @@ final class SessionStore {
         let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory(), initialCommand: command)
         session.onExit = { [weak self] session in
             // Like Terminal.app: a shell that exits closes its tab.
-            self?.remove(session)
+            guard let self else { return }
+            remove(session)
+            Task {
+                await self.recorder.sessionEnded(session)
+                self.reloadHistory()
+                // With nothing left open, show what just happened instead of an empty window.
+                if self.sessions.isEmpty { self.selectedID = session.id }
+            }
         }
         session.onEvent = { [weak self] session, event in self?.handle(event, from: session) }
         sessions.append(session)
         selectedID = session.id
         session.start()
+        recorder.sessionStarted(session)
         return session
     }
 
@@ -109,6 +134,7 @@ final class SessionStore {
         let defaults = UserDefaults.standard
         switch event {
         case .attention(let message):
+            recorder.addEvent(session, kind: "attention", detail: message)
             guard !isVisible, defaults.bool(forKey: Preferences.notifyAttention) else { return }
             let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "Процесс"
             Notifier.shared.post(
@@ -116,7 +142,11 @@ final class SessionStore {
                 body: message ?? "Нужен ваш ответ или подтверждение.",
                 sessionID: session.id
             )
+        case .shell(let shellEvent):
+            recorder.handle(shellEvent, in: session)
+            return
         case .agentFinishedTurn(let agent):
+            recorder.addEvent(session, kind: "agent-finished", detail: agent.name ?? agent.label)
             guard !isVisible, defaults.bool(forKey: Preferences.notifyAgentFinished) else { return }
             Notifier.shared.post(
                 title: "\(agent.label) в «\(session.displayName)» закончил",
@@ -130,6 +160,7 @@ final class SessionStore {
         let budget = UserDefaults.standard.double(forKey: Preferences.sessionBudgetUSD)
         guard budget > 0, let cost = session.agentCostUSD, cost >= budget, !overBudget.contains(session.id) else { return }
         overBudget.insert(session.id)
+        recorder.addEvent(session, kind: "budget", detail: String(format: "$%.2f", cost))
         Notifier.shared.post(
             title: "Бюджет сессии «\(session.displayName)» превышен",
             body: String(format: "Потрачено ≈ $%.2f по API-ценам при бюджете $%.2f.", cost, budget),
@@ -162,7 +193,11 @@ final class SessionStore {
         case .closeSession:
             session.onExit = nil
             remove(session)
-            Task { await terminate(session, includingShell: true) }
+            Task {
+                await recorder.sessionEnded(session)
+                reloadHistory()
+                await terminate(session, includingShell: true)
+            }
         case .stopJobs:
             Task { await terminate(session, includingShell: false) }
         }
@@ -170,6 +205,9 @@ final class SessionStore {
 
     /// Terminates every session and everything in it; used when quitting.
     func terminateAll() async {
+        for session in sessions {
+            await recorder.sessionEnded(session)
+        }
         await withTaskGroup(of: Void.self) { group in
             for session in sessions {
                 session.onExit = nil
@@ -206,6 +244,53 @@ final class SessionStore {
         }
     }
 
+    // MARK: History
+
+    func reloadHistory() {
+        let search = historySearch
+        Task {
+            let sessions = (try? await recorder.store?.sessions(limit: 500, search: search, endedOnly: true)) ?? []
+            if search == historySearch { history = sessions }
+        }
+    }
+
+    /// Opens a new session where a past one worked, optionally running `command` there.
+    func reopen(_ session: HistorySession, command: String? = nil) {
+        let exists = FileManager.default.fileExists(atPath: session.directory)
+        newSession(in: exists ? session.directory : NSHomeDirectory(), command: command)
+    }
+
+    func deleteHistory(_ session: HistorySession) {
+        Task {
+            if let path = try? await recorder.store?.deleteSession(id: session.id) {
+                try? FileManager.default.removeItem(atPath: path)
+            }
+            if selectedID == session.id { selectedID = sessions.first?.id }
+            reloadHistory()
+        }
+    }
+
+    @ObservationIgnored private var todaySpendCheckedAt = Date.distantPast
+
+    /// Today's spend from the database (closed and flushed sessions), at most every 30 s.
+    private func refreshTodaySpend() async {
+        guard Date().timeIntervalSince(todaySpendCheckedAt) > 30, let store = recorder.store else { return }
+        todaySpendCheckedAt = Date()
+        let start = Calendar.current.startOfDay(for: Date())
+        let records = (try? await store.usage(from: start, to: Date().addingTimeInterval(60))) ?? []
+        todaySpendUSD = records.reduce(0) { $0 + ($1.agent.costUSD ?? 0) }
+
+        let budget = UserDefaults.standard.double(forKey: Preferences.dailyBudgetUSD)
+        let today = Calendar.current.startOfDay(for: Date())
+        guard budget > 0, todaySpendUSD >= budget, dailyBudgetWarnedOn != today else { return }
+        dailyBudgetWarnedOn = today
+        Notifier.shared.post(
+            title: "Дневной бюджет превышен",
+            body: String(format: "Сегодня агенты потратили ≈ $%.2f по API-ценам при бюджете $%.2f.", todaySpendUSD, budget),
+            sessionID: selectedID ?? ""
+        )
+    }
+
     // MARK: Navigation
 
     func select(index: Int) {
@@ -233,9 +318,11 @@ final class SessionStore {
                 for session in sessions {
                     if let summary = summaries[session.id] {
                         session.record(summary)
+                        recorder.record(session)
                         checkBudget(session)
                     }
                 }
+                await refreshTodaySpend()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

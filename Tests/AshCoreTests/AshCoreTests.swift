@@ -466,6 +466,13 @@ private func process(
         #expect(saved.ports == [3000])
         #expect(saved.lastSeen == t0 + 9)
 
+        try await store.startSession(HistorySession(id: "open", name: "y", directory: "/y", startedAt: t0))
+        try await store.startSession(HistorySession(id: "closed", name: "z", directory: "/z", startedAt: t0))
+        try await store.endSession(id: "closed", at: t0 + 1, outputPath: "/tmp/z.txt")
+        #expect(try await store.deleteAllEndedSessions() == ["/tmp/z.txt"])
+        #expect(Set(try await store.sessions().map(\.id)) == ["s", "open"])
+        try await store.deleteSession(id: "open")
+
         try await store.endSession(id: "s", at: t0 + 10, outputPath: "/tmp/out.txt")
         let removed = try await store.deleteSessions(endedBefore: t0 + 11)
         #expect(removed == ["/tmp/out.txt"])

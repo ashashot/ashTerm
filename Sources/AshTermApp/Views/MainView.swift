@@ -77,6 +77,13 @@ struct MainView: View {
         } message: { termination in
             Text("Будет завершено: \(termination.jobsDescription).")
         }
+        .alert("Стереть всю историю?", isPresented: $store.isConfirmingClearHistory) {
+            Button("Стереть", role: .destructive) { store.clearHistory() }
+                .keyboardShortcut(.defaultAction)
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Будут удалены \(Format.count(store.history.count, "закрытая сессия", "закрытые сессии", "закрытых сессий")) с командами, действиями агентов и сохранённым выводом. Открытые сессии останутся. Отменить это нельзя.")
+        }
         .background(CloseButtonQuitsApp())
         .sheet(item: $store.presentedSheet) { sheet in
             NavigationStack {

@@ -61,6 +61,8 @@ final class SessionStore {
     /// Closed sessions, most recent first, filtered by `historySearch`.
     private(set) var history: [HistorySession] = []
     var historySearch = "" { didSet { reloadHistory() } }
+    /// Asks before wiping the history.
+    var isConfirmingClearHistory = false
     /// Agent spending today across all sessions, refreshed periodically.
     private(set) var todaySpendUSD: Double = 0
     @ObservationIgnored let recorder = HistoryRecorder()
@@ -499,6 +501,18 @@ final class SessionStore {
                 try? FileManager.default.removeItem(atPath: path)
             }
             if selectedID == session.id { selectedID = sessions.first?.id }
+            reloadHistory()
+        }
+    }
+
+    /// Deletes every closed session and its saved output. Open sessions are not touched.
+    func clearHistory() {
+        Task {
+            await recorder.drain()
+            for path in (try? await recorder.store?.deleteAllEndedSessions()) ?? [] {
+                try? FileManager.default.removeItem(atPath: path)
+            }
+            if selectedHistory != nil { selectedID = sessions.first?.id }
             reloadHistory()
         }
     }

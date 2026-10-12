@@ -120,6 +120,7 @@ private struct AgentSettings: View {
 }
 
 private struct HistorySettings: View {
+    @Environment(SessionStore.self) private var store
     @AppStorage(Preferences.recordCommands) private var recordCommands = true
     @AppStorage(Preferences.saveOutput) private var saveOutput = true
     @AppStorage(Preferences.outputLimitMB) private var outputLimitMB = 5
@@ -145,8 +146,20 @@ private struct HistorySettings: View {
                 Button("Показать папку истории в Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([HistoryRecorder.supportDirectory])
                 }
+                Button("Стереть историю…", role: .destructive) {
+                    confirming = true
+                }
+                .disabled(store.history.isEmpty)
             }
         }
         .formStyle(.grouped)
+        .alert("Стереть всю историю?", isPresented: $confirming) {
+            Button("Стереть", role: .destructive) { store.clearHistory() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Будут удалены \(Format.count(store.history.count, "закрытая сессия", "закрытые сессии", "закрытых сессий")) с командами, действиями агентов и сохранённым выводом. Открытые сессии останутся.")
+        }
     }
+
+    @State private var confirming = false
 }

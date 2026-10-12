@@ -24,6 +24,7 @@ struct AshTermApp: App {
 
         Settings {
             SettingsView()
+                .environment(store)
         }
 
         MenuBarExtra(isInserted: $showMenuBarItem) {

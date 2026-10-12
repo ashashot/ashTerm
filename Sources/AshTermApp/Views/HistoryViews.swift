@@ -41,6 +41,7 @@ struct HistorySections: View {
                             Button("Открыть заново") { store.reopen(session) }
                             Divider()
                             Button("Удалить из истории", role: .destructive) { store.deleteHistory(session) }
+                            Button("Стереть всю историю…", role: .destructive) { store.isConfirmingClearHistory = true }
                         }
                 }
             }

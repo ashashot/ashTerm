@@ -287,6 +287,16 @@ public actor HistoryStore {
         return paths
     }
 
+    /// Deletes every closed session; sessions still open (`ended_at` unset) stay.
+    /// - Returns: their saved output files, for the caller to remove.
+    @discardableResult
+    public func deleteAllEndedSessions() throws -> [String] {
+        let paths = try db.query("SELECT output_path FROM sessions WHERE ended_at IS NOT NULL AND output_path IS NOT NULL")
+            { $0.text(0) }.compactMap(\.self)
+        try db.run("DELETE FROM sessions WHERE ended_at IS NOT NULL")
+        return paths
+    }
+
     public func deleteSession(id: String) throws -> String? {
         let path = try db.query("SELECT output_path FROM sessions WHERE id = ?", [.text(id)]) { $0.text(0) }.first ?? nil
         try db.run("DELETE FROM sessions WHERE id = ?", [.text(id)])

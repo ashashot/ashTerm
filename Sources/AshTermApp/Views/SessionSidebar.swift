@@ -29,11 +29,19 @@ struct SessionSidebar: View {
         .listStyle(.sidebar)
         .searchable(text: $store.historySearch, placement: .sidebar, prompt: "Поиск в истории")
         .safeAreaInset(edge: .bottom) {
-            Button {
-                store.newSessionFromCurrent()
-            } label: {
-                Label("Новая сессия", systemImage: "plus")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Button {
+                    store.newSessionFromCurrent()
+                } label: {
+                    Label("Новая сессия", systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Button("Стереть историю", systemImage: "trash") {
+                    store.isConfirmingClearHistory = true
+                }
+                .labelStyle(.iconOnly)
+                .help("Стереть историю сессий")
+                .disabled(store.history.isEmpty)
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 12)

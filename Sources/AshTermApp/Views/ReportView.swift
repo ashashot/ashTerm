@@ -135,7 +135,7 @@ struct ReportView: View {
                         .foregroundStyle(.secondary.opacity(0.3))
                         .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
                             VStack(spacing: 2) {
-                                Text(item.day.formatted(.dateTime.day().month())).font(.caption).foregroundStyle(.secondary)
+                                Text(Format.dayMonth(item.day)).font(.caption).foregroundStyle(.secondary)
                                 Text("≈ " + Format.dollars(item.cost)).font(.callout.weight(.semibold))
                             }
                             .padding(6)

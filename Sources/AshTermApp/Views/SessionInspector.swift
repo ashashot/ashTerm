@@ -522,7 +522,7 @@ private struct AgentActionRow: View {
     }
 
     private var caption: String {
-        var parts = [action.tool, action.startedAt.formatted(date: .omitted, time: .standard)]
+        var parts = [action.tool, Format.time(action.startedAt)]
         if let duration = action.duration {
             parts.append(duration < 1 ? String(format: "%.0f мс", duration * 1000) : Format.duration(duration))
         } else {
@@ -582,7 +582,7 @@ private struct SpawnedProcessRow: View {
     }
 
     private var caption: String {
-        var parts = ["PID \(process.identity.pid)", process.identity.startTime.formatted(date: .omitted, time: .standard)]
+        var parts = ["PID \(process.identity.pid)", Format.time(process.identity.startTime)]
         if let duration = process.duration {
             parts.append(duration < 1 ? String(format: "%.0f мс", duration * 1000) : Format.duration(duration))
         }

@@ -89,6 +89,7 @@ private struct TerminalSettings: View {
 }
 
 private struct AgentSettings: View {
+    @Environment(SessionStore.self) private var store
     @AppStorage(Preferences.notifyAgentFinished) private var notifyAgentFinished = true
     @AppStorage(Preferences.notifyAttention) private var notifyAttention = true
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
@@ -111,11 +112,16 @@ private struct AgentSettings: View {
             } footer: {
                 Text("Уведомить, когда агенты потратят больше, по API-ценам. 0 — без бюджета.")
             }
-            Section("Проекты") {
-                DirectoryField(title: "Папка для новых проектов", path: $projectsDirectory)
+            Section {
+                DirectoryField(title: "Папка проектов", path: $projectsDirectory)
+            } header: {
+                Text("Проекты")
+            } footer: {
+                Text("Здесь создаются новые проекты, и отсюда берётся список «Проекты» в боковой панели.")
             }
         }
         .formStyle(.grouped)
+        .onChange(of: projectsDirectory) { store.reloadProjects() }
     }
 }
 

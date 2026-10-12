@@ -24,6 +24,7 @@ struct SessionSidebar: View {
                     }
                 }
             }
+            ProjectsSection()
             HistorySections()
         }
         .listStyle(.sidebar)
@@ -162,6 +163,40 @@ struct StatusBadge: View {
 }
 
 enum Format {
+    /// The interface is Russian, so dates are too, whatever the system language is.
+    static let locale = Locale(identifier: "ru_RU")
+
+    /// 15:55:36
+    static func time(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: locale))
+    }
+
+    /// 15:55
+    static func shortTime(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+    }
+
+    /// 12 окт. 2026 г., 15:55
+    static func dateTime(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale))
+    }
+
+    /// «15 часов назад», «вчера»
+    static func relative(_ date: Date) -> String {
+        date.formatted(Date.RelativeFormatStyle(presentation: .named, locale: locale))
+    }
+
+    /// 12 окт.
+    static func dayMonth(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(locale: locale).day().month(.abbreviated))
+    }
+
+    /// 12 октября, or 12 октября 2025 for another year.
+    static func day(_ date: Date) -> String {
+        let sameYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
+        return date.formatted(Date.FormatStyle(locale: locale).day().month(.wide).year(sameYear ? .omitted : .defaultDigits))
+    }
+
     static func bytes(_ value: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .memory)
     }
@@ -210,6 +245,9 @@ enum Format {
 
     static func duration(_ seconds: TimeInterval) -> String {
         let formatter = DateComponentsFormatter()
+        var calendar = Calendar.current
+        calendar.locale = locale
+        formatter.calendar = calendar
         formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : seconds >= 60 ? [.minute, .second] : [.second]
         formatter.unitsStyle = .abbreviated
         formatter.maximumUnitCount = 2
@@ -217,9 +255,9 @@ enum Format {
     }
 
     static func timeRange(_ session: HistorySession) -> String {
-        let start = session.startedAt.formatted(date: .omitted, time: .shortened)
+        let start = shortTime(session.startedAt)
         guard let end = session.endedAt else { return start }
-        return "\(start)–\(end.formatted(date: .omitted, time: .shortened)) · \(duration(end.timeIntervalSince(session.startedAt)))"
+        return "\(start)–\(shortTime(end)) · \(duration(end.timeIntervalSince(session.startedAt)))"
     }
 
     static func historySummary(_ session: HistorySession) -> String {

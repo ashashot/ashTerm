@@ -63,6 +63,10 @@ final class SessionStore {
     var historySearch = "" { didSet { reloadHistory() } }
     /// Asks before wiping the history.
     var isConfirmingClearHistory = false
+    /// Projects and grouping folders under the projects folder.
+    private(set) var projects: [ProjectNode] = []
+    /// Where "New project" creates the folder when started from a group.
+    var newProjectParent: String?
     /// Agent spending today across all sessions, refreshed periodically.
     private(set) var todaySpendUSD: Double = 0
     @ObservationIgnored let recorder = HistoryRecorder()
@@ -135,6 +139,10 @@ final class SessionStore {
         }
         startMonitoring()
         startControlServer()
+        reloadProjects()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadProjects() }
+        }
         Task {
             await recorder.prepare(openIDs: Set(sessions.map(\.id)))
             reloadHistory()
@@ -234,7 +242,35 @@ final class SessionStore {
         }
     }
 
+    // MARK: Projects
+
+    /// Rescans the projects folder in the background; cheap enough to run on every activation.
+    func reloadProjects() {
+        let root = URL(fileURLWithPath: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory())
+        let claude = ClaudeCode.configDirectory(environment: nil).appendingPathComponent("projects")
+        Task {
+            let nodes = await Task.detached(priority: .utility) {
+                ProjectScanner.scan(root: root, claudeProjects: claude)
+            }.value
+            if nodes != projects { projects = nodes }
+        }
+    }
+
+    /// Whether an open session works inside `path`.
+    func hasOpenSession(in path: String) -> Bool {
+        sessions.contains { session in
+            let directory = session.summary.workingDirectory ?? session.workingDirectory
+            return directory == path || directory.hasPrefix(path + "/")
+        }
+    }
+
+    func newProject(in parent: String? = nil) {
+        newProjectParent = parent
+        presentedSheet = .newProject
+    }
+
     func createProject(_ request: ProjectRequest) throws {
+        defer { reloadProjects() }
         let (directory, command) = try ProjectCreator.create(request)
         UserDefaults.standard.set(request.parentDirectory, forKey: Preferences.projectsDirectory)
         if canRunInActiveSession, let selected {

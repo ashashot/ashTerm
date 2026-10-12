@@ -52,7 +52,7 @@ struct HistorySections: View {
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return "История · сегодня" }
         if calendar.isDateInYesterday(day) { return "Вчера" }
-        return day.formatted(.dateTime.day().month(.wide).year(calendar.isDate(day, equalTo: Date(), toGranularity: .year) ? .omitted : .defaultDigits))
+        return Format.day(day)
     }
 }
 
@@ -174,7 +174,7 @@ private struct TimelineView: View {
     var body: some View {
         List(items) { item in
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(item.date.formatted(date: .omitted, time: .standard))
+                Text(Format.time(item.date))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(width: 64, alignment: .leading)
@@ -285,7 +285,7 @@ struct HistoryInspector: View {
                     .truncationMode(.head)
                 }
                 if let branch = session.gitBranch { LabeledContent("Git", value: branch) }
-                LabeledContent("Начало", value: session.startedAt.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("Начало", value: Format.dateTime(session.startedAt))
                 if let end = session.endedAt {
                     LabeledContent("Длительность", value: Format.duration(end.timeIntervalSince(session.startedAt)))
                 }

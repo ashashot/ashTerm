@@ -11,6 +11,7 @@ struct AshTermApp: App {
         Window("ashTerm", id: "main") {
             MainView()
                 .environment(store)
+                .environment(\.locale, Format.locale)
                 .onAppear { appDelegate.store = store }
         }
         .defaultSize(width: 1400, height: 860)
@@ -19,12 +20,14 @@ struct AshTermApp: App {
         Window("Отчёт", id: "report") {
             ReportView()
                 .environment(store)
+                .environment(\.locale, Format.locale)
         }
         .defaultSize(width: 760, height: 640)
 
         Settings {
             SettingsView()
                 .environment(store)
+                .environment(\.locale, Format.locale)
         }
 
         MenuBarExtra(isInserted: $showMenuBarItem) {

@@ -102,6 +102,10 @@ struct NewProjectSheet: View {
         Form {
             Section {
                 TextField("Название", text: $request.name, prompt: Text("my-app"))
+                    .onAppear {
+                        if let parent = store.newProjectParent { request.parentDirectory = parent }
+                        store.newProjectParent = nil
+                    }
                 DirectoryField(title: "Где создать", path: $request.parentDirectory)
                 if !request.name.isEmpty {
                     LabeledContent("Папка", value: Format.abbreviatePath(request.directory))

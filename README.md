@@ -54,6 +54,7 @@ ashterm notify "тесты прошли"     # уведомление macOS и �
 ashterm name "рефакторинг API"    # название сессии в боковой панели
 ashterm run --split "npm run dev" # команда в соседней панели (без --split — в новой вкладке)
 ashterm agents                    # Claude Code: статус, токены, стоимость
+ashterm projects [~/Sites]        # проекты и группы папок, как в боковой панели
 ```
 
 Запуск с командой в первой сессии: `open -a build/ashTerm.app --env ASHTERM_INITIAL_COMMAND='claude'`.

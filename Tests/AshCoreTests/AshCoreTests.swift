@@ -529,3 +529,60 @@ private func process(
         #expect((sleep.duration ?? 0) >= 0.09)
     }
 }
+
+@Suite struct ProjectScannerTests {
+    @Test func findsProjectsAndGroupingFolders() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("ashterm-projects-\(UUID())")
+        let claude = fm.temporaryDirectory.appendingPathComponent("ashterm-claude-\(UUID())")
+        defer {
+            try? fm.removeItem(at: root)
+            try? fm.removeItem(at: claude)
+        }
+        func folder(_ path: String) throws -> URL {
+            let url = root.appendingPathComponent(path)
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
+        func file(_ path: String) throws {
+            let url = root.appendingPathComponent(path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: url)
+        }
+        try file("alpha/CLAUDE.md")
+        try file("beta/package.json")
+        try folder("beta/.git")
+        try file("Clients/acme/AGENTS.md")
+        try file("Clients/acme/inner/CLAUDE.md")            // inside a project: not scanned
+        try folder("Clients/Old Stuff/notes")                // nothing inside: not a group
+        try folder("Clients/Deep/site/.claude")             // root/group/group/project: found
+        try file("Clients/Deep/Deeper/x/CLAUDE.md")         // one level deeper: not scanned
+        let used = try folder("used-by-claude")
+        try folder("empty")
+        try folder("alpha/node_modules/pkg/.git")
+
+        // Claude Code ran in "used-by-claude": its transcripts live under the encoded path.
+        let transcripts = claude.appendingPathComponent(ClaudeCode.projectFolderName(for: used.resolvingSymlinksInPath().path))
+        try fm.createDirectory(at: transcripts, withIntermediateDirectories: true)
+        try Data("{}\n".utf8).write(to: transcripts.appendingPathComponent("s.jsonl"))
+
+        let nodes = ProjectScanner.scan(root: root, claudeProjects: claude)
+        #expect(nodes.map(\.name) == ["Clients", "alpha", "beta", "used-by-claude"])
+
+        try #require(nodes.count == 4)
+        let clients = nodes[0]
+        #expect(clients.kind == .group)
+        try #require(clients.children.map(\.name) == ["Deep", "acme"])
+        #expect(clients.projectCount == 2)
+        #expect(clients.children[0].children.map(\.name) == ["site"])
+        #expect(clients.children[0].children.first?.markers == .claudeSettings)
+        #expect(clients.children[1].markers == .otherAgents)
+
+        #expect(nodes[1].markers == .claudeMD)
+        #expect(nodes[1].markers.isClaudeProject)
+        #expect(nodes[2].markers == [.git, .manifest])
+        #expect(!nodes[2].markers.isClaudeProject)
+        #expect(nodes[3].markers == .claudeHistory)
+        #expect(nodes[3].lastClaudeUse != nil)
+    }
+}

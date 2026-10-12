@@ -17,6 +17,8 @@ USAGE:
       Git status of PATH (default: current directory).
   ashterm agents
       Running Claude Code instances with status, tokens and estimated cost.
+  ashterm projects [ROOT]
+      Projects under ROOT (default ~/Sites): Claude, other agents, git; grouping folders.
 
 Inside an ashTerm session:
   ashterm notify MESSAGE        macOS notification, session marked as waiting for you
@@ -283,6 +285,36 @@ func control(_ command: ControlRequest.Command, _ arguments: [String]) {
     }
 }
 
+func projectsCommand(_ arguments: [String]) {
+    let root = URL(fileURLWithPath: ((arguments.first ?? "~/Sites") as NSString).expandingTildeInPath)
+    let claude = ClaudeCode.configDirectory(environment: ProcessInfo.processInfo.environment).appendingPathComponent("projects")
+    func describe(_ markers: ProjectMarkers) -> String {
+        var parts: [String] = []
+        if markers.contains(.claudeMD) { parts.append("CLAUDE.md") }
+        if markers.contains(.claudeSettings) { parts.append(".claude") }
+        if markers.contains(.claudeHistory) { parts.append("claude-history") }
+        if markers.contains(.otherAgents) { parts.append("agents") }
+        if markers.contains(.git) { parts.append("git") }
+        if markers.contains(.manifest) { parts.append("manifest") }
+        return parts.joined(separator: ", ")
+    }
+    func print(_ nodes: [ProjectNode], indent: String) {
+        for node in nodes {
+            switch node.kind {
+            case .group:
+                Swift.print(indent + style("▸ " + node.name, "1") + "  (\(node.projectCount))")
+                print(node.children, indent: indent + "   ")
+            case .project(let markers):
+                let name = markers.isClaudeProject ? style(node.name, "35") : node.name
+                let used = node.lastClaudeUse.map { "  claude: " + $0.formatted(.relative(presentation: .named)) } ?? ""
+                Swift.print(indent + "• " + name + "  [" + describe(markers) + "]" + used)
+            }
+        }
+    }
+    let nodes = ProjectScanner.scan(root: root, claudeProjects: claude)
+    print(nodes, indent: "")
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("ashterm: \(message)\n".utf8))
     exit(1)
@@ -299,6 +331,7 @@ enum AshtermCLI {
         case "tree": treeCommand(Array(arguments.dropFirst()))
         case "git": gitCommand(Array(arguments.dropFirst()))
         case "agents": agentsCommand()
+        case "projects": projectsCommand(Array(arguments.dropFirst()))
         case "notify": control(.notify, Array(arguments.dropFirst()))
         case "name": control(.name, Array(arguments.dropFirst()))
         case "run": control(.run, Array(arguments.dropFirst()))

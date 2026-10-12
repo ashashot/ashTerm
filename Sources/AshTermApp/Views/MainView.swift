@@ -134,7 +134,7 @@ private struct AgentMenu: View {
                 Menu("Недавние проекты") {
                     ForEach(recent, id: \.self) { path in
                         Button(Format.abbreviatePath(path)) {
-                            store.launch(AgentCatalog.defaultPreset, in: path)
+                            store.quickLaunch(AgentCatalog.defaultPreset, in: path)
                         }
                     }
                 }
@@ -144,6 +144,6 @@ private struct AgentMenu: View {
         } primaryAction: {
             store.quickLaunch(AgentCatalog.defaultPreset)
         }
-        .help("Запустить Claude Code в папке текущей сессии (в домашней папке — спросит, где)")
+        .help("Запустить Claude Code в активной сессии (в домашней папке — спросит, где; если сессия занята — в новой)")
     }
 }

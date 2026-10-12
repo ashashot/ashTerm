@@ -202,13 +202,20 @@ final class SessionStore {
         selected.map { $0.summary.workingDirectory ?? $0.workingDirectory } ?? NSHomeDirectory()
     }
 
-    /// One-click start in the current folder. In the home folder an agent would see everything,
+    /// Whether a command can be typed into the active session: only its shell is running.
+    var canRunInActiveSession: Bool {
+        guard let selected, selected.isRunning else { return false }
+        return selected.summary.jobs.isEmpty
+    }
+
+    /// One-click start: in the active session when it is free, otherwise in a new one.
+    /// With no folder given and the session in the home folder, an agent would see everything,
     /// and that is rarely meant, so the launch sheet asks where instead.
-    func quickLaunch(_ preset: AgentPreset) {
-        if currentDirectory == NSHomeDirectory() {
+    func quickLaunch(_ preset: AgentPreset, in directory: String? = nil) {
+        if directory == nil, currentDirectory == NSHomeDirectory() {
             presentedSheet = .launchAgent
         } else {
-            launch(preset)
+            launch(preset, in: directory, inCurrentSession: canRunInActiveSession)
         }
     }
 
@@ -228,7 +235,11 @@ final class SessionStore {
     func createProject(_ request: ProjectRequest) throws {
         let (directory, command) = try ProjectCreator.create(request)
         UserDefaults.standard.set(request.parentDirectory, forKey: Preferences.projectsDirectory)
-        newSession(in: directory, command: command)
+        if canRunInActiveSession, let selected {
+            selected.runCommand(["cd \(Shell.quote(directory))", command].compactMap(\.self).joined(separator: " && "))
+        } else {
+            newSession(in: directory, command: command)
+        }
     }
 
     // MARK: Events

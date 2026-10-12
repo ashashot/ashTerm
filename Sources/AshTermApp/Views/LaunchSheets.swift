@@ -41,8 +41,10 @@ struct AgentLaunchSheet: View {
                 TextField("Первое задание (необязательно)", text: $prompt, axis: .vertical)
                     .lineLimit(3...6)
             }
-            Toggle("В текущей сессии", isOn: $inCurrentSession)
-                .disabled(store.selected == nil || useWorktree)
+            Toggle("В активной сессии", isOn: $inCurrentSession)
+                .disabled(!store.canRunInActiveSession || useWorktree)
+                .help(store.canRunInActiveSession ? "Команда будет введена в активную сессию"
+                      : "В активной сессии сейчас что-то работает — агент откроется в новой")
             Toggle("В отдельном git worktree", isOn: $useWorktree)
                 .help("Новая ветка и папка рядом с репозиторием: агенты не мешают друг другу и вашей работе.")
             if useWorktree {
@@ -65,7 +67,10 @@ struct AgentLaunchSheet: View {
                 .disabled(directory.isEmpty)
             }
         }
-        .onAppear { directory = store.currentDirectory }
+        .onAppear {
+            directory = store.currentDirectory
+            inCurrentSession = store.canRunInActiveSession
+        }
     }
 
     private func launch() {

@@ -205,7 +205,10 @@ final class TerminalSession: Identifiable {
     private static func isIntegrationNoise(_ process: SpawnedProcess, shellPID: Int32?) -> Bool {
         // The hooks pipe through base64 and tr inside `$(…)`, so never as direct shell children.
         if process.parent != shellPID, ["base64", "tr"].contains(process.name) { return true }
-        if process.parent == shellPID, process.name.hasPrefix("-") || process.name == "zsh" { return true }
+        // Copies of the shell that never ran anything else (subshells, pipeline stages of
+        // builtins) still carry the bare shell command line; `zsh -c …` typed by the user does not.
+        let shells: Set<String> = ["zsh", "-zsh", "bash", "-bash", "sh"]
+        if shells.contains(process.name), !process.command.contains(" ") { return true }
         return false
     }
 

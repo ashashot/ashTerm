@@ -47,6 +47,13 @@ enum AgentCatalog {
 }
 
 enum Shell {
+    /// Backslash-escapes shell metacharacters, for paths typed at the prompt:
+    /// `My File (1).txt` → `My\ File\ \(1\).txt`.
+    static func escape(_ value: String) -> String {
+        let special = Set(" \t\n\\'\"`$&*()[]{}|;<>?!#~=%^,")
+        return String(value.flatMap { special.contains($0) ? ["\\", $0] : [$0] })
+    }
+
     /// Single-quotes a string for zsh/bash: `it's` → `'it'\''s'`.
     static func quote(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"

@@ -101,6 +101,21 @@ struct SessionCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character(String(number))))
             }
         }
+        CommandGroup(after: .textEditing) {
+            Button("Найти…") { store.selected?.terminalView.find(.showFindPanel) }
+                .keyboardShortcut("f")
+            Button("Найти далее") { store.selected?.terminalView.find(.next) }
+                .keyboardShortcut("g")
+            Button("Найти ранее") { store.selected?.terminalView.find(.previous) }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+            Divider()
+            Button("Очистить прокрутку") { store.selected?.terminalView.clearHistory() }
+                .keyboardShortcut("k")
+            Button("Предыдущая команда") { store.selected?.terminalView.jumpToPrompt(forward: false) }
+                .keyboardShortcut(.upArrow)
+            Button("Следующая команда") { store.selected?.terminalView.jumpToPrompt(forward: true) }
+                .keyboardShortcut(.downArrow)
+        }
         CommandGroup(after: .sidebar) {
             Button("Информация о сессии") { store.isInspectorPresented.toggle() }
                 .keyboardShortcut("i")

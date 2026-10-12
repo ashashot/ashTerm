@@ -234,6 +234,7 @@ private struct TimelineView: View {
 private struct ReadOnlyTextView: NSViewRepresentable {
     let text: String
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(Preferences.themeID) private var themeID = ThemeLibrary.systemID
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
@@ -249,10 +250,10 @@ private struct ReadOnlyTextView: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
-        let theme = TerminalTheme(colorScheme)
-        textView.backgroundColor = theme.background
-        textView.textColor = theme.foreground
-        scrollView.backgroundColor = theme.background
+        let palette = ThemeLibrary.palette(id: themeID, scheme: colorScheme)
+        textView.backgroundColor = palette.background.nsColor
+        textView.textColor = palette.foreground.nsColor
+        scrollView.backgroundColor = palette.background.nsColor
         if textView.string != text {
             textView.string = text
             textView.scrollToEndOfDocument(nil)

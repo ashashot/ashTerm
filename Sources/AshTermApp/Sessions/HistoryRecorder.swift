@@ -16,12 +16,12 @@ final class HistoryRecorder {
     /// Writes run one after another, in the order they were requested.
     private var lastWrite: Task<Void, Never>?
 
-    static var supportDirectory: URL {
+    nonisolated static var supportDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ashTerm")
     }
 
-    static var outputDirectory: URL { supportDirectory.appendingPathComponent("output") }
+    nonisolated static var outputDirectory: URL { supportDirectory.appendingPathComponent("output") }
 
     init() {
         do {
@@ -117,7 +117,9 @@ final class HistoryRecorder {
     }
 
     /// Final write when a session closes: totals, output snapshot, end time.
-    func sessionEnded(_ session: TerminalSession) async {
+    /// - Returns: where the output snapshot was saved, if it was.
+    @discardableResult
+    func sessionEnded(_ session: TerminalSession) async -> String? {
         let now = Date()
         flush(session, at: now)
         let outputPath = saveOutput(of: session)
@@ -127,6 +129,7 @@ final class HistoryRecorder {
         processes[session.id] = nil
         lastFlush[session.id] = nil
         gitBranches[session.id] = nil
+        return outputPath
     }
 
     private func flush(_ session: TerminalSession, at now: Date) {

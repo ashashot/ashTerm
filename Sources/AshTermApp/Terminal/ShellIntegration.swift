@@ -86,6 +86,7 @@ enum ShellIntegration {
 
     _ashterm_preexec() {
       _ashterm_osc "cmd;$(_ashterm_b64 "$1")"
+      builtin printf '\e]133;C\a'
       _ashterm_running=1
     }
 
@@ -93,12 +94,15 @@ enum ShellIntegration {
       local code=$?
       if [[ -n $_ashterm_running ]]; then
         _ashterm_osc "done;$code"
+        builtin printf '\e]133;D;%s\a' "$code"
         _ashterm_running=
       fi
       if [[ $PWD != "$_ashterm_pwd" ]]; then
         _ashterm_pwd=$PWD
         _ashterm_osc "cwd;$(_ashterm_b64 "$PWD")"
       fi
+      # OSC 133 prompt mark: lets the terminal jump between commands.
+      builtin printf '\e]133;A\a'
     }
 
     autoload -Uz add-zsh-hook

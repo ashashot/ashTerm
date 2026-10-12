@@ -75,6 +75,13 @@ enum Preferences {
             saveOutput: true,
             outputLimitMB: 5,
             historyRetentionDays: 0,
+            themeID: ThemeLibrary.systemID,
+            fontName: TerminalProfile.systemFontName,
+            fontSize: 13.0,
+            cursorShape: CursorShape.block.rawValue,
+            cursorBlinks: true,
+            optionAsMeta: false,
+            restoreSessions: true,
             projectsDirectory: FileManager.default.fileExists(atPath: sites) ? sites : NSHomeDirectory(),
         ])
     }

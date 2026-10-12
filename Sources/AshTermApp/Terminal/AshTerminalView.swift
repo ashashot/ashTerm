@@ -12,6 +12,7 @@ final class AshTerminalView: LocalProcessTerminalView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         registerNotificationHandlers()
+        registerForDraggedTypes([.fileURL])
     }
 
     @available(*, unavailable)
@@ -60,5 +61,51 @@ final class AshTerminalView: LocalProcessTerminalView {
         Task { @MainActor [weak self] in
             self?.onAttention?(message)
         }
+    }
+
+    // MARK: Commands
+
+    /// Opens SwiftTerm's find bar, or moves to the next / previous match.
+    func find(_ action: NSFindPanelAction) {
+        let item = NSMenuItem()
+        item.tag = Int(action.rawValue)
+        performFindPanelAction(item)
+    }
+
+    /// ⌘K: drop the scrollback and let the shell redraw its prompt, like Terminal.app.
+    func clearHistory() {
+        clearScrollback()
+        send(txt: "\u{0C}")
+    }
+
+    /// Scrolls to the previous or next prompt marked by the shell (OSC 133).
+    func jumpToPrompt(forward: Bool) {
+        let terminal = getTerminal()
+        let top = terminal.buffer.yDisp
+        let rows: AnySequence<Int> = forward
+            ? AnySequence((top + 1)..<(top + 1 + 50_000))
+            : AnySequence(stride(from: top - 1, through: 0, by: -1))
+        for row in rows where !terminal.semanticPromptMarks(at: row).isEmpty {
+            scrollTo(row: row)
+            return
+        }
+        if forward { scrollTo(row: Int.max) }
+    }
+
+    // MARK: Dropping files
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            ? .copy : []
+    }
+
+    /// Dropped files are typed as shell-escaped paths, like Terminal.app does.
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let urls = sender.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty
+        else { return false }
+        send(txt: urls.map { Shell.escape($0.path) }.joined(separator: " ") + " ")
+        window?.makeFirstResponder(self)
+        return true
     }
 }

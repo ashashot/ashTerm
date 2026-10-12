@@ -36,10 +36,14 @@ final class TerminalSession: Identifiable {
     @ObservationIgnored private var initialCommand: String?
     @ObservationIgnored private var delegateProxy: DelegateProxy?
 
-    init(workingDirectory: String, initialCommand: String? = nil) {
+    /// Output of the session this one restores, shown above the new prompt.
+    @ObservationIgnored private var restoredOutput: (text: String, date: Date)?
+
+    init(workingDirectory: String, initialCommand: String? = nil, restoredOutput: (text: String, date: Date)? = nil) {
         id = Self.makeID()
         self.workingDirectory = workingDirectory
         self.initialCommand = initialCommand
+        self.restoredOutput = restoredOutput
         terminalView = AshTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         terminalView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         terminalView.optionAsMetaKey = false  // Terminal.app default: Option types special characters.
@@ -107,6 +111,13 @@ final class TerminalSession: Identifiable {
     }
 
     func start() {
+        if let restoredOutput {
+            // Dimmed, so it reads as the past; plain text, so it cannot replay escape sequences.
+            let text = restoredOutput.text.replacingOccurrences(of: "\n", with: "\r\n")
+            let stamp = restoredOutput.date.formatted(date: .abbreviated, time: .shortened)
+            terminalView.feed(text: "\u{1B}[2m" + text + "\r\n— восстановлено, сессия от \(stamp) —\u{1B}[0m\r\n\r\n")
+            self.restoredOutput = nil
+        }
         let shell = Self.loginShell()
         terminalView.startProcess(
             executable: shell,

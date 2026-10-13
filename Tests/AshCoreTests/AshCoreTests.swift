@@ -531,7 +531,7 @@ private func process(
 }
 
 @Suite struct ProjectScannerTests {
-    @Test func findsProjectsAndGroupingFolders() throws {
+    @Test func findsAgentProjectsGroupsAndSkipsWrappers() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("ashterm-projects-\(UUID())")
         let claude = fm.temporaryDirectory.appendingPathComponent("ashterm-claude-\(UUID())")
@@ -550,26 +550,31 @@ private func process(
             try Data().write(to: url)
         }
         try file("alpha/CLAUDE.md")
-        try file("beta/package.json")
-        try folder("beta/.git")
+        try folder("alpha/.git")
+        try file("library/package.json")                    // git or a manifest alone: not a project
+        try folder("library/.git")
         try file("Clients/acme/AGENTS.md")
         try file("Clients/acme/inner/CLAUDE.md")            // inside a project: not scanned
+        try file("Clients/notes.txt")
         try folder("Clients/Old Stuff/notes")                // nothing inside: not a group
         try folder("Clients/Deep/site/.claude")             // root/group/group/project: found
+        try file("Clients/Deep/readme.txt")
         try file("Clients/Deep/Deeper/x/CLAUDE.md")         // one level deeper: not scanned
+        try file("Clients/Deep/Deeper/other.txt")
+        try file("Wrapper/.DS_Store")
+        try file("Wrapper/app/Tool/CLAUDE.md")             // wrappers with one folder: looked through
         let used = try folder("used-by-claude")
         try folder("empty")
         try folder("alpha/node_modules/pkg/.git")
 
-        // Claude Code ran in "used-by-claude": its transcripts live under the encoded path.
+        // Claude Code ran in "used-by-claude": its transcripts live under the encoded real path.
         let transcripts = claude.appendingPathComponent(ClaudeCode.projectFolderName(for: used.resolvingSymlinksInPath().path))
         try fm.createDirectory(at: transcripts, withIntermediateDirectories: true)
         try Data("{}\n".utf8).write(to: transcripts.appendingPathComponent("s.jsonl"))
 
         let nodes = ProjectScanner.scan(root: root, claudeProjects: claude)
-        #expect(nodes.map(\.name) == ["Clients", "alpha", "beta", "used-by-claude"])
+        try #require(nodes.map(\.name) == ["Clients", "alpha", "Tool", "used-by-claude"])
 
-        try #require(nodes.count == 4)
         let clients = nodes[0]
         #expect(clients.kind == .group)
         try #require(clients.children.map(\.name) == ["Deep", "acme"])
@@ -578,10 +583,9 @@ private func process(
         #expect(clients.children[0].children.first?.markers == .claudeSettings)
         #expect(clients.children[1].markers == .otherAgents)
 
-        #expect(nodes[1].markers == .claudeMD)
+        #expect(nodes[1].markers == [.claudeMD, .git])
         #expect(nodes[1].markers.isClaudeProject)
-        #expect(nodes[2].markers == [.git, .manifest])
-        #expect(!nodes[2].markers.isClaudeProject)
+        #expect(nodes[2].path.hasSuffix("Wrapper/app/Tool"))
         #expect(nodes[3].markers == .claudeHistory)
         #expect(nodes[3].lastClaudeUse != nil)
     }

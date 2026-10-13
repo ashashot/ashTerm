@@ -18,8 +18,12 @@ public struct ProjectMarkers: OptionSet, Sendable, Hashable {
     public static let manifest = ProjectMarkers(rawValue: 1 << 5)
 
     public static let claude: ProjectMarkers = [.claudeMD, .claudeSettings, .claudeHistory]
+    /// Signs that agents work in the folder. Only these make it a project: plenty of folders
+    /// with `.git` or `package.json` are libraries, downloads or experiments.
+    public static let agents: ProjectMarkers = [.claudeMD, .claudeSettings, .claudeHistory, .otherAgents]
 
     public var isClaudeProject: Bool { !isDisjoint(with: .claude) }
+    public var isAgentProject: Bool { !isDisjoint(with: .agents) }
 }
 
 public struct ProjectNode: Sendable, Identifiable, Hashable {
@@ -87,11 +91,18 @@ public enum ProjectScanner {
     }
 
     private static func scan(directory: URL, depth: Int, maxDepth: Int, history: [String: URL]) -> [ProjectNode] {
-        subdirectories(of: directory).compactMap { child in
-            let markers = markers(of: child, history: history)
-            if !markers.isEmpty {
+        subdirectories(of: directory).compactMap { folder in
+            var child = folder
+            var found = markers(of: child, history: history)
+            // A folder holding nothing but one folder is just a wrapper (`Tool/Tool`,
+            // `Client/app/Project`): look through it without spending a level of depth.
+            while !found.isAgentProject, let inner = onlySubfolder(of: child) {
+                child = inner
+                found = markers(of: child, history: history)
+            }
+            if found.isAgentProject {
                 let transcripts = history[claudeKey(child)]
-                return ProjectNode(name: child.lastPathComponent, path: child.path, kind: .project(markers),
+                return ProjectNode(name: child.lastPathComponent, path: child.path, kind: .project(found),
                                    children: [], lastClaudeUse: transcripts.flatMap(latestTranscriptDate))
             }
             guard depth < maxDepth else { return nil }
@@ -126,6 +137,14 @@ public enum ProjectScanner {
             markers.insert(.manifest)
         }
         return markers
+    }
+
+    /// The single visible entry of `directory` when that entry is a folder.
+    private static func onlySubfolder(of directory: URL) -> URL? {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter({ !$0.hasPrefix(".") }), names.count == 1
+        else { return nil }
+        return subdirectories(of: directory).first
     }
 
     /// Claude Code names transcript folders after the real working directory, with symlinks

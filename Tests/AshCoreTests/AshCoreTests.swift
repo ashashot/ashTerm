@@ -590,3 +590,29 @@ private func process(
         #expect(nodes[3].lastClaudeUse != nil)
     }
 }
+
+@Suite struct ClaudeBillingTests {
+    private func home(login: Bool) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        if login { try Data(#"{"oauthAccount":{"billingType":"stripe_subscription"}}"#.utf8).write(to: dir.appendingPathComponent(".claude.json")) }
+        return dir
+    }
+
+    @Test func loginWithoutKeyIsSubscription() throws {
+        let home = try home(login: true)
+        #expect(ClaudeBilling.detect(environment: [:], configDirectory: home.appendingPathComponent(".claude"), home: home) == .subscription)
+    }
+
+    @Test func apiKeyBeatsLogin() throws {
+        let home = try home(login: true)
+        let billing = ClaudeBilling.detect(environment: ["ANTHROPIC_API_KEY": "sk-test"],
+                                           configDirectory: home.appendingPathComponent(".claude"), home: home)
+        #expect(billing == .api)
+    }
+
+    @Test func noLoginIsAPI() throws {
+        let home = try home(login: false)
+        #expect(ClaudeBilling.detect(environment: [:], configDirectory: home.appendingPathComponent(".claude"), home: home) == .api)
+    }
+}

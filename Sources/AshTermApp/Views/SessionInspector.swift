@@ -396,9 +396,15 @@ private struct AgentCard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
-                Text("≈ " + Format.dollars(agent.costUSD))
-                    .fontWeight(.medium)
-                    .help("Стоимость по ценам Claude API. При подписке Pro/Max это эквивалент, а не счёт.")
+                if agent.billing == .api {
+                    Text("≈ " + Format.dollars(agent.costUSD))
+                        .fontWeight(.medium)
+                        .help("Стоимость по ценам Claude API")
+                } else {
+                    Text("подписка")
+                        .foregroundStyle(.secondary)
+                        .help("Claude Code работает по подписке: стоимость за токены не считается")
+                }
             }
         }
         .padding(.vertical, 4)

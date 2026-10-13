@@ -53,11 +53,14 @@ public struct HistoryAgent: Sendable, Equatable {
     public var firstSeen: Date
     public var lastSeen: Date
     public var usage: TokenUsage
+    /// `nil` on a subscription, where there is no per-token bill, or when the model has no known price.
     public var costUSD: Double?
     public var requests: Int
+    public var billing: ClaudeBilling
 
     public init(sessionID: String, agentSessionID: String, label: String, name: String?, model: String?,
-                firstSeen: Date, lastSeen: Date, usage: TokenUsage, costUSD: Double?, requests: Int) {
+                firstSeen: Date, lastSeen: Date, usage: TokenUsage, costUSD: Double?, requests: Int,
+                billing: ClaudeBilling = .api) {
         self.sessionID = sessionID
         self.agentSessionID = agentSessionID
         self.label = label
@@ -68,6 +71,7 @@ public struct HistoryAgent: Sendable, Equatable {
         self.usage = usage
         self.costUSD = costUSD
         self.requests = requests
+        self.billing = billing
     }
 }
 
@@ -137,7 +141,11 @@ public actor HistoryStore {
 
     private static func migrate(_ db: SQLiteConnection) throws {
         let version = try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
-        guard version < 1 else { return }
+        if version >= 2 { return }
+        if version == 1 {
+            try db.execute("ALTER TABLE agents ADD COLUMN billing TEXT NOT NULL DEFAULT 'api'; PRAGMA user_version = 2;")
+            return
+        }
         try db.execute("""
         CREATE TABLE sessions (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, directory TEXT NOT NULL,
@@ -157,7 +165,7 @@ public actor HistoryStore {
             first_seen REAL NOT NULL, last_seen REAL NOT NULL,
             input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL,
             cache_write_5m INTEGER NOT NULL, cache_write_1h INTEGER NOT NULL,
-            cost REAL, requests INTEGER NOT NULL,
+            cost REAL, requests INTEGER NOT NULL, billing TEXT NOT NULL DEFAULT 'api',
             PRIMARY KEY (session_id, agent_session_id)
         );
         CREATE TABLE processes (
@@ -172,7 +180,7 @@ public actor HistoryStore {
             at REAL NOT NULL, kind TEXT NOT NULL, detail TEXT
         );
         CREATE INDEX events_session ON events(session_id, at);
-        PRAGMA user_version = 1;
+        PRAGMA user_version = 2;
         """)
     }
 
@@ -236,19 +244,20 @@ public actor HistoryStore {
     public func saveAgent(_ agent: HistoryAgent) throws {
         try db.run("""
             INSERT INTO agents (session_id, agent_session_id, label, name, model, first_seen, last_seen,
-                input, output, cache_read, cache_write_5m, cache_write_1h, cost, requests)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                input, output, cache_read, cache_write_5m, cache_write_1h, cost, requests, billing)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (session_id, agent_session_id) DO UPDATE SET
                 label = excluded.label, name = excluded.name, model = COALESCE(excluded.model, model),
                 last_seen = excluded.last_seen, input = excluded.input, output = excluded.output,
                 cache_read = excluded.cache_read, cache_write_5m = excluded.cache_write_5m,
-                cache_write_1h = excluded.cache_write_1h, cost = excluded.cost, requests = excluded.requests
+                cache_write_1h = excluded.cache_write_1h, cost = excluded.cost, requests = excluded.requests,
+                billing = excluded.billing
             """,
             [.text(agent.sessionID), .text(agent.agentSessionID), .text(agent.label), .optional(agent.name),
              .optional(agent.model), .date(agent.firstSeen), .date(agent.lastSeen),
              .int(Int64(agent.usage.input)), .int(Int64(agent.usage.output)), .int(Int64(agent.usage.cacheRead)),
              .int(Int64(agent.usage.cacheWrite5m)), .int(Int64(agent.usage.cacheWrite1h)),
-             .optional(agent.costUSD), .int(Int64(agent.requests))])
+             .optional(agent.costUSD), .int(Int64(agent.requests)), .text(agent.billing.rawValue)])
     }
 
     public func saveProcesses(_ processes: [HistoryProcess]) throws {
@@ -295,6 +304,23 @@ public actor HistoryStore {
             { $0.text(0) }.compactMap(\.self)
         try db.run("DELETE FROM sessions WHERE ended_at IS NOT NULL")
         return paths
+    }
+
+    /// Processes within 5 s of the start are ignored: they are helpers the shell's startup files run (head, tail…).
+    /// Deletes a session in which nothing happened: no commands, agents, events or processes started after the shell's startup.
+    /// - Returns: whether the session was deleted.
+    @discardableResult
+    public func deleteSessionIfEmpty(id: String) throws -> Bool {
+        let used = try db.query("""
+            SELECT EXISTS (SELECT 1 FROM commands WHERE session_id = ?1)
+                OR EXISTS (SELECT 1 FROM agents WHERE session_id = ?1)
+                OR EXISTS (SELECT 1 FROM events WHERE session_id = ?1)
+                OR EXISTS (SELECT 1 FROM processes p WHERE p.session_id = ?1 AND p.kind != 'shell'
+                    AND p.first_seen > (SELECT started_at FROM sessions WHERE id = ?1) + 5)
+            """, [.text(id)]) { $0.int(0) }.first ?? 1
+        guard used == 0 else { return false }
+        try db.run("DELETE FROM sessions WHERE id = ?", [.text(id)])
+        return true
     }
 
     public func deleteSession(id: String) throws -> String? {
@@ -395,15 +421,15 @@ public actor HistoryStore {
             ORDER BY a.first_seen
             """, [.date(from), .date(to)]) { row in
             let agent = Self.agent(row)
-            return UsageRecord(sessionID: agent.sessionID, sessionName: row.text(14) ?? "",
-                               directory: row.text(15) ?? "", day: Calendar.current.startOfDay(for: agent.lastSeen),
+            return UsageRecord(sessionID: agent.sessionID, sessionName: row.text(15) ?? "",
+                               directory: row.text(16) ?? "", day: Calendar.current.startOfDay(for: agent.lastSeen),
                                agent: agent)
         }
     }
 
     private static let agentColumns = """
         session_id, agent_session_id, label, name, model, first_seen, last_seen, input, output, cache_read, \
-        cache_write_5m, cache_write_1h, cost, requests
+        cache_write_5m, cache_write_1h, cost, requests, billing
         """
 
     private static func agent(_ row: SQLiteConnection.Row) -> HistoryAgent {
@@ -413,7 +439,8 @@ public actor HistoryStore {
             lastSeen: row.date(6) ?? .distantPast,
             usage: TokenUsage(input: row.int(7), output: row.int(8), cacheRead: row.int(9),
                               cacheWrite5m: row.int(10), cacheWrite1h: row.int(11)),
-            costUSD: row.optionalDouble(12), requests: row.int(13)
+            costUSD: row.optionalDouble(12), requests: row.int(13),
+            billing: ClaudeBilling(rawValue: row.text(14) ?? "") ?? .api
         )
     }
 }

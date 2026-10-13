@@ -11,10 +11,39 @@ struct AgentPreset: Identifiable, Hashable {
     var acceptsPrompt = true
 
     func command(prompt: String?) -> String {
+        let base = AgentInstructions.apply(to: command, executable: executable)
         guard acceptsPrompt, let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return base
+        }
+        return base + " " + Shell.quote(prompt)
+    }
+}
+
+/// The user's standing wishes for every agent started from ashTerm (Settings → Agents).
+///
+/// Claude Code receives them as extra system prompt on each launch, so they hold in every project
+/// and conversation, including resumed ones. The text goes through a file: it may be long and
+/// multi-line, which is awkward to type into a shell prompt.
+enum AgentInstructions {
+    static var text: String {
+        (UserDefaults.standard.string(forKey: Preferences.agentInstructions) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static var fileURL: URL { HistoryRecorder.supportDirectory.appendingPathComponent("agent-instructions.md") }
+
+    /// Inserts the flag right after the executable: `claude --resume` → `claude --append-system-prompt "$(cat …)" --resume`.
+    static func apply(to command: String, executable: String) -> String {
+        let text = text
+        guard executable == "claude", !text.isEmpty, command.hasPrefix(executable) else { return command }
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: fileURL, atomically: true, encoding: .utf8)
+        } catch {
             return command
         }
-        return command + " " + Shell.quote(prompt)
+        let flag = " --append-system-prompt \"$(cat \(Shell.quote(fileURL.path)))\""
+        return executable + flag + command.dropFirst(executable.count)
     }
 }
 

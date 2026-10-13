@@ -38,6 +38,11 @@ final class HistoryRecorder {
         guard let store else { return }
         await drain()
         try? await store.closeDanglingSessions(except: openIDs)
+        for session in (try? await store.sessions(endedOnly: true)) ?? [] {
+            if (try? await store.deleteSessionIfEmpty(id: session.id)) == true, let path = session.outputPath {
+                try? FileManager.default.removeItem(atPath: path)
+            }
+        }
         let days = UserDefaults.standard.integer(forKey: Preferences.historyRetentionDays)
         guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
         for path in (try? await store.deleteSessions(endedBefore: cutoff)) ?? [] {
@@ -116,6 +121,7 @@ final class HistoryRecorder {
     }
 
     func handle(_ event: ShellEvent, in session: TerminalSession) {
+        if case .commandStarted = event { usedSessions.insert(session.id) }
         guard UserDefaults.standard.bool(forKey: Preferences.recordCommands) else { return }
         let now = Date()
         switch event {
@@ -130,6 +136,9 @@ final class HistoryRecorder {
             break
         }
     }
+
+    /// Sessions where a command ran, even if command recording is off.
+    private var usedSessions: Set<String> = []
 
     /// Agent tool calls already written, so each lands in the timeline once.
     private var recordedActions: Set<String> = []
@@ -149,6 +158,15 @@ final class HistoryRecorder {
         let id = session.id
         enqueue { try await $0.endSession(id: id, at: now, outputPath: outputPath) }
         await drain()
+        // A session where nothing happened is not worth keeping in the history.
+        if !usedSessions.contains(id), (try? await store?.deleteSessionIfEmpty(id: id)) == true {
+            if let outputPath { try? FileManager.default.removeItem(atPath: outputPath) }
+            processes[id] = nil
+            lastFlush[id] = nil
+            gitBranches[id] = nil
+            return nil
+        }
+        usedSessions.remove(id)
         processes[session.id] = nil
         lastFlush[session.id] = nil
         gitBranches[session.id] = nil
@@ -169,7 +187,8 @@ final class HistoryRecorder {
             return HistoryAgent(
                 sessionID: session.id, agentSessionID: agent.agentSessionID, label: agent.label, name: agent.name,
                 model: agent.model, firstSeen: firstSeen, lastSeen: now, usage: agent.usage,
-                costUSD: agent.costUSD, requests: agent.requestCount
+                costUSD: agent.billing == .api ? agent.costUSD : nil, requests: agent.requestCount,
+                billing: agent.billing
             )
         }
         let cpu = session.history.map(\.cpuPercent).max() ?? summary.cpuPercent

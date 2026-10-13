@@ -30,7 +30,9 @@ struct AgentInfo: Sendable, Equatable, Identifiable {
     let activity: AgentActivity
     let model: String?
     let usage: TokenUsage
+    /// Price at API rates; `nil` on a subscription or when the model has no known price.
     let costUSD: Double?
+    let billing: ClaudeBilling
     let contextTokens: Int
     let contextFraction: Double?
     let requestCount: Int
@@ -99,6 +101,8 @@ actor SessionMonitor {
     private var gitCache: [String: (status: GitStatus?, checkedAt: Date)] = [:]
     /// One reader per transcript file, so each tick only reads what was appended.
     private var transcripts: [URL: ClaudeTranscriptReader] = [:]
+    /// How each Claude Code process is paid for; fixed for the life of the process.
+    private var billings: [Int32: ClaudeBilling] = [:]
     private let gitRefreshInterval: TimeInterval = 3
 
     /// - Parameter shells: shell PID → session ID. Each shell leads its own Unix session
@@ -193,6 +197,9 @@ actor SessionMonitor {
         let config = ClaudeCode.configDirectory(environment: process.environment)
         guard let info = ClaudeCode.sessionInfo(pid: process.pid, configDirectory: config) else { return nil }
 
+        let billing = billings[process.pid] ?? ClaudeBilling.detect(environment: process.environment, configDirectory: config)
+        billings[process.pid] = billing
+
         var transcript = ClaudeTranscriptSummary()
         if let url = ClaudeCode.transcriptURL(for: info, configDirectory: config) {
             var reader = transcripts[url] ?? ClaudeTranscriptReader(url: url)
@@ -208,7 +215,8 @@ actor SessionMonitor {
             activity: AgentActivity(claudeStatus: info.status),
             model: transcript.model,
             usage: transcript.usage,
-            costUSD: transcript.costUSD,
+            costUSD: billing == .api ? transcript.costUSD : nil,
+            billing: billing,
             contextTokens: transcript.contextTokens,
             contextFraction: transcript.contextFraction,
             requestCount: transcript.requestCount,

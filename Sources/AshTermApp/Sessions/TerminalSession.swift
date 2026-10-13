@@ -77,8 +77,10 @@ final class TerminalSession: Identifiable {
 
     /// Totals over every agent this session has run.
     var agentUsage: TokenUsage { agentHistory.values.reduce(TokenUsage()) { $0 + $1.usage } }
+    /// Whether any of the session's agents is paid per token; only then is a cost worth showing.
+    var billsByAPI: Bool { agentHistory.values.contains { $0.billing == .api } }
     var agentCostUSD: Double? {
-        agentHistory.values.reduce(Double?(0)) { total, agent in
+        agentHistory.values.filter { $0.billing == .api }.reduce(Double?(0)) { total, agent in
             guard let total, let cost = agent.costUSD else { return nil }
             return total + cost
         }

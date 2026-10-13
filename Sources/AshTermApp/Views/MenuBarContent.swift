@@ -15,8 +15,10 @@ struct MenuBarContent: View {
             Button(title(for: tab)) { show(tab) }
         }
         Divider()
-        Text("Сегодня ≈ \(Format.dollars(store.todaySpendUSD)) по API-ценам")
-        Divider()
+        if store.todaySpendUSD > 0 {
+            Text("Сегодня ≈ \(Format.dollars(store.todaySpendUSD)) по API-ценам")
+            Divider()
+        }
         Button("Новая сессия") {
             NSApp.activate()
             store.newSessionFromCurrent()
@@ -41,7 +43,7 @@ struct MenuBarContent: View {
             parts.append(status.1)
         }
         let cost = panes.compactMap(\.agentCostUSD).reduce(0, +)
-        if panes.contains(where: { !$0.agentHistory.isEmpty }) { parts.append("≈ " + Format.dollars(cost)) }
+        if panes.contains(where: \.billsByAPI) { parts.append("≈ " + Format.dollars(cost)) }
         return parts.joined(separator: " · ")
     }
 

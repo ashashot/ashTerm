@@ -211,7 +211,8 @@ private struct TimelineView: View {
         for agent in details.agents {
             items.append(Item(id: "a" + agent.agentSessionID, date: agent.firstSeen, symbol: "sparkles", color: .purple,
                               title: agent.label + (agent.name.map { ": " + $0 } ?? ""),
-                              detail: "\(Format.tokens(agent.usage.total)) токенов · ≈ \(Format.dollars(agent.costUSD))"))
+                              detail: "\(Format.tokens(agent.usage.total)) токенов"
+                                  + (agent.billing == .api ? " · ≈ \(Format.dollars(agent.costUSD))" : "")))
         }
         for (index, event) in details.events.enumerated() {
             let (symbol, color, title): (String, Color, String) = switch event.kind {
@@ -303,7 +304,11 @@ struct HistoryInspector: View {
                             HStack {
                                 Label(agent.label, systemImage: "sparkles").foregroundStyle(.purple)
                                 Spacer()
-                                Text("≈ " + Format.dollars(agent.costUSD)).fontWeight(.medium)
+                                if agent.billing == .api {
+                                    Text("≈ " + Format.dollars(agent.costUSD)).fontWeight(.medium)
+                                } else {
+                                    Text("подписка").foregroundStyle(.secondary)
+                                }
                             }
                             if let name = agent.name { Text(name).font(.caption).foregroundStyle(.secondary) }
                             Text("\(Format.tokens(agent.usage.total)) токенов · \(agent.requests) запр. · \(agent.model ?? "?")")
@@ -324,7 +329,9 @@ struct HistoryInspector: View {
                 } header: {
                     Text("Агенты")
                 } footer: {
-                    Text("Всего ≈ \(Format.dollars(session.costUSD)) по API-ценам")
+                    if details.agents.contains(where: { $0.billing == .api }) {
+                        Text("Всего ≈ \(Format.dollars(session.costUSD)) по API-ценам")
+                    }
                 }
             }
             if !details.processes.isEmpty {

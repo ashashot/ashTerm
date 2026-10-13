@@ -53,7 +53,9 @@ struct ReportView: View {
                 }
 
                 HStack(spacing: 12) {
-                    StatTile(title: "Стоимость по API-ценам", value: "≈ " + Format.dollars(totalCost))
+                    if hasAPICost {
+                        StatTile(title: "Стоимость по API-ценам", value: "≈ " + Format.dollars(totalCost))
+                    }
                     StatTile(title: "Токены", value: Format.tokens(totalTokens))
                     StatTile(title: "Сессий с агентами", value: String(Set(records.map(\.sessionID)).count))
                     StatTile(title: "Запусков агентов", value: String(records.count))
@@ -64,15 +66,19 @@ struct ReportView: View {
                                            description: Text("Здесь появятся агенты, запущенные в ashTerm."))
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
-                    if period != .today {
+                    if period != .today, hasAPICost {
                         dailyChart
                     }
-                    BreakdownTable(title: "По проектам", rows: breakdown { Format.abbreviatePath($0.directory) })
-                    BreakdownTable(title: "По моделям", rows: breakdown { $0.agent.model ?? "неизвестна" })
-                    BreakdownTable(title: "Самые дорогие сессии", rows: Array(breakdown { $0.sessionName }.prefix(10)))
+                    BreakdownTable(title: "По проектам", rows: breakdown { Format.abbreviatePath($0.directory) },
+                                   showsCost: hasAPICost)
+                    BreakdownTable(title: "По моделям", rows: breakdown { $0.agent.model ?? "неизвестна" },
+                                   showsCost: hasAPICost)
+                    BreakdownTable(title: hasAPICost ? "Самые дорогие сессии" : "Самые затратные сессии",
+                                   rows: Array(breakdown { $0.sessionName }.prefix(10)), showsCost: hasAPICost)
                 }
 
-                Text("Стоимость рассчитана по ценам Claude API. При подписке Pro/Max это эквивалент, а не счёт.")
+                Text(hasAPICost ? "Стоимость рассчитана по ценам Claude API для запусков через API-ключ. Запуски по подписке учтены только в токенах."
+                                : "Claude Code работает по подписке, поэтому стоимость за токены не считается.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -88,6 +94,7 @@ struct ReportView: View {
         records = (try? await store.recorder.store?.usage(from: period.start, to: Date().addingTimeInterval(60))) ?? []
     }
 
+    private var hasAPICost: Bool { records.contains { $0.agent.billing == .api } }
     private var totalCost: Double { records.reduce(0) { $0 + ($1.agent.costUSD ?? 0) } }
     private var totalTokens: Int { records.reduce(0) { $0 + $1.agent.usage.total } }
 
@@ -105,7 +112,7 @@ struct ReportView: View {
                 BreakdownRow(name: name, cost: items.reduce(0) { $0 + ($1.agent.costUSD ?? 0) },
                              tokens: items.reduce(0) { $0 + $1.agent.usage.total }, runs: items.count)
             }
-            .sorted { $0.cost > $1.cost }
+            .sorted { ($0.cost, $0.tokens) > ($1.cost, $1.tokens) }
     }
 
     /// Every day of the period, including days with nothing, so gaps read as zero.
@@ -175,7 +182,7 @@ struct ReportView: View {
         func field(_ value: String) -> String {
             value.contains(where: { ",\"\n".contains($0) }) ? "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : value
         }
-        var lines = ["date,session,directory,agent,name,model,input,output,cache_read,cache_write,requests,cost_usd"]
+        var lines = ["date,session,directory,agent,name,model,input,output,cache_read,cache_write,requests,cost_usd,billing"]
         for record in records {
             let agent = record.agent
             lines.append([
@@ -183,6 +190,7 @@ struct ReportView: View {
                 field(agent.label), field(agent.name ?? ""), field(agent.model ?? ""), String(agent.usage.input),
                 String(agent.usage.output), String(agent.usage.cacheRead), String(agent.usage.cacheWrite),
                 String(agent.requests), agent.costUSD.map { String(format: "%.4f", $0) } ?? "",
+                agent.billing.rawValue,
             ].joined(separator: ","))
         }
         return lines.joined(separator: "\n") + "\n"
@@ -197,7 +205,7 @@ struct ReportView: View {
                 "model": agent.model ?? NSNull(), "agentSessionID": agent.agentSessionID,
                 "tokens": ["input": agent.usage.input, "output": agent.usage.output, "cacheRead": agent.usage.cacheRead,
                            "cacheWrite5m": agent.usage.cacheWrite5m, "cacheWrite1h": agent.usage.cacheWrite1h],
-                "requests": agent.requests, "costUSD": agent.costUSD ?? NSNull(),
+                "requests": agent.requests, "costUSD": agent.costUSD ?? NSNull(), "billing": agent.billing.rawValue,
             ]
         }
         return (try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys])) ?? Data()
@@ -222,6 +230,7 @@ private struct StatTile: View {
 private struct BreakdownTable: View {
     let title: String
     let rows: [ReportView.BreakdownRow]
+    let showsCost: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -231,7 +240,7 @@ private struct BreakdownTable: View {
                     Text("").gridColumnAlignment(.leading)
                     Text("Запусков").gridColumnAlignment(.trailing)
                     Text("Токены").gridColumnAlignment(.trailing)
-                    Text("≈ $").gridColumnAlignment(.trailing)
+                    if showsCost { Text("≈ $").gridColumnAlignment(.trailing) }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -240,7 +249,7 @@ private struct BreakdownTable: View {
                         Text(row.name).lineLimit(1).truncationMode(.middle)
                         Text(String(row.runs))
                         Text(Format.tokens(row.tokens))
-                        Text(Format.dollars(row.cost)).fontWeight(.medium)
+                        if showsCost { Text(Format.dollars(row.cost)).fontWeight(.medium) }
                     }
                     .monospacedDigit()
                 }

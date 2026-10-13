@@ -23,9 +23,11 @@ struct SessionStatusBar: View {
                     .foregroundStyle(git.isDirty ? Color.orange : Color.secondary)
             }
             if !session.agentHistory.isEmpty {
-                Label(Format.tokens(session.agentUsage.total) + " tok · ≈ " + Format.dollars(session.agentCostUSD),
-                      systemImage: "dollarsign.circle")
-                    .help("Токены агентов этой сессии и их стоимость по API-ценам")
+                Label(Format.tokens(session.agentUsage.total) + " tok"
+                      + (session.billsByAPI ? " · ≈ " + Format.dollars(session.agentCostUSD) : ""),
+                      systemImage: session.billsByAPI ? "dollarsign.circle" : "number.circle")
+                    .help(session.billsByAPI ? "Токены агентов этой сессии и их стоимость по API-ценам"
+                                             : "Токены агентов этой сессии (подписка: стоимость не считается)")
             }
             if !summary.ports.isEmpty {
                 Label(summary.ports.map { ":" + String($0) }.joined(separator: " "), systemImage: "network")

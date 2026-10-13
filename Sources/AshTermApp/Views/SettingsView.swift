@@ -96,9 +96,28 @@ private struct AgentSettings: View {
     @AppStorage(Preferences.dailyBudgetUSD) private var dailyBudget = 0.0
     @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
     @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
+    @AppStorage(Preferences.agentInstructions) private var agentInstructions = ""
 
     var body: some View {
         Form {
+            Section {
+                TextEditor(text: $agentInstructions)
+                    .font(.body)
+                    .frame(minHeight: 110)
+                    .overlay(alignment: .topLeading) {
+                        if agentInstructions.isEmpty {
+                            Text("Например: в коммитах не упоминай Claude и не добавляй Co-Authored-By. Отвечай по-русски.")
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                    }
+            } header: {
+                Text("Общие пожелания агентам")
+            } footer: {
+                Text("Передаются Claude Code при каждом запуске из ashTerm: кнопка агента, ⌘⇧A, новые проекты, продолжение разговора. Действуют во всех проектах. Агент, запущенный вручную командой claude в терминале, их не получит.")
+            }
             Section("Уведомления") {
                 Toggle("Значок в строке меню", isOn: $showMenuBarItem)
                 Toggle("Агент закончил и ждёт задания", isOn: $notifyAgentFinished)

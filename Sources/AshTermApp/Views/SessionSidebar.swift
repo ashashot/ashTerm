@@ -119,7 +119,7 @@ private struct SessionRow: View {
                 return total + cost
             }
             parts.append(Format.tokens(tokens) + " tok")
-            parts.append(Format.dollars(cost))
+            if withAgents.contains(where: \.billsByAPI) { parts.append(Format.dollars(cost)) }
         }
         return parts.joined(separator: " · ")
     }
@@ -263,7 +263,9 @@ enum Format {
     static func historySummary(_ session: HistorySession) -> String {
         var parts = [timeRange(session)]
         if session.commandCount > 0 { parts.append(count(session.commandCount, "команда", "команды", "команд")) }
-        if session.tokens > 0 { parts.append(dollars(session.costUSD)) }
+        if session.tokens > 0 {
+            parts.append(session.costUSD > 0 ? dollars(session.costUSD) : tokens(session.tokens) + " tok")
+        }
         return parts.joined(separator: " · ")
     }
 

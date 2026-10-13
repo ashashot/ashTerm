@@ -259,6 +259,12 @@ func agentsCommand() {
         if let fraction = summary.contextFraction {
             print(String(format: "  context: %d tokens (%.0f%%)", summary.contextTokens, fraction * 100))
         }
+        let billing = ClaudeBilling.detect(environment: ProcessInfo.processInfo.environment,
+                                         configDirectory: ClaudeCode.configDirectory(environment: ProcessInfo.processInfo.environment))
+        if billing == .subscription {
+            print("  subscription: no per-token cost")
+            return
+        }
         print(summary.costUSD.map { String(format: "  ≈ $%.2f at API prices", $0) } ?? "  cost: unknown model")
     }
 }

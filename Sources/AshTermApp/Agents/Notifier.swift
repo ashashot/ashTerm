@@ -63,6 +63,8 @@ enum Preferences {
     static let outputLimitMB = "outputLimitMB"
     /// 0 keeps history forever.
     static let historyRetentionDays = "historyRetentionDays"
+    /// Standing instructions passed to every agent started from the app.
+    static let agentInstructions = "agentInstructions"
     static let inspectorDock = "inspectorDock"
     static let inspectorBottomHeight = "inspectorBottomHeight"
 

@@ -63,6 +63,8 @@ enum Preferences {
     static let outputLimitMB = "outputLimitMB"
     /// 0 keeps history forever.
     static let historyRetentionDays = "historyRetentionDays"
+    static let inspectorDock = "inspectorDock"
+    static let inspectorBottomHeight = "inspectorBottomHeight"
 
     static func register() {
         let sites = NSHomeDirectory() + "/Sites"

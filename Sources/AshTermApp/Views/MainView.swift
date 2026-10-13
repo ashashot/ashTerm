@@ -3,43 +3,32 @@ import SwiftUI
 
 struct MainView: View {
     @Environment(SessionStore.self) private var store
+    @AppStorage(Preferences.inspectorDock) private var dock = InspectorDock.auto
+    @AppStorage(Preferences.inspectorBottomHeight) private var bottomHeight = 320.0
+    @State private var isPortrait = false
+
+    private var dockedAtBottom: Bool {
+        dock == .bottom || (dock == .auto && isPortrait)
+    }
 
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView {
-            SessionSidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 380)
-        } detail: {
-            if let session = store.selected {
-                VStack(spacing: 0) {
-                    PaneLayoutView(tabID: session.tabID)
-                    Divider()
-                    SessionStatusBar(session: session)
+        VStack(spacing: 0) {
+            splitView
+                .inspector(isPresented: Binding(
+                    get: { store.isInspectorPresented && !dockedAtBottom },
+                    set: { store.isInspectorPresented = $0 }
+                )) {
+                    inspectorContent
+                        .inspectorColumnWidth(min: 280, ideal: 360, max: 560)
                 }
-                .ignoresSafeArea(.container, edges: .bottom)
-            } else if let past = store.selectedHistory {
-                HistoryDetailView(session: past)
-            } else {
-                ContentUnavailableView {
-                    Label("Нет открытых сессий", systemImage: "terminal")
-                } actions: {
-                    Button("Новая сессия") { store.newSession() }
-                        .keyboardShortcut(.defaultAction)
-                }
+            if store.isInspectorPresented && dockedAtBottom {
+                InspectorResizeHandle(height: $bottomHeight)
+                inspectorContent
+                    .frame(height: bottomHeight)
             }
         }
-        .inspector(isPresented: $store.isInspectorPresented) {
-            Group {
-                if let session = store.selected {
-                    SessionInspector(session: session)
-                } else if let past = store.selectedHistory {
-                    HistoryInspector(session: past)
-                } else {
-                    Text("Сессия не выбрана").foregroundStyle(.secondary)
-                }
-            }
-            .inspectorColumnWidth(min: 280, ideal: 360, max: 560)
-        }
+        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
         .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? store.selectedHistory?.name ?? "ashTerm")
         .navigationSubtitle(store.selected?.summary.activity ?? "")
         .toolbar {
@@ -54,7 +43,18 @@ struct MainView: View {
                 Button("Новая сессия", systemImage: "plus") { store.newSessionFromCurrent() }
             }
             ToolbarItem {
-                Button("Информация о сессии", systemImage: "sidebar.trailing") {
+                Menu {
+                    Picker("Положение панели", selection: $dock) {
+                        ForEach(InspectorDock.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Положение панели", systemImage: dockedAtBottom ? "rectangle.bottomthird.inset.filled" : "rectangle.trailingthird.inset.filled")
+                }
+                .help("Где показывать панель информации: справа или снизу")
+            }
+            ToolbarItem {
+                Button("Информация о сессии", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
                     store.isInspectorPresented.toggle()
                 }
             }
@@ -93,6 +93,43 @@ struct MainView: View {
                 }
             }
             .environment(store)
+        }
+    }
+
+    @ViewBuilder private var inspectorContent: some View {
+        Group {
+            if let session = store.selected {
+                SessionInspector(session: session)
+            } else if let past = store.selectedHistory {
+                HistoryInspector(session: past)
+            } else {
+                Text("Сессия не выбрана").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var splitView: some View {
+        NavigationSplitView {
+            SessionSidebar()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 380)
+        } detail: {
+            if let session = store.selected {
+                VStack(spacing: 0) {
+                    PaneLayoutView(tabID: session.tabID)
+                    Divider()
+                    SessionStatusBar(session: session)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+            } else if let past = store.selectedHistory {
+                HistoryDetailView(session: past)
+            } else {
+                ContentUnavailableView {
+                    Label("Нет открытых сессий", systemImage: "terminal")
+                } actions: {
+                    Button("Новая сессия") { store.newSession() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
         }
     }
 
@@ -152,5 +189,46 @@ private struct AgentMenu: View {
             store.quickLaunch(AgentCatalog.defaultPreset)
         }
         .help("Запустить Claude Code в активной сессии (в домашней папке — спросит, где; если сессия занята — в новой)")
+    }
+}
+
+enum InspectorDock: String, CaseIterable, Identifiable {
+    case auto, right, bottom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: "Авто (снизу на вертикальном окне)"
+        case .right: "Справа"
+        case .bottom: "Снизу"
+        }
+    }
+}
+
+/// Drag handle above the bottom-docked inspector.
+private struct InspectorResizeHandle: View {
+    @Binding var height: Double
+    @State private var startHeight: Double?
+
+    var body: some View {
+        Divider()
+            .overlay {
+                Color.clear
+                    .frame(height: 9)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = startHeight ?? height
+                                startHeight = start
+                                height = min(max(start - value.translation.height, 120), 900)
+                            }
+                            .onEnded { _ in startHeight = nil }
+                    )
+            }
     }
 }

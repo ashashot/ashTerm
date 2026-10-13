@@ -7,6 +7,10 @@
 Нужен Xcode с компонентом Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 Если `xcode-select` указывает на Command Line Tools, задайте `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
+Проект для Xcode: `open ashTerm.xcodeproj` (схема `AshTerm`, подпись командой разработчика, ⌘R запускает с отладчиком). Файл генерируется из `project.yml`: после изменения настроек или набора файлов — `xcodegen generate`. При первой сборке Xcode спросит доверие к плагину SwiftTerm — разрешите.
+
+Сборка из консоли без Xcode-проекта (подпись ad-hoc):
+
 ```sh
 scripts/build-app.sh          # build/ashTerm.app (release)
 scripts/build-app.sh debug    # отладочная сборка

@@ -64,15 +64,15 @@ struct ProjectDashboard: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .task { await refreshLoop() }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button("Удалить и завершить сессии", role: .destructive) { confirmRemoval() }
-            Button("Отмена", role: .cancel) {}
+            Button("Delete and End Sessions", role: .destructive) { confirmRemoval() }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Всё, что запущено в сессиях агентов, будет завершено. Файлы проекта и worktree останутся.")
+            Text("Everything running in the agents' sessions will be terminated. Project files and worktrees stay.")
         }
         .alert(namingTitle, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
-            TextField("Название комнаты", text: $roomName)
-            Button("Сохранить") { saveRoomName() }
-            Button("Отмена", role: .cancel) {}
+            TextField("Room name", text: $roomName)
+            Button("Save") { saveRoomName() }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -114,22 +114,22 @@ struct ProjectDashboard: View {
             Spacer()
             if !roster.agents.isEmpty {
                 let allPaused = roster.rooms.allSatisfy { $0.isPaused == true }
-                Button(allPaused ? "Продолжить всё" : "Пауза всем", systemImage: allPaused ? "play.fill" : "pause.fill") {
+                Button(allPaused ? "Resume All" : "Pause All", systemImage: allPaused ? "play.fill" : "pause.fill") {
                     store.setPaused(!allPaused, project: projectPath)
                 }
             }
-            Button("Новая комната", systemImage: "plus.rectangle.on.rectangle") {
+            Button("New Room", systemImage: "plus.rectangle.on.rectangle") {
                 roomName = ""
                 naming = .new
             }
             Menu {
                 if let resume = AgentCatalog.preset(id: "claude-continue") {
-                    Button("Продолжить последний разговор") { store.quickLaunch(resume, in: projectPath) }
+                    Button("Continue Last Conversation") { store.quickLaunch(resume, in: projectPath) }
                 }
                 AgentPresetMenuItems { store.quickLaunch($0, in: projectPath) }
                 Divider()
-                Button("Открыть сессию в папке") { store.newSession(in: projectPath) }
-                Button("Показать в Finder") {
+                Button("Open a Session in the Folder") { store.newSession(in: projectPath) }
+                Button("Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: projectPath)])
                 }
             } label: {
@@ -144,9 +144,9 @@ struct ProjectDashboard: View {
     // MARK: Cards
 
     private var statusCard: some View {
-        DashboardCard(title: "Стадия", icon: "flag") {
-            Picker("Стадия", selection: stageBinding) {
-                Text("Не выбрана").tag(ProjectStage?.none)
+        DashboardCard(title: "Stage", icon: "flag") {
+            Picker("Stage", selection: stageBinding) {
+                Text("Not chosen").tag(ProjectStage?.none)
                 ForEach(ProjectStage.allCases) { Text($0.title).tag(Optional($0)) }
             }
             .labelsHidden()
@@ -166,7 +166,7 @@ struct ProjectDashboard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Агенты пока не оставляли статус.")
+                Text("Agents have not left a status yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -196,56 +196,56 @@ struct ProjectDashboard: View {
                     .help(commit.id)
                 }
             } else {
-                Text(loaded ? "Не git-репозиторий" : "Читаю репозиторий…").foregroundStyle(.secondary)
+                Text(loaded ? "Not a git repository" : "Reading the repository…").foregroundStyle(.secondary)
             }
         }
     }
 
     private var budgetCard: some View {
-        DashboardCard(title: "Бюджет и расход", icon: "dollarsign.circle") {
+        DashboardCard(title: "Budget and Spending", icon: "dollarsign.circle") {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Format.dollars(month.totalUSD)).font(.title2.weight(.semibold)).monospacedDigit()
-                Text("за этот месяц").foregroundStyle(.secondary)
+                Text("this month").foregroundStyle(.secondary)
             }
             if let budget = state.monthlyBudgetUSD, budget > 0 {
                 ProgressView(value: min(month.totalUSD / budget, 1))
                     .tint(month.totalUSD >= budget ? .red : month.totalUSD >= budget * 0.8 ? .orange : .green)
                 if month.totalUSD >= budget {
-                    Label("Бюджет превышен", systemImage: "exclamationmark.triangle")
+                    Label("Budget exceeded", systemImage: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
             }
             if month.subscriptionUSD > 0 {
                 Text(month.apiUSD > 0
-                     ? "Из них по API \(Format.dollars(month.apiUSD)); остальное — по подписке, это оценка по API-ценам."
-                     : "Всё по подписке: это оценка по API-ценам, а не счёт.")
+                     ? "\(Format.dollars(month.apiUSD)) of it via API; the rest is on subscription, estimated at API prices."
+                     : "All on subscription: an estimate at API prices, not a bill.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Text("Бюджет на месяц, $")
-                TextField("Бюджет на месяц, $", value: budgetBinding, format: .number.precision(.fractionLength(0...2)),
-                          prompt: Text("без бюджета"))
+                Text("Monthly budget, $")
+                TextField("Monthly budget, $", value: budgetBinding, format: .number.precision(.fractionLength(0...2)),
+                          prompt: Text("no budget"))
                     .labelsHidden()
                     .frame(maxWidth: 110)
             }
-            Text("Всего за время проекта: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) токенов")
+            Text("Over the whole project: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) tokens")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var limitsCard: some View {
-        DashboardCard(title: "Лимиты подписки", icon: "gauge.with.needle") {
+        DashboardCard(title: "Subscription Limits", icon: "gauge.with.needle") {
             if let limits {
-                if let window = limits.fiveHour { limitRow("5 часов", window) }
-                if let window = limits.sevenDay { limitRow("7 дней", window) }
-                Text("Общие на аккаунт. Обновлено \(Format.relative(limits.updatedAt)).")
+                if let window = limits.fiveHour { limitRow("5 hours", window) }
+                if let window = limits.sevenDay { limitRow("7 days", window) }
+                Text("Shared by the account. Updated \(Format.relative(limits.updatedAt)).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Появятся после первого ответа Claude Code, запущенного из ashTerm по подписке Pro или Max.")
+                Text("Appear after the first answer of a Claude Code launched from ashTerm on a Pro or Max subscription.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -260,12 +260,12 @@ struct ProjectDashboard: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(expired ? "окно обновилось" : "\(Int(used.rounded()))%").monospacedDigit()
+                Text(expired ? "window has reset" : "\(Int(used.rounded()))%").monospacedDigit()
             }
             ProgressView(value: used / 100)
                 .tint(used >= 90 ? .red : used >= 70 ? .orange : .green)
             if let resets = window.resetsAt, !expired {
-                Text("Сброс \(Format.relative(resets))").font(.caption).foregroundStyle(.secondary)
+                Text("Resets \(Format.relative(resets))").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -274,41 +274,41 @@ struct ProjectDashboard: View {
         let agents = roster.agents(in: room.id)
         let working = agents.filter { store.activity(of: $0) == .working }.count
         let paused = room.isPaused == true
-        let title = paused ? "\(room.name) · на паузе" : room.isElecting == true ? "\(room.name) · выбирают руководителя" : working > 0 ? "\(room.name) · работают: \(working)" : room.name
+        let title = paused ? "\(room.name) · paused" : room.isElecting == true ? "\(room.name) · electing a lead" : working > 0 ? "\(room.name) · working: \(working)" : room.name
         return DashboardCard(title: title, icon: "person.2") {
             if agents.isEmpty {
-                Text("В комнате пока никого.").foregroundStyle(.secondary)
+                Text("Nobody in the room yet.").foregroundStyle(.secondary)
             }
             ForEach(agents) { agent in
                 RoomAgentRow(agent: agent, projectPath: projectPath) { removing = .agent(agent) }
                 if agent.id != agents.last?.id { Divider() }
             }
             HStack {
-                Button("Добавить агента…", systemImage: "plus") {
+                Button("Add Agent…", systemImage: "plus") {
                     store.presentedSheet = .addAgent(projectPath, room: room.id)
                 }
                 if agents.count > 1 {
-                    Button("Выбрать руководителя") { store.startElection(in: room.id, project: projectPath) }
-                        .help("Агенты комнаты проголосуют; это расходует немного токенов")
+                    Button("Elect a Lead") { store.startElection(in: room.id, project: projectPath) }
+                        .help("The agents of the room will vote; this spends a few tokens")
                 }
                 if !agents.isEmpty || paused {
-                    Button(paused ? "Продолжить" : "Пауза комнаты", systemImage: paused ? "play.fill" : "pause.fill") {
+                    Button(paused ? "Resume" : "Pause Room", systemImage: paused ? "play.fill" : "pause.fill") {
                         store.setPaused(!paused, room: room, project: projectPath)
                     }
                 }
                 Spacer()
-                Button("Переименовать", systemImage: "pencil") {
+                Button("Rename", systemImage: "pencil") {
                     roomName = room.name
                     naming = .rename(room)
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Переименовать комнату")
+                .help("Rename the room")
                 if roster.rooms.count > 1 {
-                    Button("Удалить комнату", systemImage: "trash") { removing = .room(room) }
+                    Button("Delete Room", systemImage: "trash") { removing = .room(room) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .help("Удалить комнату вместе с агентами")
+                        .help("Delete the room with its agents")
                 }
             }
         }
@@ -316,15 +316,15 @@ struct ProjectDashboard: View {
 
     private var removalTitle: String {
         switch removing {
-        case .agent(let agent): "Удалить агента «\(agent.name)»?"
-        case .room(let room): "Удалить комнату «\(room.name)» и всех её агентов?"
+        case .agent(let agent): "Delete the agent “\(agent.name)”?"
+        case .room(let room): "Delete the room “\(room.name)” and all its agents?"
         case nil: ""
         }
     }
 
     private var namingTitle: String {
-        if case .rename = naming { return "Переименовать комнату" }
-        return "Новая комната"
+        if case .rename = naming { return "Rename Room" }
+        return "New Room"
     }
 
     private func confirmRemoval() {
@@ -356,7 +356,7 @@ struct ProjectDashboard: View {
             return directory == projectPath || directory.hasPrefix(projectPath + "/")
         }
         if !sessions.isEmpty {
-            DashboardCard(title: "Открытые сессии", icon: "terminal") {
+            DashboardCard(title: "Open Sessions", icon: "terminal") {
                 ForEach(sessions) { session in
                     Button {
                         store.sidebarSelection = session.id
@@ -377,12 +377,12 @@ struct ProjectDashboard: View {
     }
 
     private func changes(_ git: GitStatus) -> String {
-        guard git.isDirty else { return "Изменений нет" }
+        guard git.isDirty else { return "No changes" }
         var parts: [String] = []
-        if git.staged > 0 { parts.append("в индексе \(git.staged)") }
-        if git.modified > 0 { parts.append("изменено \(git.modified)") }
-        if git.untracked > 0 { parts.append("новых \(git.untracked)") }
-        if git.conflicted > 0 { parts.append("конфликтов \(git.conflicted)") }
+        if git.staged > 0 { parts.append("staged \(git.staged)") }
+        if git.modified > 0 { parts.append("modified \(git.modified)") }
+        if git.untracked > 0 { parts.append("new \(git.untracked)") }
+        if git.conflicted > 0 { parts.append("conflicts \(git.conflicted)") }
         return parts.joined(separator: " · ")
     }
 

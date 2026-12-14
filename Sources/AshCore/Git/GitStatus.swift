@@ -122,10 +122,10 @@ public enum GitInspector {
     /// - Returns: the new worktree's path.
     public static func addWorktree(repository directory: String, branch requested: String) throws -> String {
         let branch = branchName(requested)
-        guard !branch.isEmpty else { throw WorktreeError(description: "Пустое имя ветки") }
+        guard !branch.isEmpty else { throw WorktreeError(description: "Empty branch name") }
         guard let root = run(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
-        else { throw WorktreeError(description: "\(directory) — не git-репозиторий") }
+        else { throw WorktreeError(description: "\(directory) is not a git repository") }
         let suffix = branch.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "-" }
         let rootURL = URL(fileURLWithPath: root)
         var path = rootURL.deletingLastPathComponent().appendingPathComponent(rootURL.lastPathComponent + "-" + String(suffix)).path
@@ -137,7 +137,7 @@ public enum GitInspector {
         }
         var error = ""
         guard run(["worktree", "add", "-b", branch, path, "HEAD"], in: root, errorOutput: &error) != nil else {
-            throw WorktreeError(description: error.isEmpty ? "git worktree add не удался" : error.trimmingCharacters(in: .whitespacesAndNewlines))
+            throw WorktreeError(description: error.isEmpty ? "git worktree add failed" : error.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return path
     }

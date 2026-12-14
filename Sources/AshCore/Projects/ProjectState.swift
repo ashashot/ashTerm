@@ -8,11 +8,11 @@ public enum ProjectStage: String, Codable, Sendable, CaseIterable, Identifiable 
 
     public var title: String {
         switch self {
-        case .idea: "Идея"
-        case .design: "Дизайн"
-        case .development: "Разработка"
-        case .testing: "Тестирование"
-        case .release: "Релиз"
+        case .idea: "Idea"
+        case .design: "Design"
+        case .development: "Development"
+        case .testing: "Testing"
+        case .release: "Release"
         }
     }
 }

@@ -13,24 +13,24 @@ public enum RoleGeneration {
     }
 
     public static let systemPrompt = """
-    Ты составляешь роли для AI-агентов, которые пишут и ведут программные проекты в команде.
-    Отвечай только одним JSON-объектом, без пояснений и без ``` вокруг.
+    You write roles for AI agents that build and maintain software projects as a team.
+    Answer with a single JSON object, with no explanations and no ``` around it.
     """
 
     /// - Parameter hint: what the user has already said about the role, if anything.
     public static func prompt(title: String, hint: String, icons: [String]) -> String {
         var text = """
-        Составь роль агента с названием «\(title)».
-        Поля JSON:
-        - "summary": одна строка до 70 символов, за что отвечает роль;
-        - "instructions": инструкции агенту на русском, обращение на «ты», в таком виде:
-          «Ты — <роль>. Твоя зона ответственности — <одно предложение>.», затем разделы
-          «Делай:», «Не делай:» и «Согласуй с командой:», в каждом 3–5 коротких пунктов с «- »;
-        - "icon": один из: \(icons.joined(separator: ", "));
-        - "model": "opus" для сложных рассуждений и архитектуры, "haiku" для простых текстов, иначе "sonnet".
+        Write an agent role titled "\(title)".
+        JSON fields:
+        - "summary": one line of at most 70 characters saying what the role is responsible for;
+        - "instructions": instructions for the agent in English, in the second person, shaped like this:
+          "You are <role>. You are responsible for <one sentence>.", then the sections
+          "Do:", "Don't:" and "Agree with the team:", each with 3–5 short items starting with "- ";
+        - "icon": one of: \(icons.joined(separator: ", "));
+        - "model": "opus" for hard reasoning and architecture, "haiku" for simple texts, otherwise "sonnet".
         """
         if !hint.isEmpty {
-            text += "\nУчти пожелание пользователя о роли: \(hint)"
+            text += "\nTake into account what the user wants from the role: \(hint)"
         }
         return text
     }

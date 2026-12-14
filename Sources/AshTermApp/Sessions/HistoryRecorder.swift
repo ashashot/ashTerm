@@ -91,7 +91,7 @@ final class HistoryRecorder {
         for agent in summary.agentInfos {
             for action in agent.actions where action.finishedAt != nil && !recordedActions.contains(action.id) {
                 recordedActions.insert(action.id)
-                let failed = action.failed == true ? " (ошибка)" : ""
+                let failed = action.failed == true ? " (error)" : ""
                 addEvent(session, kind: "agent-tool", detail: "\(action.tool): \(action.summary)\(failed)", at: action.startedAt)
             }
         }

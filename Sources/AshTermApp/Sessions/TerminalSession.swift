@@ -167,7 +167,7 @@ final class TerminalSession: Identifiable {
             // Dimmed, so it reads as the past; plain text, so it cannot replay escape sequences.
             let text = restoredOutput.text.replacingOccurrences(of: "\n", with: "\r\n")
             let stamp = Format.dateTime(restoredOutput.date)
-            terminalView.feed(text: "\u{1B}[2m" + text + "\r\n— восстановлено, сессия от \(stamp) —\u{1B}[0m\r\n\r\n")
+            terminalView.feed(text: "\u{1B}[2m" + text + "\r\n— restored, session of \(stamp) —\u{1B}[0m\r\n\r\n")
             self.restoredOutput = nil
         }
         let shell = Self.loginShell()

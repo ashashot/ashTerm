@@ -53,7 +53,7 @@ private struct PausedBanner: View {
 
     var body: some View {
         if session.isFrozen {
-            Label("Агент на паузе: ввод отключён. Снимите паузу на обзоре проекта.", systemImage: "pause.circle.fill")
+            Label("The agent is paused: input is off. Resume it on the project overview.", systemImage: "pause.circle.fill")
                 .font(.callout)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)

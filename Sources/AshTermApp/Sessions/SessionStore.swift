@@ -433,10 +433,10 @@ final class SessionStore {
         case .attention(let message):
             recorder.addEvent(session, kind: "attention", detail: message)
             guard !isVisible, defaults.bool(forKey: Preferences.notifyAttention) else { return }
-            let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "Процесс"
+            let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "A process"
             Notifier.shared.post(
-                title: "\(label(for: session).detail == nil ? "\(agent) в «\(session.displayName)»" : label(for: session).title) ждёт вас",
-                body: message ?? "Нужен ваш ответ или подтверждение.",
+                title: "\(label(for: session).detail == nil ? "\(agent) in “\(session.displayName)”" : label(for: session).title) is waiting for you",
+                body: message ?? "Your answer or confirmation is needed.",
                 sessionID: session.id
             )
         case .shell(let shellEvent):
@@ -449,8 +449,8 @@ final class SessionStore {
             recorder.addEvent(session, kind: "agent-finished", detail: agent.name ?? agent.label)
             guard !isVisible, defaults.bool(forKey: Preferences.notifyAgentFinished) else { return }
             Notifier.shared.post(
-                title: "\(label(for: session).title) закончил",
-                body: agent.name.map { "\($0) — ждёт следующего задания." } ?? "Ждёт следующего задания.",
+                title: "\(label(for: session).title) has finished",
+                body: agent.name.map { "\($0) — waiting for the next task." } ?? "Waiting for the next task.",
                 sessionID: session.id
             )
         }
@@ -462,8 +462,8 @@ final class SessionStore {
         overBudget.insert(session.id)
         recorder.addEvent(session, kind: "budget", detail: String(format: "$%.2f", cost))
         Notifier.shared.post(
-            title: "Бюджет сессии «\(session.displayName)» превышен",
-            body: String(format: "Потрачено ≈ $%.2f по API-ценам при бюджете $%.2f.", cost, budget),
+            title: "Session budget of “\(session.displayName)” exceeded",
+            body: String(format: "Spent ≈ $%.2f at API prices with a budget of $%.2f.", cost, budget),
             sessionID: session.id
         )
     }
@@ -606,7 +606,7 @@ final class SessionStore {
 
     private func startControlServer() {
         let server = ControlServer { [weak self] request in
-            self?.handle(request) ?? ControlResponse(ok: false, message: "ashTerm закрывается")
+            self?.handle(request) ?? ControlResponse(ok: false, message: "ashTerm is quitting")
         }
         do {
             try server.start()
@@ -623,7 +623,7 @@ final class SessionStore {
     /// Requests from the `ashterm` CLI running inside a session.
     private func handle(_ request: ControlRequest) -> ControlResponse {
         guard let session = sessions.first(where: { $0.id == request.sessionID }) else {
-            return ControlResponse(ok: false, message: "сессия \(request.sessionID) не найдена")
+            return ControlResponse(ok: false, message: "session \(request.sessionID) not found")
         }
         switch request.command {
         case .msg, .team, .inbox, .vote, .status:
@@ -720,8 +720,8 @@ final class SessionStore {
         guard budget > 0, todaySpendUSD >= budget, dailyBudgetWarnedOn != today else { return }
         dailyBudgetWarnedOn = today
         Notifier.shared.post(
-            title: "Дневной бюджет превышен",
-            body: String(format: "Сегодня агенты потратили ≈ $%.2f по API-ценам при бюджете $%.2f.", todaySpendUSD, budget),
+            title: "Daily budget exceeded",
+            body: String(format: "Today agents spent ≈ $%.2f at API prices with a budget of $%.2f.", todaySpendUSD, budget),
             sessionID: selectedID ?? ""
         )
     }

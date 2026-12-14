@@ -15,12 +15,12 @@ struct RolesView: View {
                     row(role)
                 }
             } header: {
-                Text("Роли агентов")
+                Text("Agent Roles")
             } footer: {
-                Text("Общие для всех проектов. Изменения получают агенты, добавленные после правки: работающие агенты получили инструкции при запуске. Правила переписки добавляются автоматически.")
+                Text("Shared by all projects. Agents added after a change get it: running agents got their instructions at launch. Mail rules are added automatically.")
             }
             Section {
-                Button("Новая роль…", systemImage: "plus") { editing = .new }
+                Button("New Role…", systemImage: "plus") { editing = .new }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
@@ -43,8 +43,8 @@ struct RolesView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(role.title)
-                    if modified { tag("изменена") }
-                    if !builtin { tag("своя") }
+                    if modified { tag("edited") }
+                    if !builtin { tag("custom") }
                 }
                 Text(role.summary)
                     .font(.caption)
@@ -52,16 +52,16 @@ struct RolesView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button("Изменить", systemImage: "pencil") { editing = .edit(role) }
-                .help("Изменить роль")
-            Button("Дублировать", systemImage: "plus.square.on.square") { editing = .copy(role) }
-                .help("Новая роль на основе этой")
+            Button("Edit", systemImage: "pencil") { editing = .edit(role) }
+                .help("Edit the role")
+            Button("Duplicate", systemImage: "plus.square.on.square") { editing = .copy(role) }
+                .help("A new role based on this one")
             if modified {
-                Button("Вернуть исходную", systemImage: "arrow.uturn.backward") { remove(role) }
-                    .help("Вернуть исходный текст встроенной роли")
+                Button("Restore Original", systemImage: "arrow.uturn.backward") { remove(role) }
+                    .help("Restore the original text of the built-in role")
             } else if !builtin {
-                Button("Удалить", systemImage: "trash") { remove(role) }
-                    .help("Удалить роль; уже добавленные агенты продолжат работать")
+                Button("Delete", systemImage: "trash") { remove(role) }
+                    .help("Delete the role; agents already added keep working")
             }
         }
         .labelStyle(.iconOnly)
@@ -116,15 +116,15 @@ private struct RoleEditor: View {
     @State private var confirmingReplace = false
 
     private static let template = """
-    Ты — …. Твоя зона ответственности:
+    You are …. You are responsible for:
 
-    Делай:
+    Do:
     -
 
-    Не делай:
+    Don't:
     -
 
-    Согласуй с командой:
+    Agree with the team:
     -
     """
 
@@ -141,35 +141,35 @@ private struct RoleEditor: View {
 
     var body: some View {
         Form {
-            TextField("Название", text: $title, prompt: Text("Например: Дизайнер"))
+            TextField("Title", text: $title, prompt: Text("For example: Designer"))
             HStack {
                 if generation != nil {
                     ProgressView().controlSize(.small)
-                    Text("Claude пишет роль…").foregroundStyle(.secondary)
+                    Text("Claude is writing the role…").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Отменить") { stopGeneration() }
+                    Button("Stop") { stopGeneration() }
                 } else {
-                    Button("Сгенерировать по названию", systemImage: "sparkles") {
+                    Button("Generate from Title", systemImage: "sparkles") {
                         if hasOwnInstructions { confirmingReplace = true } else { generate() }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .help("Claude Code (haiku) заполнит описание, инструкции, значок и модель. Расходует немного лимитов.")
+                    .help("Claude Code (haiku) fills in the description, instructions, icon and model. Uses a little of your limits.")
                 }
             }
-            TextField("Описание", text: $summary, prompt: Text("Одна строка под выбором роли"))
-            Picker("Значок", selection: $icon) {
+            TextField("Description", text: $summary, prompt: Text("One line under the role picker"))
+            Picker("Icon", selection: $icon) {
                 ForEach(Self.icons, id: \.self) { name in
                     Image(systemName: name).tag(name)
                 }
             }
             .pickerStyle(.menu)
-            Picker("Модель", selection: $model) {
-                Text("По умолчанию").tag("")
+            Picker("Model", selection: $model) {
+                Text("Default").tag("")
                 Text("sonnet").tag("sonnet")
                 Text("opus").tag("opus")
                 Text("haiku").tag("haiku")
             }
-            Section("Инструкции и условия") {
+            Section("Instructions and conditions") {
                 TextEditor(text: $instructions)
                     .font(.body)
                     .frame(minHeight: 220)
@@ -182,16 +182,16 @@ private struct RoleEditor: View {
         .frame(width: 520, height: 560)
         .navigationTitle(heading)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить") { save() }.disabled(!canSave || generation != nil)
+                Button("Save") { save() }.disabled(!canSave || generation != nil)
             }
         }
         .onAppear(perform: fill)
         .onDisappear { generation?.cancel() }
-        .confirmationDialog("Заменить ваши инструкции сгенерированными?", isPresented: $confirmingReplace) {
-            Button("Заменить", role: .destructive) { generate() }
-            Button("Отмена", role: .cancel) {}
+        .confirmationDialog("Replace your instructions with the generated ones?", isPresented: $confirmingReplace) {
+            Button("Replace", role: .destructive) { generate() }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -230,8 +230,8 @@ private struct RoleEditor: View {
     }
 
     private var heading: String {
-        if case .edit = draft { return "Изменить роль" }
-        return "Новая роль"
+        if case .edit = draft { return "Edit Role" }
+        return "New Role"
     }
 
     private func fill() {
@@ -241,7 +241,7 @@ private struct RoleEditor: View {
         case .edit(let role): source = role
         case .copy(let role): source = role
         }
-        if case .copy = draft { title = source.title + " — копия" } else { title = source.title }
+        if case .copy = draft { title = source.title + " — copy" } else { title = source.title }
         summary = source.summary
         icon = source.icon
         model = source.suggestedModel ?? ""

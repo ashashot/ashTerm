@@ -12,7 +12,7 @@ struct SessionInspector: View {
     var body: some View {
         let summary = session.summary
         Form {
-            Section("Сессия") {
+            Section("Session") {
                 let label = store.label(for: session)
                 if let detail = label.detail {
                     LabeledContent("Agent") {
@@ -24,7 +24,7 @@ struct SessionInspector: View {
                         .textSelection(.enabled)
                     }
                 }
-                LabeledContent("Папка") {
+                LabeledContent("Folder") {
                     Button(Format.abbreviatePath(summary.workingDirectory ?? session.workingDirectory)) {
                         revealInFinder(summary.workingDirectory ?? session.workingDirectory)
                     }
@@ -38,28 +38,28 @@ struct SessionInspector: View {
                             .foregroundStyle(git.isDirty ? Color.orange : Color.primary)
                     }
                 }
-                LabeledContent("Работает") {
+                LabeledContent("Running for") {
                     Text(session.startedAt, style: .relative)
                 }
             }
 
-            Section("Ресурсы") {
+            Section("Resources") {
                 ResourceRow(
                     title: "CPU",
                     value: String(format: "%.1f%%", summary.cpuPercent),
-                    peak: session.history.map(\.cpuPercent).max().map { String(format: "пик %.0f%%", $0) },
+                    peak: session.history.map(\.cpuPercent).max().map { String(format: "peak %.0f%%", $0) },
                     values: session.history.map(\.cpuPercent),
                     floor: 100
                 )
                 ResourceRow(
-                    title: "Память",
+                    title: "Memory",
                     value: Format.bytes(summary.footprintBytes),
-                    peak: session.history.map(\.footprintBytes).max().map { "пик " + Format.bytes($0) },
+                    peak: session.history.map(\.footprintBytes).max().map { "peak " + Format.bytes($0) },
                     values: session.history.map { Double($0.footprintBytes) },
                     floor: 64 * 1024 * 1024
                 )
                 if !summary.ports.isEmpty {
-                    LabeledContent("Порты") {
+                    LabeledContent("Ports") {
                         HStack {
                             ForEach(summary.ports, id: \.self) { port in
                                 Link(":" + String(port), destination: URL(string: "http://localhost:\(port)")!)
@@ -72,7 +72,7 @@ struct SessionInspector: View {
             if !session.agentHistory.isEmpty || !summary.agents.isEmpty {
                 Section {
                     if let attention = session.attention {
-                        Label(attention.message ?? "Программа ждёт вашего ответа", systemImage: "bell.badge.fill")
+                        Label(attention.message ?? "A program is waiting for your answer", systemImage: "bell.badge.fill")
                             .foregroundStyle(.orange)
                     }
                     ForEach(agentsForDisplay(summary)) { agent in
@@ -83,10 +83,10 @@ struct SessionInspector: View {
                         LabeledContent(row.title, value: Format.usage(row))
                     }
                 } header: {
-                    Text("Агенты")
+                    Text("Agents")
                 } footer: {
                     if session.agentHistory.count > 1 {
-                        Text("Всего за сессию: \(Format.tokens(session.agentUsage.total)) токенов · ≈ \(Format.dollars(session.agentCostUSD))")
+                        Text("Session total: \(Format.tokens(session.agentUsage.total)) tokens · ≈ \(Format.dollars(session.agentCostUSD))")
                     }
                 }
             }
@@ -98,7 +98,7 @@ struct SessionInspector: View {
                         AgentActionRow(action: action)
                     }
                 } header: {
-                    Text("Действия агента · \(agentsForDisplay(summary).reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) })")
+                    Text("Agent Actions · \(agentsForDisplay(summary).reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) })")
                 } footer: {
                     Text(toolBreakdown(agentsForDisplay(summary)))
                 }
@@ -106,7 +106,7 @@ struct SessionInspector: View {
 
             let finished = session.spawned.filter { $0.exitedAt != nil }.reversed().prefix(12)
             if !finished.isEmpty {
-                Section("Недавно завершённые") {
+                Section("Recently Finished") {
                     ForEach(Array(finished)) { process in
                         SpawnedProcessRow(process: process)
                     }
@@ -119,10 +119,10 @@ struct SessionInspector: View {
                         ChangedFileRow(change: change, root: git.repositoryRoot)
                     }
                 } header: {
-                    Text("Изменённые файлы · \(git.staged + git.modified + git.untracked + git.conflicted)")
+                    Text("Changed Files · \(git.staged + git.modified + git.untracked + git.conflicted)")
                 } footer: {
                     if git.changes.count > 30 {
-                        Text("Показаны первые 30.")
+                        Text("The first 30 are shown.")
                     }
                 }
             }
@@ -138,15 +138,15 @@ struct SessionInspector: View {
                     )
                 }
             } header: {
-                Text("Процессы · \(summary.processCount)")
+                Text("Processes · \(summary.processCount)")
             } footer: {
                 HStack {
                     Spacer()
-                    Button("Завершить всё", role: .destructive) {
+                    Button("Terminate All", role: .destructive) {
                         store.requestStopJobs(session)
                     }
                     .disabled(summary.jobs.isEmpty)
-                    .help("Завершить все процессы сессии, кроме shell")
+                    .help("Terminate every process of the session except the shell")
                 }
             }
 
@@ -241,7 +241,7 @@ private struct ResourceRow: View {
             .frame(minWidth: 90, alignment: .leading)
             Sparkline(values: values, floor: floor)
                 .frame(maxWidth: .infinity)
-                .accessibilityLabel("\(title) за последние 2 минуты")
+                .accessibilityLabel("\(title) over the last 2 minutes")
         }
         .padding(.vertical, 2)
     }
@@ -257,14 +257,14 @@ private struct Sparkline: View {
         let offset = TerminalSession.historyCapacity - values.count
         Chart(Array(values.enumerated()), id: \.offset) { item in
             AreaMark(
-                x: .value("Время", item.offset + offset),
-                y: .value("Значение", item.element)
+                x: .value("Time", item.offset + offset),
+                y: .value("Value", item.element)
             )
             .foregroundStyle(Color.accentColor.opacity(0.12))
             .interpolationMethod(.monotone)
             LineMark(
-                x: .value("Время", item.offset + offset),
-                y: .value("Значение", item.element)
+                x: .value("Time", item.offset + offset),
+                y: .value("Value", item.element)
             )
             .foregroundStyle(Color.accentColor)
             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
@@ -326,28 +326,28 @@ private struct ProcessTreeRow: View {
 
     @ViewBuilder
     private var menu: some View {
-        Button("Прервать (SIGINT)") { ProcessSignaler.send(SIGINT, to: row.identity) }
-        Button("Завершить (SIGTERM)") { ProcessSignaler.send(SIGTERM, to: row.identity) }
-        Button("Убить (SIGKILL)") { ProcessSignaler.send(SIGKILL, to: row.identity) }
+        Button("Interrupt (SIGINT)") { ProcessSignaler.send(SIGINT, to: row.identity) }
+        Button("Terminate (SIGTERM)") { ProcessSignaler.send(SIGTERM, to: row.identity) }
+        Button("Kill (SIGKILL)") { ProcessSignaler.send(SIGKILL, to: row.identity) }
         if branch.count > 1 {
-            Button("Завершить ветку (\(branch.count))") {
+            Button("Terminate Subtree (\(branch.count))") {
                 let branch = branch
                 Task { await ProcessSignaler.terminate(branch) }
             }
         }
         Divider()
         ForEach(row.ports, id: \.self) { port in
-            Button("Открыть localhost:" + String(port)) {
+            Button("Open localhost:" + String(port)) {
                 NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!)
             }
         }
         if let directory = row.workingDirectory {
-            Button("Показать папку в Finder") {
+            Button("Show Folder in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: directory)])
             }
         }
-        Button("Копировать PID") { copy(String(row.identity.pid)) }
-        Button("Копировать команду") { copy(row.commandLine) }
+        Button("Copy PID") { copy(String(row.identity.pid)) }
+        Button("Copy Command") { copy(row.commandLine) }
     }
 
     private var color: Color {
@@ -385,7 +385,7 @@ private struct AgentCard: View {
             }
             if let fraction = agent.contextFraction {
                 HStack {
-                    Text("Контекст")
+                    Text("Context")
                     Spacer()
                     Text("\(Format.tokens(agent.contextTokens)) · \(Int(fraction * 100))%")
                 }
@@ -396,13 +396,13 @@ private struct AgentCard: View {
                 ProgressView(value: fraction)
                     .tint(fraction > 0.8 ? .orange : .accentColor)
             }
-            Text("Вход \(Format.tokens(agent.usage.input + agent.usage.cacheWrite)) · выход \(Format.tokens(agent.usage.output)) · из кеша \(Format.tokens(agent.usage.cacheRead))")
+            Text("Input \(Format.tokens(agent.usage.input + agent.usage.cacheWrite)) · output \(Format.tokens(agent.usage.output)) · cached \(Format.tokens(agent.usage.cacheRead))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             HStack {
-                Text("\(agent.model ?? "модель неизвестна") · \(agent.requestCount) запр.")
+                Text("\(agent.model ?? "unknown model") · \(agent.requestCount) req.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -410,25 +410,25 @@ private struct AgentCard: View {
                 if agent.billing == .api {
                     Text("≈ " + Format.dollars(agent.costUSD))
                         .fontWeight(.medium)
-                        .help("Стоимость по ценам Claude API")
+                        .help("Cost at Claude API prices")
                 } else if agent.billing == .local {
-                    Text("локально")
+                    Text("local")
                         .foregroundStyle(.secondary)
-                        .help("Модель работает на этом компьютере: оплаты за токены нет")
+                        .help("The model runs on this computer: no per-token charge")
                 } else {
-                    Text("подписка")
+                    Text("subscription")
                         .foregroundStyle(.secondary)
-                        .help("Claude Code работает по подписке: стоимость за токены не считается")
+                        .help("Claude Code runs on a subscription: no per-token cost is counted")
                 }
             }
         }
         .padding(.vertical, 4)
         .contextMenu {
-            Button("Копировать ID разговора") {
+            Button("Copy Conversation ID") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(agent.agentSessionID, forType: .string)
             }
-            Button("Копировать команду продолжения") {
+            Button("Copy Resume Command") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString("claude --resume \(agent.agentSessionID)", forType: .string)
             }
@@ -436,10 +436,10 @@ private struct AgentCard: View {
     }
 
     private var activityTitle: String {
-        guard isRunning else { return "завершён" }
+        guard isRunning else { return "finished" }
         switch agent.activity {
-        case .working: return "работает"
-        case .waitingForInput: return "ждёт задания"
+        case .working: return "working"
+        case .waitingForInput: return "waiting for a task"
         case .other(let status): return status
         case .unknown: return "—"
         }
@@ -473,15 +473,15 @@ private struct ChangedFileRow: View {
             if change.staged {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.secondary)
-                    .help("Добавлен в индекс (git add)")
+                    .help("Added to the index (git add)")
             }
         }
         .font(.callout)
         .help(change.path)
         .contextMenu {
-            Button("Открыть") { NSWorkspace.shared.open(url) }
-            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            Button("Копировать путь") {
+            Button("Open") { NSWorkspace.shared.open(url) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.path, forType: .string)
             }
@@ -529,12 +529,12 @@ private struct AgentActionRow: View {
         }
         .help(tooltip)
         .contextMenu {
-            Button("Копировать") {
+            Button("Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(action.summary, forType: .string)
             }
             if let output = action.outputPreview {
-                Button("Копировать вывод") {
+                Button("Copy Output") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(output, forType: .string)
                 }
@@ -545,11 +545,11 @@ private struct AgentActionRow: View {
     private var caption: String {
         var parts = [action.tool, Format.time(action.startedAt)]
         if let duration = action.duration {
-            parts.append(duration < 1 ? String(format: "%.0f мс", duration * 1000) : Format.duration(duration))
+            parts.append(duration < 1 ? String(format: "%.0f ms", duration * 1000) : Format.duration(duration))
         } else {
-            parts.append("выполняется…")
+            parts.append("running…")
         }
-        if action.failed == true { parts.append("ошибка") }
+        if action.failed == true { parts.append("error") }
         if let detail = action.detail { parts.append(detail) }
         return parts.joined(separator: " · ")
     }
@@ -589,7 +589,7 @@ private struct SpawnedProcessRow: View {
         }
         .help(process.command)
         .contextMenu {
-            Button("Копировать команду") {
+            Button("Copy Command") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(process.command, forType: .string)
             }
@@ -605,7 +605,7 @@ private struct SpawnedProcessRow: View {
     private var caption: String {
         var parts = ["PID \(process.identity.pid)", Format.time(process.identity.startTime)]
         if let duration = process.duration {
-            parts.append(duration < 1 ? String(format: "%.0f мс", duration * 1000) : Format.duration(duration))
+            parts.append(duration < 1 ? String(format: "%.0f ms", duration * 1000) : Format.duration(duration))
         }
         return parts.joined(separator: " · ")
     }

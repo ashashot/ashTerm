@@ -33,28 +33,28 @@ struct MainView: View {
         .navigationSubtitle(windowSubtitle)
         .toolbar {
             ToolbarItem {
-                Button("Новый проект", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
-                    .help("Новый проект: папка, git, шаблон и агент (⌘⇧N)")
+                Button("New Project", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
+                    .help("New project: folder, git, template and agent (⌘⇧N)")
             }
             ToolbarItem {
                 AgentMenu()
             }
             ToolbarItem {
-                Button("Новая сессия", systemImage: "plus") { store.newSessionFromCurrent() }
+                Button("New Session", systemImage: "plus") { store.newSessionFromCurrent() }
             }
             ToolbarItem {
                 Menu {
-                    Picker("Положение панели", selection: $dock) {
+                    Picker("Panel Position", selection: $dock) {
                         ForEach(InspectorDock.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Label("Положение панели", systemImage: dockedAtBottom ? "rectangle.bottomthird.inset.filled" : "rectangle.trailingthird.inset.filled")
+                    Label("Panel Position", systemImage: dockedAtBottom ? "rectangle.bottomthird.inset.filled" : "rectangle.trailingthird.inset.filled")
                 }
-                .help("Где показывать панель информации: справа или снизу")
+                .help("Where to show the info panel: right or bottom")
             }
             ToolbarItem {
-                Button("Информация о сессии", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
+                Button("Session Info", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
                     store.isInspectorPresented.toggle()
                 }
             }
@@ -67,22 +67,22 @@ struct MainView: View {
             ),
             presenting: store.pendingTermination
         ) { termination in
-            Button(termination.kind == .closeSession ? "Завершить всё и закрыть" : "Завершить всё",
+            Button(termination.kind == .closeSession ? "Terminate All and Close" : "Terminate All",
                    role: .destructive) {
                 store.perform(termination)
             }
             // Return confirms, like closing a busy tab in Terminal.app; Escape cancels.
             .keyboardShortcut(.defaultAction)
-            Button("Отмена", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: { termination in
-            Text("Будет завершено: \(termination.jobsDescription).")
+            Text("Will be terminated: \(termination.jobsDescription).")
         }
-        .alert("Стереть всю историю?", isPresented: $store.isConfirmingClearHistory) {
-            Button("Стереть", role: .destructive) { store.clearHistory() }
+        .alert("Clear all history?", isPresented: $store.isConfirmingClearHistory) {
+            Button("Clear", role: .destructive) { store.clearHistory() }
                 .keyboardShortcut(.defaultAction)
-            Button("Отмена", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Будут удалены \(Format.count(store.history.count, "закрытая сессия", "закрытые сессии", "закрытых сессий")) с командами, действиями агентов и сохранённым выводом. Открытые сессии останутся. Отменить это нельзя.")
+            Text("\(Format.count(store.history.count, "closed session", "closed sessions")) will be deleted with their commands, agent actions and saved output. Open sessions stay. This cannot be undone.")
         }
         .background(CloseButtonQuitsApp())
         .sheet(item: $store.presentedSheet) { sheet in
@@ -105,7 +105,7 @@ struct MainView: View {
             } else if let past = store.selectedHistory {
                 HistoryInspector(session: past)
             } else {
-                Text("Сессия не выбрана").foregroundStyle(.secondary)
+                Text("No session selected").foregroundStyle(.secondary)
             }
         }
     }
@@ -129,9 +129,9 @@ struct MainView: View {
                 HistoryDetailView(session: past)
             } else {
                 ContentUnavailableView {
-                    Label("Нет открытых сессий", systemImage: "terminal")
+                    Label("No open sessions", systemImage: "terminal")
                 } actions: {
-                    Button("Новая сессия") { store.newSession() }
+                    Button("New Session") { store.newSession() }
                         .keyboardShortcut(.defaultAction)
                 }
             }
@@ -158,9 +158,9 @@ struct MainView: View {
         guard let termination = store.pendingTermination else { return "" }
         switch termination.kind {
         case .closeSession where termination.sessions.count > 1:
-            return "Закрыть вкладку «\(termination.session.displayName)» и все её панели?"
-        case .closeSession: return "Закрыть сессию «\(termination.session.displayName)»?"
-        case .stopJobs: return "Завершить процессы в «\(termination.session.displayName)»?"
+            return "Close the tab “\(termination.session.displayName)” and all its panes?"
+        case .closeSession: return "Close the session “\(termination.session.displayName)”?"
+        case .stopJobs: return "Terminate processes in “\(termination.session.displayName)”?"
         }
     }
 }
@@ -189,12 +189,12 @@ private struct AgentMenu: View {
         Menu {
             AgentPresetMenuItems { store.quickLaunch($0) }
             Divider()
-            Button("Новый проект…") { store.presentedSheet = .newProject }
-            Button("Запустить агента…") { store.presentedSheet = .launchAgent }
+            Button("New Project…") { store.presentedSheet = .newProject }
+            Button("Launch Agent…") { store.presentedSheet = .launchAgent }
             let recent = RecentProjects.all
             if !recent.isEmpty {
                 Divider()
-                Menu("Недавние проекты") {
+                Menu("Recent Projects") {
                     ForEach(recent, id: \.self) { path in
                         Button(Format.abbreviatePath(path)) {
                             store.quickLaunch(AgentCatalog.defaultPreset, in: path)
@@ -207,7 +207,7 @@ private struct AgentMenu: View {
         } primaryAction: {
             store.quickLaunch(AgentCatalog.defaultPreset)
         }
-        .help("Запустить Claude Code в активной сессии (в домашней папке — спросит, где; если сессия занята — в новой)")
+        .help("Launch Claude Code in the active session (asks where in the home folder; opens a new one if busy)")
     }
 }
 
@@ -218,9 +218,9 @@ enum InspectorDock: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .auto: "Авто (снизу на вертикальном окне)"
-        case .right: "Справа"
-        case .bottom: "Снизу"
+        case .auto: "Auto (bottom in a tall window)"
+        case .right: "Right"
+        case .bottom: "Bottom"
         }
     }
 }

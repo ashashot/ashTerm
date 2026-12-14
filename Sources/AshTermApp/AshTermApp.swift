@@ -17,7 +17,7 @@ struct AshTermApp: App {
         .defaultSize(width: 1400, height: 860)
         .commands { SessionCommands(store: store) }
 
-        Window("Отчёт", id: "report") {
+        Window("Report", id: "report") {
             ReportView()
                 .environment(store)
                 .environment(\.locale, Format.locale)
@@ -59,11 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !busy.isEmpty {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "Выйти из ashTerm?"
+                alert.messageText = "Quit ashTerm?"
                 alert.informativeText = busy.map { "\($0.displayName): \($0.summary.jobsDescription())" }
-                    .joined(separator: "\n") + "\n\nВсё это будет завершено."
-                alert.addButton(withTitle: "Завершить всё и выйти").hasDestructiveAction = true
-                alert.addButton(withTitle: "Отмена")
+                    .joined(separator: "\n") + "\n\nAll of this will be terminated."
+                alert.addButton(withTitle: "Terminate All and Quit").hasDestructiveAction = true
+                alert.addButton(withTitle: "Cancel")
                 guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
             }
             Task {
@@ -82,63 +82,63 @@ struct SessionCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Новая сессия") { store.newSessionFromCurrent() }
+            Button("New Session") { store.newSessionFromCurrent() }
                 .keyboardShortcut("t")
-            Button("Новый проект…") { store.presentedSheet = .newProject }
+            Button("New Project…") { store.presentedSheet = .newProject }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
-        CommandMenu("Агенты") {
+        CommandMenu("Agents") {
             AgentPresetMenuItems { store.quickLaunch($0) }
             Divider()
-            Button("Запустить агента…") { store.presentedSheet = .launchAgent }
+            Button("Launch Agent…") { store.presentedSheet = .launchAgent }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
-            Button("Новый проект…") { store.presentedSheet = .newProject }
+            Button("New Project…") { store.presentedSheet = .newProject }
             Divider()
-            Button("Отчёт о расходах…") { openWindow(id: "report") }
+            Button("Spending Report…") { openWindow(id: "report") }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Закрыть сессию") { store.requestCloseSelected() }
+            Button("Close Session") { store.requestCloseSelected() }
                 .keyboardShortcut("w")
                 .disabled(store.selected == nil)
         }
-        CommandMenu("Сессия") {
-            Button("Разделить по вертикали") { store.split(.sideBySide) }
+        CommandMenu("Session") {
+            Button("Split Vertically") { store.split(.sideBySide) }
                 .keyboardShortcut("d")
-            Button("Разделить по горизонтали") { store.split(.stacked) }
+            Button("Split Horizontally") { store.split(.stacked) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-            Button("Следующая панель") { store.focusPane(offset: 1) }
+            Button("Next Pane") { store.focusPane(offset: 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            Button("Предыдущая панель") { store.focusPane(offset: -1) }
+            Button("Previous Pane") { store.focusPane(offset: -1) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
             Divider()
-            Button("Следующая сессия") { store.selectNext(offset: 1) }
+            Button("Next Session") { store.selectNext(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
-            Button("Предыдущая сессия") { store.selectNext(offset: -1) }
+            Button("Previous Session") { store.selectNext(offset: -1) }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
             Divider()
             ForEach(1...9, id: \.self) { number in
-                Button("Сессия \(number)") { store.select(index: number - 1) }
+                Button("Session \(number)") { store.select(index: number - 1) }
                     .keyboardShortcut(KeyEquivalent(Character(String(number))))
             }
         }
         CommandGroup(after: .textEditing) {
-            Button("Найти…") { store.selected?.terminalView.find(.showFindPanel) }
+            Button("Find…") { store.selected?.terminalView.find(.showFindPanel) }
                 .keyboardShortcut("f")
-            Button("Найти далее") { store.selected?.terminalView.find(.next) }
+            Button("Find Next") { store.selected?.terminalView.find(.next) }
                 .keyboardShortcut("g")
-            Button("Найти ранее") { store.selected?.terminalView.find(.previous) }
+            Button("Find Previous") { store.selected?.terminalView.find(.previous) }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
             Divider()
-            Button("Очистить прокрутку") { store.selected?.terminalView.clearHistory() }
+            Button("Clear Scrollback") { store.selected?.terminalView.clearHistory() }
                 .keyboardShortcut("k")
-            Button("Предыдущая команда") { store.selected?.terminalView.jumpToPrompt(forward: false) }
+            Button("Previous Command") { store.selected?.terminalView.jumpToPrompt(forward: false) }
                 .keyboardShortcut(.upArrow)
-            Button("Следующая команда") { store.selected?.terminalView.jumpToPrompt(forward: true) }
+            Button("Next Command") { store.selected?.terminalView.jumpToPrompt(forward: true) }
                 .keyboardShortcut(.downArrow)
         }
         CommandGroup(after: .sidebar) {
-            Button("Информация о сессии") { store.isInspectorPresented.toggle() }
+            Button("Session Info") { store.isInspectorPresented.toggle() }
                 .keyboardShortcut("i")
         }
     }

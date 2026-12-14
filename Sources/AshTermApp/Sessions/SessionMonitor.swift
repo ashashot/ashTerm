@@ -92,7 +92,7 @@ struct SessionSummary: Sendable, Equatable {
             let ports = row.ports.filter { !row.title.contains(String($0)) }
             return ports.isEmpty ? row.title : row.title + " " + ports.map { ":\($0)" }.joined(separator: " ")
         }
-        if jobs.count > limit { names.append("и ещё \(jobs.count - limit)") }
+        if jobs.count > limit { names.append("and \(jobs.count - limit) more") }
         return names.joined(separator: ", ")
     }
 }

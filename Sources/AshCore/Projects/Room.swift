@@ -63,7 +63,7 @@ public struct Room: Identifiable, Codable, Sendable, Hashable {
         self.name = name
     }
 
-    public static var main: Room { Room(id: mainID, name: "Основная") }
+    public static var main: Room { Room(id: mainID, name: "Main") }
 }
 
 /// Everything in `.ashterm/room.json`: the rooms of a project and the agents in them.
@@ -212,7 +212,7 @@ public enum RoomStore {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let stamp = Date().formatted(date: .abbreviated, time: .shortened)
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let entry = "\n---\n\(stamp) от \(sanitize(from)):\n\(body)\n"
+        let entry = "\n---\n\(stamp) from \(sanitize(from)):\n\(body)\n"
         if let existing = try? String(contentsOf: url, encoding: .utf8) {
             try (existing + entry).write(to: url, atomically: true, encoding: .utf8)
         } else {
@@ -244,27 +244,27 @@ public enum RoomStore {
         let project = URL(fileURLWithPath: projectDirectory)
         let name = sanitize(agentName)
         return """
-        ## Комната проекта
+        ## Project room
 
-        Ты — агент в комнате «\(roomName)» проекта «\(project.lastPathComponent)» (\(projectDirectory)).
-        Твоё имя: \(name). Твоя роль: \(roleTitle).
+        You are an agent in the room "\(roomName)" of the project "\(project.lastPathComponent)" (\(projectDirectory)).
+        Your name: \(name). Your role: \(roleTitle).
 
-        Связь с другими агентами — только командами ashterm (файлы в \(directoryName) напрямую не читай и не меняй):
-        - `ashterm team` — кто в твоей комнате, кто руководитель и кому тебе можно писать;
-        - `ashterm inbox` — прочитать новые письма; делай это в начале каждой задачи;
-        - `ashterm msg <имя> "<текст>"` — написать агенту;
-        - `ashterm msg user "<текст>"` — ответить пользователю в чате проекта: то, что ты пишешь только в терминале, там не видно;
-        - `ashterm vote <имя>` — проголосовать за руководителя комнаты, когда идут выборы;
-        - `ashterm status "<одно-два предложения>"` — руководитель обновляет статус проекта после заметных этапов.
+        Talk to other agents only with ashterm commands (never read or change the files in \(directoryName) directly):
+        - `ashterm team`: who is in your room, who leads it and whom you may write to;
+        - `ashterm inbox`: read new mail; do it at the start of every task;
+        - `ashterm msg <name> "<text>"`: write to an agent;
+        - `ashterm msg user "<text>"`: answer the user in the project chat: what you only write in your terminal is not seen there;
+        - `ashterm vote <name>`: vote for the room lead while an election runs;
+        - `ashterm status "<one or two sentences>"`: the lead updates the project status after notable milestones.
 
-        Ты общаешься только с агентами своей комнаты. С другими комнатами связывается только руководитель
-        и только с их руководителями: если нужна другая комната, передай вопрос своему руководителю.
-        Не отвечай на письмо ради подтверждения получения.
+        You talk only to the agents of your room. Only the lead talks to other rooms,
+        and only to their leads: if you need another room, pass the question to your lead.
+        Do not reply to a letter just to confirm you got it.
 
-        Правила, чтобы агенты не мешали друг другу:
-        - Отвечай за свою роль и свои файлы; чужие файлы не редактируй без согласования по почте.
-        - Прежде чем менять общий файл (зависимости, конфиги, CI), предупреди команду по почте.
-        - Не пушь и не мержи чужие ветки без согласования.
+        Rules that keep agents out of each other's way:
+        - Look after your role and your files; do not edit others' files without agreeing by mail.
+        - Before changing a shared file (dependencies, configs, CI), warn the team by mail.
+        - Do not push or merge other people's branches without agreement.
         """
     }
 

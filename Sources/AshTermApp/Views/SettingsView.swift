@@ -6,14 +6,14 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             TerminalSettings()
-                .tabItem { Label("Терминал", systemImage: "terminal") }
+                .tabItem { Label("Terminal", systemImage: "terminal") }
             AgentSettings()
-                .tabItem { Label("Агенты", systemImage: "sparkles") }
+                .tabItem { Label("Agents", systemImage: "sparkles") }
             RolesView()
                 .frame(height: 560)
-                .tabItem { Label("Роли", systemImage: "person.2") }
+                .tabItem { Label("Roles", systemImage: "person.2") }
             HistorySettings()
-                .tabItem { Label("История", systemImage: "clock.arrow.circlepath") }
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
         }
         .frame(width: 540)
     }
@@ -33,9 +33,9 @@ private struct TerminalSettings: View {
 
     var body: some View {
         Form {
-            Section("Оформление") {
-                Picker("Тема", selection: $themeID) {
-                    Text("Системная (светлая или тёмная)").tag(ThemeLibrary.systemID)
+            Section("Appearance") {
+                Picker("Theme", selection: $themeID) {
+                    Text("System (light or dark)").tag(ThemeLibrary.systemID)
                     ForEach(ThemeLibrary.builtIn) { Text($0.name).tag($0.id) }
                     if !imported.isEmpty {
                         Divider()
@@ -44,30 +44,30 @@ private struct TerminalSettings: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Импортировать тему iTerm2…") { importTheme() }
+                    Button("Import iTerm2 Theme…") { importTheme() }
                 }
                 if let importError {
                     Text(importError).foregroundStyle(.red).font(.callout)
                 }
             }
-            Section("Шрифт") {
-                Picker("Шрифт", selection: $fontName) {
+            Section("Font") {
+                Picker("Font", selection: $fontName) {
                     ForEach(fonts, id: \.self) { Text($0).tag($0) }
                 }
-                Stepper("Размер: \(Int(fontSize)) pt", value: $fontSize, in: 9...28, step: 1)
+                Stepper("Size: \(Int(fontSize)) pt", value: $fontSize, in: 9...28, step: 1)
             }
-            Section("Курсор и клавиатура") {
-                Picker("Курсор", selection: $cursor) {
+            Section("Cursor and Keyboard") {
+                Picker("Cursor", selection: $cursor) {
                     ForEach(CursorShape.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Мигающий курсор", isOn: $cursorBlinks)
-                Toggle("Option как Meta", isOn: $optionAsMeta)
-                    .help("Включите для сочетаний Emacs и Alt-клавиш в TUI. Выключено — Option вводит спецсимволы, как в Terminal.app.")
+                Toggle("Blinking cursor", isOn: $cursorBlinks)
+                Toggle("Option as Meta", isOn: $optionAsMeta)
+                    .help("Turn on for Emacs bindings and Alt keys in TUIs. Off: Option types special characters, as in Terminal.app.")
             }
             Section {
-                Toggle("Восстанавливать сессии после перезапуска", isOn: $restoreSessions)
+                Toggle("Restore sessions after restart", isOn: $restoreSessions)
             } footer: {
-                Text("Откроются те же папки, а сохранённый вывод появится над новым приглашением.")
+                Text("The same folders reopen, with the saved output above the new prompt.")
             }
         }
         .formStyle(.grouped)
@@ -84,7 +84,7 @@ private struct TerminalSettings: View {
                 let palette = try ThemeLibrary.importITermColors(from: url)
                 themeID = palette.id
             } catch {
-                importError = "Не удалось прочитать \(url.lastPathComponent)."
+                importError = "Could not read \(url.lastPathComponent)."
             }
         }
         imported = ThemeLibrary.imported
@@ -110,7 +110,7 @@ private struct AgentSettings: View {
                     .frame(minHeight: 110)
                     .overlay(alignment: .topLeading) {
                         if agentInstructions.isEmpty {
-                            Text("Например: в коммитах не упоминай Claude и не добавляй Co-Authored-By. Отвечай по-русски.")
+                            Text("For example: do not mention Claude in commits and do not add Co-Authored-By. Answer in English.")
                                 .foregroundStyle(.tertiary)
                                 .padding(.top, 8)
                                 .padding(.leading, 5)
@@ -118,37 +118,37 @@ private struct AgentSettings: View {
                         }
                     }
             } header: {
-                Text("Общие пожелания агентам")
+                Text("Standing Instructions for Agents")
             } footer: {
-                Text("Передаются Claude Code (и с локальной моделью) при каждом запуске из ashTerm: кнопка агента, ⌘⇧A, новые проекты, продолжение разговора. Действуют во всех проектах. Агент, запущенный вручную командой claude в терминале, их не получит.")
+                Text("Passed to Claude Code (also with a local model) at every launch from ashTerm: the agent button, ⌘⇧A, new projects, resumed conversations. They apply to all projects. An agent started by typing claude in a terminal does not get them.")
             }
             Section {
-                TextField("Сервер", text: $localModelServer, prompt: Text(LocalModels.defaultServer))
+                TextField("Server", text: $localModelServer, prompt: Text(LocalModels.defaultServer))
                 LocalModelField()
             } header: {
-                Text("Claude Code с локальной моделью")
+                Text("Local Models")
             } footer: {
-                Text("Пресет «Claude Code — локальная модель» запускает claude с ANTHROPIC_BASE_URL этого сервера, без вашего логина и без оплаты. Ollama 0.14+: http://localhost:11434, LM Studio: http://localhost:1234. Для работы с кодом нужна модель с поддержкой инструментов и контекстом от 32k, например qwen3-coder или gpt-oss.")
+                Text("The “local model” presets run Claude Code or Codex against this server, without your login and free of charge. Ollama 0.14+: http://localhost:11434, LM Studio: http://localhost:1234 (Codex uses these standard addresses). Code work needs a model with tool support and a context of 32k or more, for example qwen3-coder or gpt-oss.")
             }
-            Section("Уведомления") {
-                Toggle("Значок в строке меню", isOn: $showMenuBarItem)
-                Toggle("Агент закончил и ждёт задания", isOn: $notifyAgentFinished)
-                Toggle("Программа просит внимания (звонок, запрос подтверждения)", isOn: $notifyAttention)
-            }
-            Section {
-                TextField("Бюджет сессии, $", value: $sessionBudget, format: .number.precision(.fractionLength(0...2)))
-                TextField("Бюджет на день, $", value: $dailyBudget, format: .number.precision(.fractionLength(0...2)))
-            } header: {
-                Text("Бюджет")
-            } footer: {
-                Text("Уведомить, когда агенты потратят больше, по API-ценам. 0 — без бюджета.")
+            Section("Notifications") {
+                Toggle("Menu bar icon", isOn: $showMenuBarItem)
+                Toggle("An agent has finished and waits for a task", isOn: $notifyAgentFinished)
+                Toggle("A program asks for attention (bell, confirmation request)", isOn: $notifyAttention)
             }
             Section {
-                DirectoryField(title: "Папка проектов", path: $projectsDirectory)
+                TextField("Session budget, $", value: $sessionBudget, format: .number.precision(.fractionLength(0...2)))
+                TextField("Daily budget, $", value: $dailyBudget, format: .number.precision(.fractionLength(0...2)))
             } header: {
-                Text("Проекты")
+                Text("Budget")
             } footer: {
-                Text("Здесь создаются новые проекты, и отсюда берётся список «Проекты» в боковой панели.")
+                Text("Notify when agents spend more, at API prices. 0 means no budget.")
+            }
+            Section {
+                DirectoryField(title: "Projects folder", path: $projectsDirectory)
+            } header: {
+                Text("Projects")
+            } footer: {
+                Text("New projects are created here, and the “Projects” list in the sidebar comes from it.")
             }
         }
         .formStyle(.grouped)
@@ -172,35 +172,35 @@ private struct HistorySettings: View {
                 Text("History keeps being recorded while it is hidden.")
             }
             Section {
-                Toggle("Записывать команды", isOn: $recordCommands)
-                Toggle("Сохранять вывод терминала при закрытии", isOn: $saveOutput)
-                Stepper("Не больше \(outputLimitMB) МБ вывода на сессию", value: $outputLimitMB, in: 1...50)
+                Toggle("Record commands", isOn: $recordCommands)
+                Toggle("Save terminal output on close", isOn: $saveOutput)
+                Stepper("At most \(outputLimitMB) MB of output per session", value: $outputLimitMB, in: 1...50)
                     .disabled(!saveOutput)
-                Picker("Хранить историю", selection: $retentionDays) {
-                    Text("Всегда").tag(0)
-                    Text("30 дней").tag(30)
-                    Text("90 дней").tag(90)
-                    Text("Год").tag(365)
+                Picker("Keep history", selection: $retentionDays) {
+                    Text("Forever").tag(0)
+                    Text("30 days").tag(30)
+                    Text("90 days").tag(90)
+                    Text("A year").tag(365)
                 }
             } footer: {
-                Text("История хранится только на этом Mac. В выводе и командах могут оказаться пароли и ключи — отключите запись, если это важно.")
+                Text("History is kept only on this Mac. Output and commands may contain passwords and keys: turn recording off if that matters.")
             }
             Section {
-                Button("Показать папку истории в Finder") {
+                Button("Show History Folder in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([HistoryRecorder.supportDirectory])
                 }
-                Button("Стереть историю…", role: .destructive) {
+                Button("Clear History…", role: .destructive) {
                     confirming = true
                 }
                 .disabled(store.history.isEmpty)
             }
         }
         .formStyle(.grouped)
-        .alert("Стереть всю историю?", isPresented: $confirming) {
-            Button("Стереть", role: .destructive) { store.clearHistory() }
-            Button("Отмена", role: .cancel) {}
+        .alert("Clear all history?", isPresented: $confirming) {
+            Button("Clear", role: .destructive) { store.clearHistory() }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Будут удалены \(Format.count(store.history.count, "закрытая сессия", "закрытые сессии", "закрытых сессий")) с командами, действиями агентов и сохранённым выводом. Открытые сессии останутся.")
+            Text("\(Format.count(store.history.count, "closed session", "closed sessions")) will be deleted with their commands, agent actions and saved output. Open sessions stay.")
         }
     }
 

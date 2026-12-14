@@ -35,11 +35,11 @@ struct AddAgentSheet: View {
         Form {
             Section {
                 if let rooms = store.rooms[projectPath]?.rooms, rooms.count > 1 {
-                    Picker("Комната", selection: $roomID) {
+                    Picker("Room", selection: $roomID) {
                         ForEach(rooms) { Text($0.name).tag($0.id) }
                     }
                 }
-                Picker("Роль", selection: $roleID) {
+                Picker("Role", selection: $roleID) {
                     ForEach(store.roles) { role in
                         Label(role.title, systemImage: role.icon).tag(role.id)
                     }
@@ -50,39 +50,39 @@ struct AddAgentSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Управление ролями…") { managingRoles = true }
+                    Button("Manage Roles…") { managingRoles = true }
                         .buttonStyle(.link)
                 }
-                Picker("Агент", selection: $presetID) {
+                Picker("Agent", selection: $presetID) {
                     ForEach(roomPresets) { Text($0.title).tag($0.id) }
                 }
                 if !preset.usesLocalModel, isClaude {
-                    Picker("Модель", selection: $model) {
-                        Text("По умолчанию").tag("")
+                    Picker("Model", selection: $model) {
+                        Text("Default").tag("")
                         Text("sonnet").tag("sonnet")
                         Text("opus").tag("opus")
                         Text("haiku").tag("haiku")
                     }
-                    .help("Модель Claude Code для этой роли. «По умолчанию» — модель вашего плана.")
+                    .help("Claude Code model for this role. “Default” is your plan's model.")
                 } else if !preset.usesLocalModel {
                     TextField("Model", text: $model, prompt: Text("Default"))
                         .help("Model name passed to \(preset.toolName). Leave empty for its default.")
                 }
-                TextField("Имя агента", text: $agentName, prompt: Text(role.id))
-                    .help("Как агент называется в комнате; по нему лежит его почта .ashterm/inbox/<имя>.md")
-                TextField("Первое задание (необязательно)", text: $prompt, axis: .vertical)
+                TextField("Agent name", text: $agentName, prompt: Text(role.id))
+                    .help("What the agent is called in the room; its mail is in .ashterm/inbox/<name>.md")
+                TextField("First task (optional)", text: $prompt, axis: .vertical)
                     .lineLimit(2...5)
-                Toggle("В отдельном git worktree", isOn: $useWorktree)
-                    .help("Новая ветка и папка рядом с репозиторием: агенты не мешают друг другу и вашей работе.")
+                Toggle("In a separate git worktree", isOn: $useWorktree)
+                    .help("A new branch and folder next to the repository: agents do not get in your way or each other's.")
                 if useWorktree {
-                    TextField("Ветка", text: $branch)
-                    Text("Папка: \(Format.abbreviatePath(projectPath))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
+                    TextField("Branch", text: $branch)
+                    Text("Folder: \(Format.abbreviatePath(projectPath))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 AgentPresetOptions(preset: preset)
                 if roomIsPaused {
-                    Label("Комната на паузе — снимите паузу, чтобы добавить агента.", systemImage: "pause.circle")
+                    Label("The room is paused: resume it to add an agent.", systemImage: "pause.circle")
                         .foregroundStyle(.orange)
                 }
                 if let error {
@@ -91,7 +91,7 @@ struct AddAgentSheet: View {
                 }
             }
             Section {
-                Text("Инструкции роли записываются один раз — при каждом запуске они передаются агенту автоматически, вместе с правилами переписки в комнате.")
+                Text("Role instructions are written once and passed to the agent at every launch, together with the room's mail rules.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -99,13 +99,13 @@ struct AddAgentSheet: View {
         .formStyle(.grouped)
         .onChange(of: presetID) { _, _ in fillModel() }
         .frame(width: 560)
-        .navigationTitle("Новый агент · \(URL(fileURLWithPath: projectPath).lastPathComponent)")
+        .navigationTitle("New Agent · \(URL(fileURLWithPath: projectPath).lastPathComponent)")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Добавить и запустить") { add() }
+                Button("Add and Launch") { add() }
                     .disabled(roomIsPaused)
-                    .help(roomIsPaused ? "Комната на паузе: сначала снимите паузу" : "")
+                    .help(roomIsPaused ? "The room is paused: resume it first" : "")
             }
         }
         .sheet(isPresented: $managingRoles, onDismiss: rolesChanged) {
@@ -113,7 +113,7 @@ struct AddAgentSheet: View {
                 RolesView()
                     .frame(width: 560, height: 540)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Готово") { managingRoles = false } }
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { managingRoles = false } }
                     }
             }
             .environment(store)
@@ -189,12 +189,12 @@ struct RoomAgentRow: View {
                     if store.rooms[projectPath]?.isLead(agent) == true {
                         Image(systemName: "star.fill")
                             .foregroundStyle(.yellow)
-                            .help("Руководитель комнаты: связывается с другими комнатами")
+                            .help("Room lead: talks to other rooms")
                     }
                     if agent.worktree {
                         Image(systemName: "arrow.triangle.branch")
                             .foregroundStyle(.secondary)
-                            .help("Работает в своём git worktree")
+                            .help("Works in its own git worktree")
                     }
                     RoomStatusBadge(activity: store.activity(of: agent))
                 }
@@ -209,44 +209,44 @@ struct RoomAgentRow: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
-                    .help("Потрачено агентом по API-ценам")
+                    .help("Spent by the agent at API prices")
             }
-            Button("Сессия", systemImage: "terminal") { focus() }
+            Button("Session", systemImage: "terminal") { focus() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .disabled(store.session(for: agent) == nil)
-                .help(store.session(for: agent) == nil ? "Сессия агента закрыта" : "Перейти к сессии агента")
+                .help(store.session(for: agent) == nil ? "The agent's session is closed" : "Go to the agent's session")
             let pausedAlone = agent.isPaused == true
             let pausedWithRoom = store.rooms[projectPath]?.room(of: agent)?.isPaused == true
-            Button(pausedAlone ? "Продолжить" : "Пауза", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
+            Button(pausedAlone ? "Resume" : "Pause", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
                 store.setPaused(!pausedAlone, agent: agent, project: projectPath)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .disabled(pausedWithRoom || store.session(for: agent) == nil)
-            .help(pausedWithRoom ? "На паузе вся комната" : pausedAlone ? "Продолжить работу" : "Поставить на паузу: процессы замрут, токены не тратятся")
-            Button("Назначить руководителем", systemImage: "star") { store.appoint(agent, project: projectPath) }
+            .help(pausedWithRoom ? "The whole room is paused" : pausedAlone ? "Resume work" : "Pause: processes freeze and no tokens are spent")
+            Button("Appoint as Lead", systemImage: "star") { store.appoint(agent, project: projectPath) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .disabled(store.rooms[projectPath]?.isLead(agent) == true)
-                .help("Назначить руководителем комнаты")
-            Button("Задание", systemImage: "text.badge.plus") {
+                .help("Appoint as the room lead")
+            Button("Task", systemImage: "text.badge.plus") {
                 store.presentedSheet = .roomTask(projectPath, agent.id)
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
-            .help("Новое задание в сессию агента")
-            Button("Удалить", systemImage: "trash", action: onDelete)
+            .help("A new task into the agent's session")
+            Button("Delete", systemImage: "trash", action: onDelete)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Убрать из комнаты и завершить его сессию")
+                .help("Remove from the room and end its session")
         }
     }
 
     private var detail: String {
         var parts = [store.role(id: agent.roleID)?.title ?? agent.roleID]
         if let model = agent.model, !model.isEmpty { parts.append(model) }
-        if let task = agent.task, !task.isEmpty { parts.append("делает: \(task)") }
+        if let task = agent.task, !task.isEmpty { parts.append("doing: \(task)") }
         return parts.joined(separator: " · ")
     }
 
@@ -270,12 +270,12 @@ struct RoomStatusBadge: View {
 
     private var title: String {
         switch activity {
-        case .working: "работает"
-        case .waitingForTask: "ждёт задания"
-        case .needsAttention: "ждёт вас"
-        case .paused: "на паузе"
-        case .idle: "простой"
-        case .closed: "сессия закрыта"
+        case .working: "working"
+        case .waitingForTask: "waiting for a task"
+        case .needsAttention: "waiting for you"
+        case .paused: "paused"
+        case .idle: "idle"
+        case .closed: "session closed"
         }
     }
 
@@ -325,37 +325,37 @@ struct RoomTaskSheet: View {
     var body: some View {
         Form {
             if let agent {
-                LabeledContent("Агент", value: agent.name)
-                LabeledContent("Роль", value: store.role(id: agent.roleID)?.title ?? agent.roleID)
+                LabeledContent("Agent", value: agent.name)
+                LabeledContent("Role", value: store.role(id: agent.roleID)?.title ?? agent.roleID)
                 RoomStatusBadge(activity: store.activity(of: agent))
             }
-            TextField("Задание", text: $task,
-                      prompt: Text("Например: добавь тесты на API /users и почини то, что упало"),
+            TextField("Task", text: $task,
+                      prompt: Text("For example: add tests for the /users API and fix what fails"),
                       axis: .vertical)
                 .lineLimit(2...6)
             if let session {
                 if session.summary.jobs.isEmpty {
-                    Label("Агент в этой сессии уже завершился — текст ушёл бы в shell, а не агенту. Откройте сессию и перезапустите агента.",
+                    Label("The agent in this session has already exited: the text would go to the shell. Open the session and restart the agent.",
                           systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                         .font(.callout)
                 }
             } else {
-                Label("Сессия агента закрыта — задание некуда отправить.", systemImage: "exclamationmark.triangle")
+                Label("The agent's session is closed: there is nowhere to send the task.", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                     .font(.callout)
             }
-            Text("Задание вводится в сессию агента как обычный ввод: агент получит его в своей сессии.")
+            Text("The task is typed into the agent's session like ordinary input.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .frame(width: 480)
-        .navigationTitle("Задание · \(agent?.name ?? "")")
+        .navigationTitle("Task · \(agent?.name ?? "")")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Отправить") { send() }
+                Button("Send") { send() }
                     .disabled(!canSend || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

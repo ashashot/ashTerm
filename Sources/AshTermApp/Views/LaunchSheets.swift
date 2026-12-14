@@ -18,29 +18,29 @@ struct AgentLaunchSheet: View {
 
     var body: some View {
         Form {
-            AgentPicker(title: "Агент", selection: $presetID)
+            AgentPicker(title: "Agent", selection: $presetID)
             AgentPresetOptions(preset: preset)
-            DirectoryField(title: "Папка", path: $directory)
+            DirectoryField(title: "Folder", path: $directory)
             if !RecentProjects.all.isEmpty {
-                Picker("Недавние", selection: $directory) {
+                Picker("Recent", selection: $directory) {
                     ForEach(RecentProjects.all, id: \.self) { path in
                         Text(Format.abbreviatePath(path)).tag(path)
                     }
                 }
             }
             if preset.acceptsPrompt {
-                TextField("Первое задание (необязательно)", text: $prompt, axis: .vertical)
+                TextField("First task (optional)", text: $prompt, axis: .vertical)
                     .lineLimit(3...6)
             }
-            Toggle("В активной сессии", isOn: $inCurrentSession)
+            Toggle("In the active session", isOn: $inCurrentSession)
                 .disabled(!store.canRunInActiveSession || useWorktree)
-                .help(store.canRunInActiveSession ? "Команда будет введена в активную сессию"
-                      : "В активной сессии сейчас что-то работает — агент откроется в новой")
-            Toggle("В отдельном git worktree", isOn: $useWorktree)
-                .help("Новая ветка и папка рядом с репозиторием: агенты не мешают друг другу и вашей работе.")
+                .help(store.canRunInActiveSession ? "The command will be typed into the active session"
+                      : "Something is running in the active session: the agent will open in a new one")
+            Toggle("In a separate git worktree", isOn: $useWorktree)
+                .help("A new branch and folder next to the repository: agents do not get in your way or each other's.")
             if useWorktree {
-                TextField("Ветка", text: $branch)
-                Text("Папка: \(Format.abbreviatePath(directory))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
+                TextField("Branch", text: $branch)
+                Text("Folder: \(Format.abbreviatePath(directory))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -50,11 +50,11 @@ struct AgentLaunchSheet: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
-        .navigationTitle("Запустить агента")
+        .navigationTitle("Launch Agent")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Запустить") { launch() }
+                Button("Launch") { launch() }
                 .disabled(directory.isEmpty)
             }
         }
@@ -94,32 +94,32 @@ struct NewProjectSheet: View {
     var body: some View {
         Form {
             Section {
-                TextField("Название", text: $request.name, prompt: Text("my-app"))
+                TextField("Name", text: $request.name, prompt: Text("my-app"))
                     .onAppear {
                         if let parent = store.newProjectParent { request.parentDirectory = parent }
                         store.newProjectParent = nil
                     }
-                DirectoryField(title: "Где создать", path: $request.parentDirectory)
+                DirectoryField(title: "Create in", path: $request.parentDirectory)
                 if !request.name.isEmpty {
-                    LabeledContent("Папка", value: Format.abbreviatePath(request.directory))
+                    LabeledContent("Folder", value: Format.abbreviatePath(request.directory))
                         .foregroundStyle(.secondary)
                 }
             }
-            Section("Заготовка") {
-                Picker("Шаблон", selection: $request.template) {
+            Section("Starter") {
+                Picker("Template", selection: $request.template) {
                     ForEach(ProjectTemplate.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("git init и .gitignore", isOn: $request.initializeGit)
+                Toggle("git init and .gitignore", isOn: $request.initializeGit)
                 Toggle("README.md", isOn: $request.createReadme)
             }
-            Section("Агент") {
-                AgentPicker(title: "Запустить", selection: $presetID, allowsNone: true, startingWithPrompt: true)
+            Section("Agent") {
+                AgentPicker(title: "Launch", selection: $presetID, allowsNone: true, startingWithPrompt: true)
                 if let preset = AgentCatalog.preset(id: presetID) {
                     AgentPresetOptions(preset: preset)
                 }
                 if !presetID.isEmpty {
-                    TextField("Первое задание (необязательно)", text: $request.prompt,
-                              prompt: Text("Например: сделай CLI, который…"), axis: .vertical)
+                    TextField("First task (optional)", text: $request.prompt,
+                              prompt: Text("For example: build a CLI that…"), axis: .vertical)
                         .lineLimit(3...8)
                 }
             }
@@ -129,11 +129,11 @@ struct NewProjectSheet: View {
         }
         .formStyle(.grouped)
         .frame(width: 540)
-        .navigationTitle("Новый проект")
+        .navigationTitle("New Project")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Создать") { create() }
+                Button("Create") { create() }
                     .disabled(request.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -178,7 +178,7 @@ struct AgentPicker: View {
     var body: some View {
         Picker(title, selection: $selection) {
             if allowsNone {
-                Text("Не запускать").tag("")
+                Text("Don't launch").tag("")
                 Divider()
             }
             ForEach(AgentFamily.allCases, id: \.self) { family in
@@ -224,9 +224,9 @@ struct LocalModelField: View {
     @State private var status: String?
 
     var body: some View {
-        LabeledContent("Модель") {
+        LabeledContent("Model") {
             HStack {
-                TextField("Модель", text: $model, prompt: Text("qwen3-coder"))
+                TextField("Model", text: $model, prompt: Text("qwen3-coder"))
                     .labelsHidden()
                 if !available.isEmpty {
                     Menu {
@@ -238,12 +238,12 @@ struct LocalModelField: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .help("Модели сервера \(server)")
+                    .help("Models of \(server)")
                 }
-                Button("Обновить", systemImage: "arrow.clockwise") { Task { await reload() } }
+                Button("Refresh", systemImage: "arrow.clockwise") { Task { await reload() } }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .help("Запросить список моделей у \(server)")
+                    .help("Ask \(server) for its models")
             }
         }
         .task(id: server) { await reload() }
@@ -257,11 +257,11 @@ struct LocalModelField: View {
     private func reload() async {
         do {
             available = try await LocalModels.fetch(server: LocalModels.server)
-            status = available.isEmpty ? "На сервере нет моделей. Скачайте: ollama pull qwen3-coder" : nil
+            status = available.isEmpty ? "The server has no models. Download one: ollama pull qwen3-coder" : nil
             if model.isEmpty, let first = available.first { model = first }
         } catch {
             available = []
-            status = "Сервер \(LocalModels.server) не отвечает. Запустите Ollama или LM Studio, адрес — в Настройках → Агенты."
+            status = "The server \(LocalModels.server) does not respond. Start Ollama or LM Studio; the address is in Settings → Agents."
         }
     }
 }
@@ -277,7 +277,7 @@ struct DirectoryField: View {
                     .lineLimit(1)
                     .truncationMode(.head)
                     .foregroundStyle(.secondary)
-                Button("Выбрать…") { choose() }
+                Button("Choose…") { choose() }
             }
         }
     }

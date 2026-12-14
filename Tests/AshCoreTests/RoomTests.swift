@@ -28,7 +28,7 @@ private func tempProject() throws -> String {
     }
 
     @Test func lookupFindsRoles() {
-        #expect(RoleCatalog.role(id: "backend")?.title == "Бэкенд-разработчик")
+        #expect(RoleCatalog.role(id: "backend")?.title == "Backend Developer")
         #expect(RoleCatalog.role(id: "нет-такой") == nil)
     }
 }
@@ -118,9 +118,9 @@ private func tempProject() throws -> String {
         try RoomStore.postMessage(project: project, from: "architect", to: "backend", text: "Сделай API /users")
         try RoomStore.postMessage(project: project, from: "qa", to: "backend", text: "Тесты упали")
         let inbox = try #require(RoomStore.readInbox(project: project, agent: "backend"))
-        #expect(inbox.contains("от architect:"))
+        #expect(inbox.contains("from architect:"))
         #expect(inbox.contains("Сделай API /users"))
-        #expect(inbox.contains("от qa:"))
+        #expect(inbox.contains("from qa:"))
         #expect(RoomStore.readInbox(project: project, agent: "нет-почты") == nil)
     }
 
@@ -132,7 +132,7 @@ private func tempProject() throws -> String {
         #expect(text.contains("Код-ревьюер"))
         #expect(text.contains("ashterm inbox"))
         #expect(text.contains("Основная"))
-        #expect(text.contains("не мешали"))
+        #expect(text.contains("out of each other"))
     }
 
     @Test func gitignoreGetsTheRoomDirectory() throws {
@@ -189,7 +189,7 @@ private func tempProject() throws -> String {
         #expect(FileManager.default.fileExists(atPath: RoomStore.inboxURL(for: project, agent: "backend").path))
         #expect(protocolText.contains("ashterm msg"))
         let inbox = try #require(RoomStore.readInbox(project: project, agent: "backend"))
-        #expect(inbox.contains("от architect:"))
+        #expect(inbox.contains("from architect:"))
 
         // The folder now scans as a project with a room.
         let markers = ProjectScanner.markers(of: URL(fileURLWithPath: project), history: [:])
@@ -265,7 +265,7 @@ private func tempProject() throws -> String {
         _ = try RoomStore.addAgent(project: project, name: "b", roleID: "qa", presetID: "claude",
                                    model: nil, worktree: false, directory: project, roomID: room.id)
         try RoomStore.renameRoom(project: project, id: room.id, name: "Web")
-        #expect(RoomStore.load(project: project)?.rooms.map(\.name) == ["Основная", "Web"])
+        #expect(RoomStore.load(project: project)?.rooms.map(\.name) == ["Main", "Web"])
 
         try RoomStore.removeRoom(project: project, id: room.id)
         try RoomStore.removeRoom(project: project, id: Room.mainID)
@@ -389,7 +389,7 @@ private func tempProject() throws -> String {
 
     @Test func promptCarriesTheTitleAndTheHint() {
         let text = RoleGeneration.prompt(title: "Дизайнер", hint: "только мобильные", icons: ["person"])
-        #expect(text.contains("«Дизайнер»"))
+        #expect(text.contains("\"Дизайнер\""))
         #expect(text.contains("только мобильные"))
         #expect(!RoleGeneration.prompt(title: "Дизайнер", hint: "", icons: []).contains("пожелание"))
     }

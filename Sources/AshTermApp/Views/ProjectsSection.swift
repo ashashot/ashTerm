@@ -15,16 +15,16 @@ struct ProjectsSection: View {
                     ProjectTreeRow(node: node)
                 }
                 if nodes.isEmpty {
-                    Text("Ничего не найдено").foregroundStyle(.secondary)
+                    Text("Nothing found").foregroundStyle(.secondary)
                 }
             } header: {
                 HStack {
-                    Text("Проекты · \(store.projects.reduce(0) { $0 + $1.projectCount })")
+                    Text("Projects · \(store.projects.reduce(0) { $0 + $1.projectCount })")
                     Spacer()
-                    Button("Обновить", systemImage: "arrow.clockwise") { store.reloadProjects() }
+                    Button("Refresh", systemImage: "arrow.clockwise") { store.reloadProjects() }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .help("Пересканировать папку проектов")
+                        .help("Rescan the projects folder")
                 }
             }
         }
@@ -74,7 +74,7 @@ private struct ProjectTreeRow: View {
             let room = store.rooms[node.path]
             let label = ProjectLabel(node: node, markers: markers, isOpen: store.hasOpenSession(in: node.path),
                                      roomCount: room?.agents.count ?? 0)
-                .help("\(node.path)\nНажмите, чтобы открыть обзор проекта")
+                .help("\(node.path)\nClick to open the project overview")
                 .contextMenu { projectMenu }
                 .tag(node.path)
             if let room, !room.agents.isEmpty {
@@ -98,19 +98,19 @@ private struct ProjectTreeRow: View {
 
     @ViewBuilder
     private var projectMenu: some View {
-        Button("Запустить Claude Code") { store.quickLaunch(AgentCatalog.defaultPreset, in: node.path) }
+        Button("Launch Claude Code") { store.quickLaunch(AgentCatalog.defaultPreset, in: node.path) }
         if let resume = AgentCatalog.preset(id: "claude-continue") {
-            Button("Продолжить последний разговор") { store.quickLaunch(resume, in: node.path) }
+            Button("Continue Last Conversation") { store.quickLaunch(resume, in: node.path) }
                 .disabled(!node.markers.contains(.claudeHistory))
         }
-        Menu("Запустить агента") {
+        Menu("Launch Agent") {
             AgentPresetMenuItems { store.quickLaunch($0, in: node.path) }
         }
-        Button("Добавить агента…") { store.presentedSheet = .addAgent(node.path) }
-        Button("Открыть сессию в папке") { store.newSession(in: node.path) }
+        Button("Add Agent…") { store.presentedSheet = .addAgent(node.path) }
+        Button("Open a Session in the Folder") { store.newSession(in: node.path) }
         Divider()
-        Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }
-        Button("Копировать путь") {
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }
+        Button("Copy Path") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(node.path, forType: .string)
         }
@@ -118,10 +118,10 @@ private struct ProjectTreeRow: View {
 
     @ViewBuilder
     private var groupMenu: some View {
-        Button("Новый проект здесь…") { store.newProject(in: node.path) }
-        Button("Открыть сессию в папке") { store.newSession(in: node.path) }
+        Button("New Project Here…") { store.newProject(in: node.path) }
+        Button("Open a Session in the Folder") { store.newSession(in: node.path) }
         Divider()
-        Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }
     }
 }
 
@@ -153,8 +153,8 @@ private struct RoomAgentSidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(session == nil ? "Сессия агента закрыта — удалите агента из комнаты или запустите снова"
-              : "Показать сессию агента")
+        .help(session == nil ? "The agent's session is closed: remove the agent from the room or launch it again"
+              : "Show the agent's session")
         .contextMenu { agentMenu }
     }
 
@@ -168,16 +168,16 @@ private struct RoomAgentSidebarRow: View {
 
     @ViewBuilder
     private var agentMenu: some View {
-        Button("Показать сессию") {
+        Button("Show Session") {
             if let session = store.session(for: agent) { store.sidebarSelection = session.id }
         }
         .disabled(store.session(for: agent) == nil)
-        Button("Задание…") { store.presentedSheet = .roomTask(projectPath, agent.id) }
+        Button("Task…") { store.presentedSheet = .roomTask(projectPath, agent.id) }
         Divider()
-        Button("Папка комнаты в Finder") {
+        Button("Room Folder in Finder") {
             NSWorkspace.shared.activateFileViewerSelecting([RoomStore.directory(for: projectPath)])
         }
-        Button("Удалить из комнаты", role: .destructive) {
+        Button("Remove from Room", role: .destructive) {
             try? RoomStore.removeAgent(project: projectPath, id: agent.id)
             store.reloadProjects()
         }
@@ -211,11 +211,11 @@ private struct ProjectLabel: View {
                 }
                 .font(.caption2)
                 .foregroundStyle(.purple)
-                .help("Агентов в комнате: \(roomCount)")
+                .help("Agents in the room: \(roomCount)")
             }
             if isOpen {
                 Circle().fill(Color.green).frame(width: 6, height: 6)
-                    .help("Открыта сессия в этом проекте")
+                    .help("A session is open in this project")
             }
         }
         .contentShape(Rectangle())
@@ -232,7 +232,7 @@ private struct ProjectLabel: View {
         }
         if markers.contains(.otherAgents) { parts.append("AGENTS.md") }
         if markers.contains(.git) { parts.append("git") }
-        if parts.isEmpty, markers.contains(.manifest) { parts.append("проект") }
+        if parts.isEmpty, markers.contains(.manifest) { parts.append("project") }
         return parts.joined(separator: " · ")
     }
 }

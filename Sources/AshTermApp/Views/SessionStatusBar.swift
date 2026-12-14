@@ -11,10 +11,10 @@ struct SessionStatusBar: View {
                 StatusBadge(status: status, message: session.attention?.message)
             }
             if !summary.agents.isEmpty {
-                Label(Format.count(summary.agents.count, "агент", "агента", "агентов"), systemImage: "sparkles")
+                Label(Format.count(summary.agents.count, "agent", "agents"), systemImage: "sparkles")
                     .foregroundStyle(.purple)
             }
-            Label(Format.count(summary.processCount, "процесс", "процесса", "процессов"),
+            Label(Format.count(summary.processCount, "process", "processes"),
                   systemImage: "square.stack.3d.up")
             Label(String(format: "%.0f%%", summary.cpuPercent), systemImage: "cpu")
             Label(Format.bytes(summary.footprintBytes), systemImage: "memorychip")
@@ -26,8 +26,8 @@ struct SessionStatusBar: View {
                 Label(Format.tokens(session.agentUsage.total) + " tok"
                       + (session.billsByAPI ? " · ≈ " + Format.dollars(session.agentCostUSD) : ""),
                       systemImage: session.billsByAPI ? "dollarsign.circle" : "number.circle")
-                    .help(session.billsByAPI ? "Токены агентов этой сессии и их стоимость по API-ценам"
-                                             : "Токены агентов этой сессии (подписка: стоимость не считается)")
+                    .help(session.billsByAPI ? "Tokens of this session's agents and their cost at API prices"
+                                             : "Tokens of this session's agents (subscription: no cost counted)")
             }
             if !summary.ports.isEmpty {
                 Label(summary.ports.map { ":" + String($0) }.joined(separator: " "), systemImage: "network")

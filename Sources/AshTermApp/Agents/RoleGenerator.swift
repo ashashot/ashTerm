@@ -10,7 +10,7 @@ enum RoleGenerator {
 
     static func generate(title: String, hint: String, icons: [String]) async throws -> RoleGeneration.Draft {
         guard let claude = AgentCatalog.path(of: "claude") else {
-            throw Failure(errorDescription: "Claude Code не найден. Установите: npm i -g @anthropic-ai/claude-code")
+            throw Failure(errorDescription: "Claude Code not found. Install it: npm i -g @anthropic-ai/claude-code")
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: claude)
@@ -49,11 +49,11 @@ enum RoleGenerator {
         try Task.checkCancellation()
 
         if process.terminationReason == .uncaughtSignal {
-            throw Failure(errorDescription: "Claude Code не ответил за 90 секунд.")
+            throw Failure(errorDescription: "Claude Code did not answer within 90 seconds.")
         }
         guard process.terminationStatus == 0, let draft = RoleGeneration.parse(answer, icons: icons) else {
             let reason = answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)
-            throw Failure(errorDescription: reason.isEmpty ? "Claude Code ничего не вернул." : "Не получилось: \(reason)")
+            throw Failure(errorDescription: reason.isEmpty ? "Claude Code returned nothing." : "It did not work: \(reason)")
         }
         return draft
     }

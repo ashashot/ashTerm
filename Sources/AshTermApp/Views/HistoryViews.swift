@@ -43,10 +43,10 @@ struct HistorySections: View {
                     HistoryRow(session: session)
                         .tag(session.id)
                         .contextMenu {
-                            Button("Открыть заново") { store.reopen(session) }
+                            Button("Reopen") { store.reopen(session) }
                             Divider()
-                            Button("Удалить из истории", role: .destructive) { store.deleteHistory(session) }
-                            Button("Стереть всю историю…", role: .destructive) { store.isConfirmingClearHistory = true }
+                            Button("Delete from History", role: .destructive) { store.deleteHistory(session) }
+                            Button("Clear All History…", role: .destructive) { store.isConfirmingClearHistory = true }
                         }
                 }
             } header: {
@@ -56,8 +56,8 @@ struct HistorySections: View {
                     Text(String(sessions.count)).foregroundStyle(.tertiary).monospacedDigit()
                 }
                 .contextMenu {
-                    Button("Свернуть всю историю") { setAll(days, expanded: false) }
-                    Button("Развернуть всю историю") { setAll(days, expanded: true) }
+                    Button("Collapse All History") { setAll(days, expanded: false) }
+                    Button("Expand All History") { setAll(days, expanded: true) }
                 }
             }
         }
@@ -98,8 +98,8 @@ struct HistorySections: View {
 
     static func title(for day: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "История · сегодня" }
-        if calendar.isDateInYesterday(day) { return "Вчера" }
+        if calendar.isDateInToday(day) { return "History · today" }
+        if calendar.isDateInYesterday(day) { return "Yesterday" }
         return Format.day(day)
     }
 }
@@ -141,19 +141,19 @@ struct HistoryDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Picker("Вид", selection: $showsTimeline) {
-                    Text("Вывод").tag(false)
-                    Text("Таймлайн").tag(true)
+                Picker("View", selection: $showsTimeline) {
+                    Text("Output").tag(false)
+                    Text("Timeline").tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
                 Spacer(minLength: 0)
                 ResumeMenu(session: session, agents: details?.agents ?? [])
-                Button("Открыть заново", systemImage: "arrow.uturn.forward") { store.reopen(session) }
+                Button("Reopen", systemImage: "arrow.uturn.forward") { store.reopen(session) }
                     .labelStyle(.titleAndIcon)
                     .fixedSize()
-                    .help("Новая сессия в папке \(Format.abbreviatePath(session.directory))")
+                    .help("New session in \(Format.abbreviatePath(session.directory))")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -167,9 +167,9 @@ struct HistoryDetailView: View {
                         ReadOnlyTextView(text: output)
                     } else {
                         ContentUnavailableView(
-                            "Вывод не сохранён",
+                            "Output was not saved",
                             systemImage: "doc.plaintext",
-                            description: Text("Сохранение вывода можно включить в настройках.")
+                            description: Text("Saving output can be turned on in Settings.")
                         )
                     }
                 } else {
@@ -194,7 +194,7 @@ private struct ResumeMenu: View {
     var body: some View {
         let resumable = agents.filter { $0.label == "Claude Code" }
         if !resumable.isEmpty {
-            Menu("Продолжить агента", systemImage: "sparkles") {
+            Menu("Resume Agent", systemImage: "sparkles") {
                 ForEach(resumable, id: \.agentSessionID) { agent in
                     Button(agent.name ?? agent.agentSessionID) {
                         store.reopen(session, command: "claude --resume \(agent.agentSessionID)")
@@ -246,10 +246,10 @@ private struct TimelineView: View {
 
     private var items: [Item] {
         var items = [Item(id: "start", date: session.startedAt, symbol: "play.circle", color: .green,
-                          title: "Сессия открыта", detail: Format.abbreviatePath(session.directory))]
+                          title: "Session opened", detail: Format.abbreviatePath(session.directory))]
         for command in details.commands {
             var detail: [String] = []
-            if let code = command.exitCode { detail.append(code == 0 ? "успешно" : "код \(code)") }
+            if let code = command.exitCode { detail.append(code == 0 ? "succeeded" : "exit code \(code)") }
             if let end = command.endedAt { detail.append(Format.duration(end.timeIntervalSince(command.startedAt))) }
             let failed = (command.exitCode ?? 0) != 0
             items.append(Item(id: "c\(command.id)", date: command.startedAt, symbol: "chevron.right",
@@ -259,16 +259,16 @@ private struct TimelineView: View {
         for agent in details.agents {
             items.append(Item(id: "a" + agent.agentSessionID, date: agent.firstSeen, symbol: "sparkles", color: .purple,
                               title: agent.label + (agent.name.map { ": " + $0 } ?? ""),
-                              detail: "\(Format.tokens(agent.usage.total)) токенов"
+                              detail: "\(Format.tokens(agent.usage.total)) tokens"
                                   + (agent.billing == .api ? " · ≈ \(Format.dollars(agent.costUSD))" : "")))
         }
         for (index, event) in details.events.enumerated() {
             let (symbol, color, title): (String, Color, String) = switch event.kind {
-            case "attention": ("bell.badge.fill", .orange, "Программа просила внимания")
-            case "agent-finished": ("checkmark.circle", .purple, "Агент закончил ход")
-            case "git-branch": ("arrow.triangle.branch", .orange, "Ветка git")
-            case "budget": ("dollarsign.circle", .red, "Превышен бюджет сессии")
-            case "agent-tool": ("hammer", .purple, "Агент: " + (event.detail?.components(separatedBy: ":").first ?? "инструмент"))
+            case "attention": ("bell.badge.fill", .orange, "A program asked for attention")
+            case "agent-finished": ("checkmark.circle", .purple, "The agent finished its turn")
+            case "git-branch": ("arrow.triangle.branch", .orange, "Git branch")
+            case "budget": ("dollarsign.circle", .red, "Session budget exceeded")
+            case "agent-tool": ("hammer", .purple, "Agent: " + (event.detail?.components(separatedBy: ":").first ?? "tool"))
             default: ("circle", .secondary, event.kind)
             }
             let detail = event.kind == "agent-tool"
@@ -277,7 +277,7 @@ private struct TimelineView: View {
             items.append(Item(id: "e\(index)", date: event.at, symbol: symbol, color: color, title: title, detail: detail))
         }
         if let end = session.endedAt {
-            items.append(Item(id: "end", date: end, symbol: "stop.circle", color: .secondary, title: "Сессия закрыта",
+            items.append(Item(id: "end", date: end, symbol: "stop.circle", color: .secondary, title: "Session closed",
                               detail: Format.duration(end.timeIntervalSince(session.startedAt))))
         }
         return items.sorted { $0.date < $1.date }
@@ -324,8 +324,8 @@ struct HistoryInspector: View {
 
     var body: some View {
         Form {
-            Section("Сессия") {
-                LabeledContent("Папка") {
+            Section("Session") {
+                LabeledContent("Folder") {
                     Button(Format.abbreviatePath(session.directory)) {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: session.directory)])
                     }
@@ -334,16 +334,16 @@ struct HistoryInspector: View {
                     .truncationMode(.head)
                 }
                 if let branch = session.gitBranch { LabeledContent("Git", value: branch) }
-                LabeledContent("Начало", value: Format.dateTime(session.startedAt))
+                LabeledContent("Started", value: Format.dateTime(session.startedAt))
                 if let end = session.endedAt {
-                    LabeledContent("Длительность", value: Format.duration(end.timeIntervalSince(session.startedAt)))
+                    LabeledContent("Duration", value: Format.duration(end.timeIntervalSince(session.startedAt)))
                 }
-                LabeledContent("Команд", value: String(details.commands.count))
+                LabeledContent("Commands", value: String(details.commands.count))
             }
-            Section("Пики ресурсов") {
+            Section("Resource Peaks") {
                 LabeledContent("CPU", value: String(format: "%.0f%%", session.cpuPeak))
-                LabeledContent("Память", value: Format.bytes(session.memoryPeak))
-                LabeledContent("Процессов", value: String(session.processPeak))
+                LabeledContent("Memory", value: Format.bytes(session.memoryPeak))
+                LabeledContent("Processes", value: String(session.processPeak))
             }
             if !details.agents.isEmpty {
                 Section {
@@ -355,35 +355,35 @@ struct HistoryInspector: View {
                                 if agent.billing == .api {
                                     Text("≈ " + Format.dollars(agent.costUSD)).fontWeight(.medium)
                                 } else {
-                                    Text("подписка").foregroundStyle(.secondary)
+                                    Text("subscription").foregroundStyle(.secondary)
                                 }
                             }
                             if let name = agent.name { Text(name).font(.caption).foregroundStyle(.secondary) }
-                            Text("\(Format.tokens(agent.usage.total)) токенов · \(agent.requests) запр. · \(agent.model ?? "?")")
+                            Text("\(Format.tokens(agent.usage.total)) tokens · \(agent.requests) req. · \(agent.model ?? "?")")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                         .contextMenu {
-                            Button("Продолжить разговор") {
+                            Button("Resume Conversation") {
                                 store.reopen(session, command: "claude --resume \(agent.agentSessionID)")
                             }
-                            Button("Копировать ID разговора") {
+                            Button("Copy Conversation ID") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(agent.agentSessionID, forType: .string)
                             }
                         }
                     }
                 } header: {
-                    Text("Агенты")
+                    Text("Agents")
                 } footer: {
                     if details.agents.contains(where: { $0.billing == .api }) {
-                        Text("Всего ≈ \(Format.dollars(session.costUSD)) по API-ценам")
+                        Text("Total ≈ \(Format.dollars(session.costUSD)) at API prices")
                     }
                 }
             }
             if !details.processes.isEmpty {
-                Section("Процессы · \(details.processes.count)") {
+                Section("Processes · \(details.processes.count)") {
                     ForEach(details.processes, id: \.identity) { process in
                         HStack {
                             Text(process.name).lineLimit(1).help(process.command)
@@ -401,7 +401,7 @@ struct HistoryInspector: View {
                 }
             }
             Section {
-                Button("Удалить из истории", role: .destructive) { store.deleteHistory(session) }
+                Button("Delete from History", role: .destructive) { store.deleteHistory(session) }
             }
         }
         .formStyle(.grouped)

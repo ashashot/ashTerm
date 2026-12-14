@@ -62,11 +62,11 @@ public enum ControlSocket {
                 connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        guard connected == 0 else { throw ControlError("ashTerm не запущен или не отвечает") }
+        guard connected == 0 else { throw ControlError("ashTerm is not running or does not respond") }
         var line = try JSONEncoder().encode(request)
         line.append(UInt8(ascii: "\n"))
         try writeAll(fd, line)
-        guard let answer = readLine(fd) else { throw ControlError("нет ответа от ashTerm") }
+        guard let answer = readLine(fd) else { throw ControlError("no answer from ashTerm") }
         return try JSONDecoder().decode(ControlResponse.self, from: answer)
     }
 

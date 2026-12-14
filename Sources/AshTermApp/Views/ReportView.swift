@@ -10,9 +10,9 @@ enum ReportPeriod: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .today: "Сегодня"
-        case .week: "7 дней"
-        case .month: "30 дней"
+        case .today: "Today"
+        case .week: "7 days"
+        case .month: "30 days"
         }
     }
 
@@ -37,14 +37,14 @@ struct ReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
-                    Picker("Период", selection: $period) {
+                    Picker("Period", selection: $period) {
                         ForEach(ReportPeriod.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
                     Spacer()
-                    Menu("Экспорт", systemImage: "square.and.arrow.up") {
+                    Menu("Export", systemImage: "square.and.arrow.up") {
                         Button("CSV…") { export(as: .commaSeparatedText) }
                         Button("JSON…") { export(as: .json) }
                     }
@@ -54,31 +54,31 @@ struct ReportView: View {
 
                 HStack(spacing: 12) {
                     if hasAPICost {
-                        StatTile(title: "Стоимость по API-ценам", value: "≈ " + Format.dollars(totalCost))
+                        StatTile(title: "Cost at API prices", value: "≈ " + Format.dollars(totalCost))
                     }
-                    StatTile(title: "Токены", value: Format.tokens(totalTokens))
-                    StatTile(title: "Сессий с агентами", value: String(Set(records.map(\.sessionID)).count))
-                    StatTile(title: "Запусков агентов", value: String(records.count))
+                    StatTile(title: "Tokens", value: Format.tokens(totalTokens))
+                    StatTile(title: "Sessions with agents", value: String(Set(records.map(\.sessionID)).count))
+                    StatTile(title: "Agent runs", value: String(records.count))
                 }
 
                 if records.isEmpty {
-                    ContentUnavailableView("Нет данных за период", systemImage: "chart.bar",
-                                           description: Text("Здесь появятся агенты, запущенные в ashTerm."))
+                    ContentUnavailableView("No data for the period", systemImage: "chart.bar",
+                                           description: Text("Agents launched in ashTerm will appear here."))
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
                     if period != .today, hasAPICost {
                         dailyChart
                     }
-                    BreakdownTable(title: "По проектам", rows: breakdown { Format.abbreviatePath($0.directory) },
+                    BreakdownTable(title: "By project", rows: breakdown { Format.abbreviatePath($0.directory) },
                                    showsCost: hasAPICost)
-                    BreakdownTable(title: "По моделям", rows: breakdown { $0.agent.model ?? "неизвестна" },
+                    BreakdownTable(title: "By model", rows: breakdown { $0.agent.model ?? "unknown" },
                                    showsCost: hasAPICost)
-                    BreakdownTable(title: hasAPICost ? "Самые дорогие сессии" : "Самые затратные сессии",
+                    BreakdownTable(title: hasAPICost ? "Most expensive sessions" : "Heaviest sessions",
                                    rows: Array(breakdown { $0.sessionName }.prefix(10)), showsCost: hasAPICost)
                 }
 
-                Text(hasAPICost ? "Стоимость рассчитана по ценам Claude API для запусков через API-ключ. Запуски по подписке учтены только в токенах."
-                                : "Claude Code работает по подписке, поэтому стоимость за токены не считается.")
+                Text(hasAPICost ? "Cost is computed at Claude API prices for runs with an API key. Subscription runs count only in tokens."
+                                : "Claude Code runs on a subscription, so no per-token cost is counted.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -130,15 +130,15 @@ struct ReportView: View {
 
     private var dailyChart: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Стоимость по дням").font(.headline)
+            Text("Cost by day").font(.headline)
             Chart {
                 ForEach(dailyCosts, id: \.day) { item in
-                    BarMark(x: .value("День", item.day, unit: .day), y: .value("$", item.cost), width: .ratio(0.6))
+                    BarMark(x: .value("Day", item.day, unit: .day), y: .value("$", item.cost), width: .ratio(0.6))
                         .foregroundStyle(Color.accentColor)
                         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
                 }
                 if let selectedDay, let item = dailyCosts.first(where: { Calendar.current.isDate($0.day, inSameDayAs: selectedDay) }) {
-                    RuleMark(x: .value("День", item.day, unit: .day))
+                    RuleMark(x: .value("Day", item.day, unit: .day))
                         .foregroundStyle(.secondary.opacity(0.3))
                         .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
                             VStack(spacing: 2) {
@@ -238,8 +238,8 @@ private struct BreakdownTable: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 GridRow {
                     Text("").gridColumnAlignment(.leading)
-                    Text("Запусков").gridColumnAlignment(.trailing)
-                    Text("Токены").gridColumnAlignment(.trailing)
+                    Text("Runs").gridColumnAlignment(.trailing)
+                    Text("Tokens").gridColumnAlignment(.trailing)
                     if showsCost { Text("≈ $").gridColumnAlignment(.trailing) }
                 }
                 .font(.caption)

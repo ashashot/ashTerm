@@ -11,17 +11,17 @@ struct SessionSidebar: View {
         @Bindable var store = store
         List(selection: $store.sidebarSelection) {
             if !store.sessions.isEmpty {
-                Section("Активные · \(store.tabs.count)", isExpanded: $activeExpanded) {
+                Section("Active · \(store.tabs.count)", isExpanded: $activeExpanded) {
                     ForEach(store.tabs) { session in
                         SessionRow(session: session, panes: store.panes(ofTab: session.id))
                             .tag(session.id)
                             .contextMenu {
-                                Button("Новая сессия в этой папке") {
+                                Button("New Session in This Folder") {
                                     store.newSession(in: session.summary.workingDirectory ?? session.workingDirectory)
                                 }
-                                Button("Завершить все процессы…") { store.requestStopJobs(inTab: session) }
+                                Button("Terminate All Processes…") { store.requestStopJobs(inTab: session) }
                                 Divider()
-                                Button("Закрыть сессию") { store.requestCloseTab(session) }
+                                Button("Close Session") { store.requestCloseTab(session) }
                             }
                     }
                 }
@@ -36,15 +36,15 @@ struct SessionSidebar: View {
                 Button {
                     store.newSessionFromCurrent()
                 } label: {
-                    Label("Новая сессия", systemImage: "plus")
+                    Label("New Session", systemImage: "plus")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if showHistory {
-                    Button("Стереть историю", systemImage: "trash") {
+                    Button("Clear History", systemImage: "trash") {
                         store.isConfirmingClearHistory = true
                     }
                     .labelStyle(.iconOnly)
-                    .help("Стереть историю сессий")
+                    .help("Clear session history")
                     .disabled(store.history.isEmpty)
                 }
             }
@@ -79,7 +79,7 @@ private struct SessionRow: View {
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 5)
                         .background(.quaternary, in: Capsule())
-                        .help(Format.count(panes.count, "панель", "панели", "панелей"))
+                        .help(Format.count(panes.count, "pane", "panes"))
                 }
             }
             if let detail = label.detail {
@@ -153,9 +153,9 @@ struct StatusBadge: View {
 
     private var title: String {
         switch status {
-        case .working: "работает"
-        case .waitingForInput: "ждёт задания"
-        case .needsAttention: "ждёт вас"
+        case .working: "working"
+        case .waitingForInput: "waiting for a task"
+        case .needsAttention: "waiting for you"
         }
     }
 
@@ -177,8 +177,8 @@ struct StatusBadge: View {
 }
 
 enum Format {
-    /// The interface is Russian, so dates are too, whatever the system language is.
-    static let locale = Locale(identifier: "ru_RU")
+    /// The interface is English, so dates are too, whatever the system language is.
+    static let locale = Locale(identifier: "en_US")
 
     /// 15:55:36
     static func time(_ date: Date) -> String {
@@ -190,22 +190,22 @@ enum Format {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
     }
 
-    /// 12 окт. 2026 г., 15:55
+    /// Oct 12, 2026 at 3:55 PM
     static func dateTime(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale))
     }
 
-    /// «15 часов назад», «вчера»
+    /// "15 hours ago", "yesterday"
     static func relative(_ date: Date) -> String {
         date.formatted(Date.RelativeFormatStyle(presentation: .named, locale: locale))
     }
 
-    /// 12 окт.
+    /// Oct 12
     static func dayMonth(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(locale: locale).day().month(.abbreviated))
     }
 
-    /// 12 октября, or 12 октября 2025 for another year.
+    /// October 12, or October 12, 2025 for another year.
     static func day(_ date: Date) -> String {
         let sameYear = Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year)
         return date.formatted(Date.FormatStyle(locale: locale).day().month(.wide).year(sameYear ? .omitted : .defaultDigits))
@@ -239,7 +239,7 @@ enum Format {
         if git.ahead > 0 { parts.append("↑\(git.ahead)") }
         if git.behind > 0 { parts.append("↓\(git.behind)") }
         let changed = git.staged + git.modified + git.untracked + git.conflicted
-        if changed > 0 { parts.append("\(changed) изм.") }
+        if changed > 0 { parts.append("\(changed) changed") }
         return parts.joined(separator: " ")
     }
 
@@ -249,12 +249,9 @@ enum Format {
             .joined(separator: " · ")
     }
 
-    /// Russian plural: 1 процесс, 2 процесса, 5 процессов.
-    static func count(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
-        let mod10 = n % 10, mod100 = n % 100
-        let word = mod10 == 1 && mod100 != 11 ? one
-            : (2...4).contains(mod10) && !(12...14).contains(mod100) ? few : many
-        return "\(n) \(word)"
+    /// 1 process, 2 processes.
+    static func count(_ n: Int, _ one: String, _ many: String) -> String {
+        "\(n) \(n == 1 ? one : many)"
     }
 
     static func duration(_ seconds: TimeInterval) -> String {
@@ -276,7 +273,7 @@ enum Format {
 
     static func historySummary(_ session: HistorySession) -> String {
         var parts = [timeRange(session)]
-        if session.commandCount > 0 { parts.append(count(session.commandCount, "команда", "команды", "команд")) }
+        if session.commandCount > 0 { parts.append(count(session.commandCount, "command", "commands")) }
         if session.tokens > 0 {
             parts.append(session.costUSD > 0 ? dollars(session.costUSD) : tokens(session.tokens) + " tok")
         }

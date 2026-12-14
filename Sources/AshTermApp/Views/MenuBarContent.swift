@@ -9,36 +9,36 @@ struct MenuBarContent: View {
     var body: some View {
         let tabs = store.tabs
         if tabs.isEmpty {
-            Text("Нет открытых сессий")
+            Text("No open sessions")
         }
         ForEach(tabs) { tab in
             Button(title(for: tab)) { show(tab) }
         }
         Divider()
         if store.todaySpendUSD > 0 {
-            Text("Сегодня ≈ \(Format.dollars(store.todaySpendUSD)) по API-ценам")
+            Text("Today ≈ \(Format.dollars(store.todaySpendUSD)) at API prices")
             Divider()
         }
-        Button("Новая сессия") {
+        Button("New Session") {
             NSApp.activate()
             store.newSessionFromCurrent()
         }
-        Button("Запустить Claude Code") {
+        Button("Launch Claude Code") {
             NSApp.activate()
             store.quickLaunch(AgentCatalog.defaultPreset)
         }
-        Button("Отчёт о расходах…") {
+        Button("Spending Report…") {
             NSApp.activate()
             openWindow(id: "report")
         }
         Divider()
-        Button("Выйти из ashTerm") { NSApp.terminate(nil) }
+        Button("Quit ashTerm") { NSApp.terminate(nil) }
     }
 
     private func title(for tab: TerminalSession) -> String {
         let panes = store.panes(ofTab: tab.id)
         var parts = [panes.lazy.map { store.label(for: $0) }.first { $0.detail != nil }?.title ?? tab.displayName]
-        let order: [(SessionStatus, String)] = [(.needsAttention, "ждёт вас"), (.waitingForInput, "ждёт задания"), (.working, "работает")]
+        let order: [(SessionStatus, String)] = [(.needsAttention, "waiting for you"), (.waitingForInput, "waiting for a task"), (.working, "working")]
         if let status = order.first(where: { item in panes.contains { $0.status == item.0 } }) {
             parts.append(status.1)
         }

@@ -83,7 +83,7 @@ extension SessionStore {
 
     func appoint(_ agent: RoomAgent, project: String) {
         changeRoster(project) { try RoomStore.update(project: project) { $0.appoint(agent) } }
-        tell(agent, "Тебя назначили руководителем комнаты. Подробности: ashterm team")
+        tell(agent, "You were appointed the lead of the room. Details: ashterm team")
     }
 
     /// Starts elections where a room has lost its lead, and finishes the ones ready to be counted.
@@ -108,7 +108,7 @@ extension SessionStore {
             return
         }
         for agent in voters {
-            tell(agent, "Идут выборы руководителя комнаты. Посмотри команду: ashterm team — и проголосуй: ashterm vote <имя>.")
+            tell(agent, "An election of the room lead is running. Look at the team: ashterm team, then vote: ashterm vote <name>.")
         }
     }
 
@@ -126,7 +126,7 @@ extension SessionStore {
             do {
                 try RoomStore.update(project: project) { $0.appoint(lead) }
                 rooms[project] = RoomStore.load(project: project)
-                tell(lead, "Команда выбрала тебя руководителем комнаты «\(room.name)». Подробности: ashterm team")
+                tell(lead, "The team chose you to lead the room “\(room.name)”. Details: ashterm team")
             } catch {
                 roomError = error.localizedDescription
             }
@@ -168,7 +168,7 @@ extension SessionStore {
             try RoomStore.send(project: project, from: nil, to: agents, text: text)
             reloadChat(project)
             for agent in agents {
-                tell(agent, "\(Self.mailNote) от пользователя: прочитай командой ashterm inbox и ответь командой ashterm msg user \"<ответ>\".")
+                tell(agent, "\(Self.mailNote) from the user: read it with ashterm inbox and answer with ashterm msg user \"<answer>\".")
             }
             roomError = nil
         } catch {
@@ -204,7 +204,7 @@ extension SessionStore {
         }.first
         guard let (project, agentID) = found, let roster = RoomStore.load(project: project),
               let caller = roster.agents.first(where: { $0.id == agentID })
-        else { return refuse("эта сессия — не агент комнаты") }
+        else { return refuse("this session is not a room agent") }
 
         func agent(named name: String?) -> RoomAgent? {
             roster.agents.first { $0.name == RoomStore.sanitize(name ?? "") }
@@ -218,68 +218,68 @@ extension SessionStore {
                 pendingNotes[caller.id]?.removeAll { $0.hasPrefix(Self.mailNote) }
                 let mail = try RoomStore.unread(project: project, agent: caller, all: request.text == "--all")
                 rooms[project] = RoomStore.load(project: project)
-                return ControlResponse(ok: true, message: mail.isEmpty ? "Новых писем нет." : mail)
+                return ControlResponse(ok: true, message: mail.isEmpty ? "No new mail." : mail)
             case .msg:
                 let title = role(id: caller.roleID)?.title
                 if RoomStore.sanitize(request.target ?? "") == ChatMessage.userName {
                     try RoomStore.send(project: project, from: caller, fromTitle: title, to: [], text: request.text)
                     reloadChat(project)
                     notifyReply(from: caller, project: project, text: request.text)
-                    return ControlResponse(ok: true, message: "Отправлено пользователю.")
+                    return ControlResponse(ok: true, message: "Sent to the user.")
                 }
-                guard let recipient = agent(named: request.target) else { return refuse("нет агента «\(request.target ?? "")»") }
+                guard let recipient = agent(named: request.target) else { return refuse("no agent “\(request.target ?? "")”") }
                 guard roster.canSend(from: caller, to: recipient) else {
-                    return refuse("«\(recipient.name)» в другой комнате: между комнатами пишет только руководитель руководителю")
+                    return refuse("“\(recipient.name)” is in another room: only a lead writes to a lead across rooms")
                 }
                 try RoomStore.send(project: project, from: caller, fromTitle: title, to: [recipient], text: request.text)
                 reloadChat(project)
-                tell(recipient, "\(Self.mailNote) от \(caller.name): прочитай командой ashterm inbox.")
-                return ControlResponse(ok: true, message: "Отправлено: \(recipient.name).")
+                tell(recipient, "\(Self.mailNote) from \(caller.name): read it with ashterm inbox.")
+                return ControlResponse(ok: true, message: "Sent: \(recipient.name).")
             case .vote:
-                guard roster.room(of: caller)?.isElecting == true else { return refuse("выборы сейчас не идут") }
+                guard roster.room(of: caller)?.isElecting == true else { return refuse("no election is running") }
                 guard let candidate = agent(named: request.target),
                       roster.roomID(of: candidate) == roster.roomID(of: caller)
-                else { return refuse("голосовать можно за агента своей комнаты") }
+                else { return refuse("you can only vote for an agent of your room") }
                 try RoomStore.update(project: project) { $0.vote(by: caller.id, for: candidate.id) }
                 rooms[project] = RoomStore.load(project: project)
                 settleElections(project)
-                return ControlResponse(ok: true, message: "Голос принят: \(candidate.name).")
+                return ControlResponse(ok: true, message: "Vote accepted: \(candidate.name).")
             case .status:
                 let lead = roster.lead(of: roster.roomID(of: caller))
-                guard lead == nil || lead?.id == caller.id else { return refuse("статус проекта пишет руководитель: \(lead?.name ?? "")") }
+                guard lead == nil || lead?.id == caller.id else { return refuse("the lead writes the project status: \(lead?.name ?? "")") }
                 var state = ProjectState.load(project: project)
                 state.note = .init(text: String(request.text.prefix(500)), author: caller.name)
                 try state.save(project: project)
-                return ControlResponse(ok: true, message: "Статус проекта обновлён.")
+                return ControlResponse(ok: true, message: "Project status updated.")
             case .notify, .name, .run:
-                return refuse("неизвестная команда")
+                return refuse("unknown command")
             }
         } catch {
             return refuse(error.localizedDescription)
         }
     }
 
-    private static let mailNote = "Тебе письмо"
+    private static let mailNote = "You have mail"
 
     private func team(_ roster: Roster, caller: RoomAgent) -> String {
         let own = roster.roomID(of: caller)
         func line(_ agent: RoomAgent) -> String {
             var parts = [role(id: agent.roleID)?.title ?? agent.roleID]
-            if roster.isLead(agent) { parts.append("руководитель") }
-            if roster.isPaused(agent) { parts.append("на паузе") }
-            if agent.id == caller.id { parts.append("это ты") }
+            if roster.isLead(agent) { parts.append("lead") }
+            if roster.isPaused(agent) { parts.append("paused") }
+            if agent.id == caller.id { parts.append("this is you") }
             return "- \(agent.name) — \(parts.joined(separator: ", "))"
         }
-        var lines = ["Твоя комната «\(roster.room(of: caller)?.name ?? "")»:"]
+        var lines = ["Your room “\(roster.room(of: caller)?.name ?? "")”:"]
         lines += roster.agents(in: own).map(line)
         if roster.room(of: caller)?.isElecting == true {
-            lines.append("Идут выборы руководителя: ashterm vote <имя>.")
+            lines.append("An election of the lead is running: ashterm vote <name>.")
         }
         let others = roster.rooms.filter { $0.id != own }.compactMap { room in
-            roster.lead(of: room.id).map { "- \($0.name) — руководитель комнаты «\(room.name)»" }
+            roster.lead(of: room.id).map { "- \($0.name) — lead of the room “\(room.name)”" }
         }
         if roster.isLead(caller), !others.isEmpty {
-            lines.append("Тебе как руководителю можно писать:")
+            lines.append("As a lead you may also write to:")
             lines += others
         }
         return lines.joined(separator: "\n")

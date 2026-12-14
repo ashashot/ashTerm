@@ -57,8 +57,8 @@ enum ThemeLibrary {
 
     static func system(_ scheme: ColorScheme) -> TerminalPalette {
         scheme == .dark
-            ? TerminalPalette(id: systemID, name: "Системная", background: RGB(0x1E1E21), foreground: RGB(0xE6E6E6))
-            : TerminalPalette(id: systemID, name: "Системная", background: RGB(0xFFFFFF), foreground: RGB(0x1A1A1A))
+            ? TerminalPalette(id: systemID, name: "System", background: RGB(0x1E1E21), foreground: RGB(0xE6E6E6))
+            : TerminalPalette(id: systemID, name: "System", background: RGB(0xFFFFFF), foreground: RGB(0x1A1A1A))
     }
 
     static var importedDirectory: URL {
@@ -114,9 +114,9 @@ enum CursorShape: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .block: "Блок"
-        case .bar: "Вертикальная черта"
-        case .underline: "Подчёркивание"
+        case .block: "Block"
+        case .bar: "Vertical bar"
+        case .underline: "Underline"
         }
     }
 

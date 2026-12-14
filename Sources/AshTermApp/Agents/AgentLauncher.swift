@@ -7,7 +7,7 @@ enum AgentFamily: String, CaseIterable {
     var title: String {
         switch self {
         case .claude: "Claude Code"
-        case .local: "Локальные модели"
+        case .local: "Local models"
         case .openAI: "OpenAI"
         case .google: "Google"
         }
@@ -51,7 +51,7 @@ struct AgentPreset: Identifiable, Hashable {
                 // Gemini has no way to add to its system prompt, so the role opens the conversation.
                 let task = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 promptPrefix = file
-                prompt = "\n\n" + (task.isEmpty ? "Прими эту роль, коротко подтверди и жди задания." : "Первое задание: " + task)
+                prompt = "\n\n" + (task.isEmpty ? "Take on this role, confirm briefly and wait for tasks." : "First task: " + task)
             }
         }
         let arguments = [arguments, executable == "claude" ? Self.limitsArgument : nil]
@@ -98,10 +98,10 @@ struct AgentPreset: Identifiable, Hashable {
     /// What stops this preset from working right now, if anything.
     var problem: String? {
         if !AgentCatalog.isInstalled(executable) {
-            return "`\(executable)` не найден. Установите: \(installHint)"
+            return "`\(executable)` not found. Install it: \(installHint)"
         }
         if usesLocalModel, LocalModels.model.isEmpty {
-            return "Выберите модель локального сервера."
+            return "Choose a model of the local server."
         }
         return nil
     }
@@ -212,22 +212,22 @@ enum AgentInstructions {
 enum AgentCatalog {
     static let presets: [AgentPreset] = [
         AgentPreset(id: "claude", title: "Claude Code", executable: "claude", command: "claude"),
-        AgentPreset(id: "claude-continue", title: "Claude Code — продолжить последний разговор",
+        AgentPreset(id: "claude-continue", title: "Claude Code — continue the last conversation",
                     executable: "claude", command: "claude --continue", acceptsPrompt: false),
-        AgentPreset(id: "claude-resume", title: "Claude Code — выбрать разговор",
+        AgentPreset(id: "claude-resume", title: "Claude Code — choose a conversation",
                     executable: "claude", command: "claude --resume", acceptsPrompt: false),
-        AgentPreset(id: "claude-skip-permissions", title: "Claude Code — без подтверждений",
+        AgentPreset(id: "claude-skip-permissions", title: "Claude Code — skip permissions",
                     executable: "claude", command: "claude --dangerously-skip-permissions"),
-        AgentPreset(id: "claude-local", title: "Claude Code — локальная модель", family: .local,
+        AgentPreset(id: "claude-local", title: "Claude Code — local model", family: .local,
                     executable: "claude", command: "claude", usesLocalModel: true),
-        AgentPreset(id: "claude-local-continue", title: "Claude Code — локальная модель, продолжить", family: .local,
+        AgentPreset(id: "claude-local-continue", title: "Claude Code — local model, continue", family: .local,
                     executable: "claude", command: "claude --continue", acceptsPrompt: false, usesLocalModel: true),
         AgentPreset(id: "codex", title: "Codex", family: .openAI, executable: "codex", command: "codex",
                     installHint: "npm i -g @openai/codex"),
-        AgentPreset(id: "codex-resume", title: "Codex — продолжить последний разговор", family: .openAI,
+        AgentPreset(id: "codex-resume", title: "Codex — continue the last conversation", family: .openAI,
                     executable: "codex", command: "codex resume --last", acceptsPrompt: false,
                     installHint: "npm i -g @openai/codex"),
-        AgentPreset(id: "codex-local", title: "Codex — локальная модель", family: .local, executable: "codex",
+        AgentPreset(id: "codex-local", title: "Codex — local model", family: .local, executable: "codex",
                     command: "codex", usesLocalModel: true, installHint: "npm i -g @openai/codex"),
         AgentPreset(id: "gemini", title: "Gemini CLI", family: .google, executable: "gemini", command: "gemini",
                     promptFlag: "-i", installHint: "npm i -g @google/gemini-cli"),
@@ -298,7 +298,7 @@ enum ProjectTemplate: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .empty: "Пустой"
+        case .empty: "Empty"
         case .swiftPackage: "Swift Package"
         case .node: "Node.js"
         case .python: "Python"
@@ -356,10 +356,10 @@ enum ProjectError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .emptyName: "Введите название проекта."
-        case .invalidName: "Название не может содержать «/» или начинаться с точки."
-        case .notEmpty(let path): "Папка \(path) уже существует и не пуста."
-        case .gitFailed: "Не удалось выполнить git init."
+        case .emptyName: "Enter a project name."
+        case .invalidName: "The name cannot contain “/” or start with a dot."
+        case .notEmpty(let path): "The folder \(path) already exists and is not empty."
+        case .gitFailed: "git init failed."
         }
     }
 }

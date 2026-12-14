@@ -267,7 +267,7 @@ public struct ClaudeTranscriptReader: Sendable {
                 return value.count > 500 ? String(value.prefix(500)) + "…" : value
             }
         }
-        if let todos = input["todos"] as? [Any] { return "\(todos.count) задач" }
+        if let todos = input["todos"] as? [Any] { return "\(todos.count) tasks" }
         return ""
     }
 

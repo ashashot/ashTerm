@@ -26,6 +26,7 @@
 		B00C1E0000000000000000A2 /* ProjectRoomSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */; };
 		0A2A555914C6DCBB20DA7041 /* ProjectDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */; };
 		B00C1E0000000000000000B2 /* ProjectChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000B1 /* ProjectChatView.swift */; };
+		B00C1E0000000000000000C2 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000C1 /* DesignTokens.swift */; };
 		3E70A3DA1E558929FB99C31B /* RolesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B85195446C50643F7B365E /* RolesView.swift */; };
 		B00C1E0000000000000000A4 /* RoleLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000A3 /* RoleLauncher.swift */; };
 		690B0F3E567F88601739DD0B /* RoleGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B3581B2CD5980DCF04EA4E /* RoleGenerator.swift */; };
@@ -82,6 +83,7 @@
 		B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRoomSheet.swift; sourceTree = "<group>"; };
 		1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDashboard.swift; sourceTree = "<group>"; };
 		B00C1E0000000000000000B1 /* ProjectChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectChatView.swift; sourceTree = "<group>"; };
+		B00C1E0000000000000000C1 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 		03B85195446C50643F7B365E /* RolesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolesView.swift; sourceTree = "<group>"; };
 		B00C1E0000000000000000A3 /* RoleLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleLauncher.swift; sourceTree = "<group>"; };
 		80B3581B2CD5980DCF04EA4E /* RoleGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleGenerator.swift; sourceTree = "<group>"; };
@@ -188,11 +190,20 @@
 			children = (
 				F9A7049DB07E675B3035F606 /* AshTermApp.swift */,
 				2149A65A4B43A90A42DA54E7 /* Agents */,
+				B00C1E0000000000000000C3 /* Design */,
 				E16B6ED11102200972D95207 /* Sessions */,
 				7F0EAB9F1382FBC5F235F8DD /* Terminal */,
 				1811DC0FDBD2429AD58216BF /* Views */,
 			);
 			path = AshTermApp;
+			sourceTree = "<group>";
+		};
+		B00C1E0000000000000000C3 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				B00C1E0000000000000000C1 /* DesignTokens.swift */,
+			);
+			path = Design;
 			sourceTree = "<group>";
 		};
 		CCF59BD2CE4C0AF6DFA51977 /* Sources */ = {
@@ -366,6 +377,7 @@
 				B500B4A5E593D0EC6874AAF1 /* Appearance.swift in Sources */,
 				4B70836E2851BA8EBF773155 /* AshTermApp.swift in Sources */,
 				67E6EA78E221B69CBEF00149 /* AshTerminalView.swift in Sources */,
+				B00C1E0000000000000000C2 /* DesignTokens.swift in Sources */,
 				AE455AA0A540FC6AC8E58EE1 /* HistoryRecorder.swift in Sources */,
 				B9D125D189AF0DDF21A1AE00 /* HistoryViews.swift in Sources */,
 				D2BF4B2FD0A23309E00B1BCC /* LaunchSheets.swift in Sources */,

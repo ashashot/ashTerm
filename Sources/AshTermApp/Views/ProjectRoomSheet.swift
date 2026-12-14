@@ -310,14 +310,7 @@ struct RoomStatusBadge: View {
     }
 
     private var color: Color {
-        switch activity {
-        case .working: .green
-        case .waitingForTask: .purple
-        case .needsAttention: .orange
-        case .paused: .yellow
-        case .idle: .secondary
-        case .closed: Color(nsColor: .tertiaryLabelColor)
-        }
+        DesignTokens.color(of: activity)
     }
 }
 

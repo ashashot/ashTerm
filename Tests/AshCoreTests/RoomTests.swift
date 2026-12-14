@@ -440,3 +440,16 @@ private func tempProject() throws -> String {
         #expect(RoomStore.uniqueName(project: project, base: "User") == "user-2")
     }
 }
+
+// MARK: - Idle agents
+
+@Suite struct IdleHeuristicTests {
+    @Test func waitsOnlyWhenQuietUntouchedAndNotAsked() {
+        #expect(IdleHeuristic.isWaiting(screen: "› Ask Codex", sinceOutput: 6, sinceInput: 60))
+        #expect(!IdleHeuristic.isWaiting(screen: "› Ask Codex", sinceOutput: 1, sinceInput: 60))
+        #expect(!IdleHeuristic.isWaiting(screen: "› Ask Codex", sinceOutput: 6, sinceInput: 10))
+        #expect(!IdleHeuristic.isWaiting(screen: "Would you like to run the following command?",
+                                         sinceOutput: 60, sinceInput: 60))
+        #expect(!IdleHeuristic.isWaiting(screen: "Allow once", sinceOutput: 60, sinceInput: 60))
+    }
+}

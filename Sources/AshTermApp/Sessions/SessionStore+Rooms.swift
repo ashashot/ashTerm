@@ -190,7 +190,7 @@ extension SessionStore {
     private func isReadyForInput(_ agent: RoomAgent, in session: TerminalSession) -> Bool {
         switch activity(of: agent) {
         case .waitingForTask: true
-        case .needsAttention: session.summary.agentInfos.contains(where: \.isIdle)
+        case .needsAttention: session.summary.agentInfos.contains(where: \.isIdle) || session.guessedActivity == .waitingForInput
         default: false
         }
     }

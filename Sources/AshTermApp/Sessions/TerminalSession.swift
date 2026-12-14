@@ -22,6 +22,8 @@ final class TerminalSession: Identifiable {
     private(set) var shellPID: Int32?
     private(set) var isRunning = false
     var summary = SessionSummary()
+    /// What an agent that reports no status (Codex, Gemini CLI) seems to be doing.
+    private(set) var guessedActivity: AgentActivity?
     /// Every process of the session is stopped: its room agent is paused.
     var isFrozen = false {
         didSet { terminalView.isFrozen = isFrozen }
@@ -98,7 +100,11 @@ final class TerminalSession: Identifiable {
         let live = summary.agentInfos
         if live.contains(where: { $0.activity == .waitingForInput }) { return .waitingForInput }
         if live.contains(where: { $0.activity == .working }) { return .working }
-        return nil
+        switch guessedActivity {
+        case .waitingForInput: return .waitingForInput
+        case .working: return .working
+        default: return nil
+        }
     }
 
     func runCommand(_ command: String) {
@@ -241,6 +247,8 @@ final class TerminalSession: Identifiable {
                 onEvent?(self, .agentFinishedTurn(agent))
             }
         }
+        let guessed = guessActivity()
+        if guessed != guessedActivity { guessedActivity = guessed }
         let sample = ResourceSample(
             sequence: (history.last?.sequence ?? -1) + 1,
             cpuPercent: summary.cpuPercent,
@@ -248,6 +256,16 @@ final class TerminalSession: Identifiable {
         )
         history.append(sample)
         if history.count > Self.historyCapacity { history.removeFirst(history.count - Self.historyCapacity) }
+    }
+
+    private func guessActivity() -> AgentActivity? {
+        guard summary.agentInfos.isEmpty,
+              summary.agents.contains(where: { ["Codex", "Gemini CLI"].contains($0.label) }) else { return nil }
+        let now = Date()
+        let waiting = IdleHeuristic.isWaiting(screen: terminalView.screenText,
+                                              sinceOutput: now.timeIntervalSince(terminalView.lastOutputAt),
+                                              sinceInput: now.timeIntervalSince(terminalView.lastInputAt))
+        return waiting ? .waitingForInput : .working
     }
 
     fileprivate func processDidExit() {

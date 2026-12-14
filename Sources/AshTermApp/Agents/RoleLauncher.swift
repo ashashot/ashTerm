@@ -17,10 +17,53 @@ enum RoleLauncher {
         return instructionsDirectory.appendingPathComponent("\(hash)-\(agentName).md")
     }
 
+    /// The mail commands room agents may run without asking.
+    private static let mailCommands = ["msg", "team", "inbox", "vote", "status"]
+
+    /// What a room agent needs on its command line so it can use the mail.
+    static func roomArguments(for preset: AgentPreset) throws -> String {
+        switch preset.executable {
+        case "codex": codexArguments
+        case "gemini": try geminiArguments()
+        default: claudeArguments
+        }
+    }
+
+    /// Codex's sandbox blocks every socket. This profile is the workspace sandbox plus the app's
+    /// socket only: the network proxy keeps the internet closed, as it is by default. The shared
+    /// background server is off, or commands would not run in this session and mail would not
+    /// know who writes.
+    private static var codexArguments: String {
+        let settings = [
+            "default_permissions=\"ashterm\"",
+            "permissions.ashterm.extends=\":workspace\"",
+            "permissions.ashterm.network.enabled=true",
+            "permissions.ashterm.network.unix_sockets={\"\(ControlSocket.path)\"=\"allow\"}",
+            "features.network_proxy=true",
+        ]
+        return (["--no-daemon"] + settings.map { "-c " + Shell.quote($0) }).joined(separator: " ")
+    }
+
+    private static func geminiArguments() throws -> String {
+        let url = instructionsDirectory.appendingPathComponent("gemini-mail-policy.toml")
+        let prefixes = mailCommands.map { "\"ashterm \($0)\"" }.joined(separator: ", ")
+        let policy = """
+        [[rule]]
+        toolName = "run_shell_command"
+        commandPrefix = [\(prefixes)]
+        decision = "allow"
+        priority = 100
+
+        """
+        try FileManager.default.createDirectory(at: instructionsDirectory, withIntermediateDirectories: true)
+        try policy.write(to: url, atomically: true, encoding: .utf8)
+        return "--policy " + Shell.quote(url.path)
+    }
+
     /// Lets room agents use the mail without asking, and closes Claude Code's own session
     /// messaging, which would go around the room rules.
-    static var roomArguments: String {
-        let allowed = ["msg", "team", "inbox", "vote", "status"].map { "Bash(ashterm \($0):*)" }.joined(separator: ",")
+    private static var claudeArguments: String {
+        let allowed = mailCommands.map { "Bash(ashterm \($0):*)" }.joined(separator: ",")
         // `=` keeps these list options from swallowing the first prompt that follows.
         return "--allowedTools=\(Shell.quote(allowed)) --disallowedTools=SendMessage,ListAgents"
     }

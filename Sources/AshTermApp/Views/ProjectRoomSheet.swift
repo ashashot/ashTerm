@@ -26,8 +26,10 @@ struct AddAgentSheet: View {
     private var role: AgentRole { store.role(id: roleID) ?? RoleCatalog.builtin[0] }
     private var preset: AgentPreset { AgentCatalog.preset(id: presetID) ?? AgentCatalog.defaultPreset }
 
-    /// Roles travel with `--append-system-prompt`, which only Claude Code understands.
-    private let roomPresets = ["claude", "claude-skip-permissions", "claude-local"].compactMap { AgentCatalog.preset(id: $0) }
+    private let roomPresets = ["claude", "claude-skip-permissions", "claude-local", "codex", "codex-local", "gemini"]
+        .compactMap { AgentCatalog.preset(id: $0) }
+
+    private var isClaude: Bool { preset.executable == "claude" }
 
     var body: some View {
         Form {
@@ -54,7 +56,7 @@ struct AddAgentSheet: View {
                 Picker("Агент", selection: $presetID) {
                     ForEach(roomPresets) { Text($0.title).tag($0.id) }
                 }
-                if !preset.usesLocalModel {
+                if !preset.usesLocalModel, isClaude {
                     Picker("Модель", selection: $model) {
                         Text("По умолчанию").tag("")
                         Text("sonnet").tag("sonnet")
@@ -62,6 +64,9 @@ struct AddAgentSheet: View {
                         Text("haiku").tag("haiku")
                     }
                     .help("Модель Claude Code для этой роли. «По умолчанию» — модель вашего плана.")
+                } else if !preset.usesLocalModel {
+                    TextField("Model", text: $model, prompt: Text("Default"))
+                        .help("Model name passed to \(preset.toolName). Leave empty for its default.")
                 }
                 TextField("Имя агента", text: $agentName, prompt: Text(role.id))
                     .help("Как агент называется в комнате; по нему лежит его почта .ashterm/inbox/<имя>.md")
@@ -92,6 +97,7 @@ struct AddAgentSheet: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: presetID) { _, _ in fillModel() }
         .frame(width: 560)
         .navigationTitle("Новый агент · \(URL(fileURLWithPath: projectPath).lastPathComponent)")
         .toolbar {
@@ -122,7 +128,12 @@ struct AddAgentSheet: View {
         if agentName.isEmpty || store.roles.contains(where: { $0.id == agentName }) {
             agentName = role.id
         }
-        model = role.suggestedModel ?? ""
+        fillModel()
+    }
+
+    /// Roles suggest Claude models, which mean nothing to other agents.
+    private func fillModel() {
+        model = isClaude ? role.suggestedModel ?? "" : ""
     }
 
     /// The chosen role may have been edited or deleted.
@@ -144,10 +155,10 @@ struct AddAgentSheet: View {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)
             }
             let command = preset.command(prompt: prompt, model: model, instructions: instructions,
-                                         arguments: RoleLauncher.roomArguments)
+                                         arguments: try RoleLauncher.roomArguments(for: preset))
             let session = store.launch(command: command, in: target)
             _ = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: preset.id,
-                                       model: preset.usesLocalModel ? nil : (model.isEmpty ? nil : model),
+                                       model: preset.usesLocalModel ? LocalModels.model : (model.isEmpty ? nil : model),
                                        worktree: useWorktree, directory: target,
                                        sessionID: session.id,
                                        task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,

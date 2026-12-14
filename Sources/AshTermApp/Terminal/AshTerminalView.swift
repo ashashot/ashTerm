@@ -11,6 +11,21 @@ final class AshTerminalView: LocalProcessTerminalView {
     var onFocus: (() -> Void)?
     /// Input typed into a paused session would run all at once on resume, so it is refused.
     var isFrozen = false
+    /// When the program last printed and the user last typed, to tell an idle agent.
+    private(set) var lastOutputAt = Date()
+    private(set) var lastInputAt = Date.distantPast
+
+    override func dataReceived(slice: ArraySlice<UInt8>) {
+        lastOutputAt = Date()
+        super.dataReceived(slice: slice)
+    }
+
+    /// The text visible on the screen right now.
+    var screenText: String {
+        let terminal = getTerminal()
+        return (0..<terminal.rows).compactMap { terminal.getLine(row: $0)?.translateToString(trimRight: true) }
+            .joined(separator: "\n")
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -53,6 +68,7 @@ final class AshTerminalView: LocalProcessTerminalView {
             return
         }
         super.send(source: source, data: data)
+        lastInputAt = Date()
         onUserInput?()
     }
 

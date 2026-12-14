@@ -27,7 +27,7 @@ struct AgentPreset: Identifiable, Hashable {
     /// Flag before the first prompt when a bare argument means something else:
     /// `gemini "…"` answers once and exits, `gemini -i "…"` stays interactive.
     var promptFlag: String?
-    /// Claude Code pointed at a local server (Ollama, LM Studio) instead of Anthropic.
+    /// Claude Code or Codex pointed at a local server (Ollama, LM Studio).
     var usesLocalModel = false
     /// Shown when the executable is not found.
     var installHint: String = "npm i -g @anthropic-ai/claude-code"
@@ -39,13 +39,32 @@ struct AgentPreset: Identifiable, Hashable {
                  arguments: String? = nil) -> String {
         var base = AgentInstructions.apply(to: command, executable: executable,
                                            instructions: instructions ?? AgentInstructions.global)
+        var prompt = prompt
+        var promptPrefix = ""
+        // Codex and Gemini only get instructions written for them, i.e. a room role.
+        if let instructions, base.hasPrefix(executable) {
+            let file = "\"$(cat \(Shell.quote(instructions.fileURL.path)))\""
+            if executable == "codex" {
+                base = executable + " -c \"developer_instructions=$(cat \(Shell.quote(instructions.fileURL.path)))\""
+                    + base.dropFirst(executable.count)
+            } else if executable == "gemini" {
+                // Gemini has no way to add to its system prompt, so the role opens the conversation.
+                let task = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                promptPrefix = file
+                prompt = "\n\n" + (task.isEmpty ? "Прими эту роль, коротко подтверди и жди задания." : "Первое задание: " + task)
+            }
+        }
         let arguments = [arguments, executable == "claude" ? Self.limitsArgument : nil]
             .compactMap(\.self).joined(separator: " ")
         if !arguments.isEmpty, base.hasPrefix(executable) {
             base = executable + " " + arguments + base.dropFirst(executable.count)
         }
         if usesLocalModel {
-            base = LocalModels.environmentPrefix + base
+            if executable == "codex" {
+                base += " --oss --local-provider " + LocalModels.codexProvider
+            } else {
+                base = LocalModels.environmentPrefix + base
+            }
             if !LocalModels.model.isEmpty { base += " --model " + Shell.quote(LocalModels.model) }
         } else if let model, !model.trimmingCharacters(in: .whitespaces).isEmpty {
             base += " --model " + Shell.quote(model)
@@ -53,7 +72,7 @@ struct AgentPreset: Identifiable, Hashable {
         guard acceptsPrompt, let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return base
         }
-        return base + " " + (promptFlag.map { $0 + " " } ?? "") + Shell.quote(prompt)
+        return base + " " + (promptFlag.map { $0 + " " } ?? "") + promptPrefix + Shell.quote(prompt)
     }
 
     /// Puts `ashterm statusline` in front of the user's status line, so the app learns the
@@ -88,7 +107,7 @@ struct AgentPreset: Identifiable, Hashable {
     }
 }
 
-/// Claude Code against a local model server speaking the Anthropic Messages API:
+/// Claude Code or Codex against a local model server. Claude Code needs the Anthropic Messages API:
 /// Ollama (0.14+, port 11434) or LM Studio (0.4+, port 1234). Settings → Agents.
 enum LocalModels {
     static let defaultServer = "http://localhost:11434"
@@ -97,6 +116,11 @@ enum LocalModels {
         let value = (UserDefaults.standard.string(forKey: Preferences.localModelServer) ?? "")
             .trimmingCharacters(in: .whitespaces)
         return value.isEmpty ? defaultServer : value
+    }
+
+    /// Codex knows its local providers by name and reaches them at their standard addresses.
+    static var codexProvider: String {
+        server.contains(":1234") ? "lmstudio" : "ollama"
     }
 
     static var model: String {
@@ -203,6 +227,8 @@ enum AgentCatalog {
         AgentPreset(id: "codex-resume", title: "Codex — продолжить последний разговор", family: .openAI,
                     executable: "codex", command: "codex resume --last", acceptsPrompt: false,
                     installHint: "npm i -g @openai/codex"),
+        AgentPreset(id: "codex-local", title: "Codex — локальная модель", family: .local, executable: "codex",
+                    command: "codex", usesLocalModel: true, installHint: "npm i -g @openai/codex"),
         AgentPreset(id: "gemini", title: "Gemini CLI", family: .google, executable: "gemini", command: "gemini",
                     promptFlag: "-i", installHint: "npm i -g @google/gemini-cli"),
     ]

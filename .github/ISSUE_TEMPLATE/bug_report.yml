@@ -1,0 +1,35 @@
+name: Bug report
+description: Report something that is not working
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what actually happened.
+      placeholder: Describe the steps and the actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Terminal output
+      description: Paste the relevant output if any.
+      render: shell
+    validations:
+      required: false
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "e.g. 27.0"
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: ashTerm build
+      description: Commit hash or how you built it (Xcode / build-app.sh).
+    validations:
+      required: false

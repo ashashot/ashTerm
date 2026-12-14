@@ -71,6 +71,7 @@ enum RoomActivity: Equatable {
     /// The agent runs but has no task: it waits for the next one.
     case waitingForTask
     case needsAttention
+    case paused
     /// The session lives but the agent in it has exited.
     case idle
     case closed
@@ -259,7 +260,7 @@ final class SessionStore {
 
     /// Whether a command can be typed into the active session: only its shell is running.
     var canRunInActiveSession: Bool {
-        guard let selected, selected.isRunning else { return false }
+        guard let selected, selected.isRunning, !selected.isFrozen else { return false }
         return selected.summary.jobs.isEmpty
     }
 
@@ -305,6 +306,7 @@ final class SessionStore {
     /// What the agent of a room is doing; drives the dot and the label in the UI.
     func activity(of agent: RoomAgent) -> RoomActivity {
         guard let session = session(for: agent) else { return .closed }
+        if session.isFrozen { return .paused }
         guard !session.summary.jobs.isEmpty else { return .idle }
         switch session.status {
         case .needsAttention: return .needsAttention
@@ -540,6 +542,8 @@ final class SessionStore {
     @discardableResult
     private func terminate(_ session: TerminalSession, includingShell: Bool) async -> [ProcessIdentity] {
         guard let shell = session.shellPID else { return [] }
+        // A stopped process cannot handle the request to quit.
+        thaw(session)
         var members = await monitor.members(shell: shell, sid: session.id)
         if includingShell {
             session.hangUp()
@@ -553,6 +557,11 @@ final class SessionStore {
                   survivors.count, session.id, survivors.map { String($0.pid) }.joined(separator: ", "))
         }
         return survivors
+    }
+
+    func membersOf(_ session: TerminalSession) async -> [ProcessIdentity] {
+        guard let shell = session.shellPID else { return [] }
+        return await monitor.members(shell: shell, sid: session.id)
     }
 
     private func handleSpawn(_ process: SpawnedProcess) {

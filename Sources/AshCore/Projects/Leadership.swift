@@ -6,9 +6,21 @@ extension Roster {
         rooms.first { $0.id == roomID(of: agent) }
     }
 
-    /// The elected or appointed lead; an agent alone in its room leads it.
-    public func lead(of roomID: String) -> RoomAgent? {
+    /// Whether the agent or its whole room is paused.
+    public func isPaused(_ agent: RoomAgent) -> Bool {
+        agent.isPaused == true || room(of: agent)?.isPaused == true
+    }
+
+    /// Agents able to act. In a fully paused room nobody is, and leadership stays as it was.
+    private func candidates(in roomID: String) -> [RoomAgent] {
         let members = agents(in: roomID)
+        let active = members.filter { !isPaused($0) }
+        return active.isEmpty ? members : active
+    }
+
+    /// The elected or appointed lead; an agent alone in its room, or the only one not paused, leads it.
+    public func lead(of roomID: String) -> RoomAgent? {
+        let members = candidates(in: roomID)
         if members.count == 1 { return members[0] }
         guard let leadID = rooms.first(where: { $0.id == roomID })?.leadID else { return nil }
         return members.first { $0.id == leadID }
@@ -29,7 +41,7 @@ extension Roster {
     public func needsElection(in roomID: String) -> Bool {
         guard let room = rooms.first(where: { $0.id == roomID }), room.isElecting != true else { return false }
         let staffed = rooms.filter { !agents(in: $0.id).isEmpty }.count
-        return staffed > 1 && agents(in: roomID).count > 1 && lead(of: roomID) == nil
+        return staffed > 1 && candidates(in: roomID).count > 1 && lead(of: roomID) == nil
     }
 
     public mutating func startElection(in roomID: String) {

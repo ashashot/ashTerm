@@ -79,6 +79,12 @@ struct ProjectDashboard: View {
                     .textSelection(.enabled)
             }
             Spacer()
+            if !roster.agents.isEmpty {
+                let allPaused = roster.rooms.allSatisfy { $0.isPaused == true }
+                Button(allPaused ? "Продолжить всё" : "Пауза всем", systemImage: allPaused ? "play.fill" : "pause.fill") {
+                    store.setPaused(!allPaused, project: projectPath)
+                }
+            }
             Button("Новая комната", systemImage: "plus.rectangle.on.rectangle") {
                 roomName = ""
                 naming = .new
@@ -195,7 +201,8 @@ struct ProjectDashboard: View {
     private func roomCard(_ room: Room) -> some View {
         let agents = roster.agents(in: room.id)
         let working = agents.filter { store.activity(of: $0) == .working }.count
-        let title = room.isElecting == true ? "\(room.name) · выбирают руководителя" : working > 0 ? "\(room.name) · работают: \(working)" : room.name
+        let paused = room.isPaused == true
+        let title = paused ? "\(room.name) · на паузе" : room.isElecting == true ? "\(room.name) · выбирают руководителя" : working > 0 ? "\(room.name) · работают: \(working)" : room.name
         return DashboardCard(title: title, icon: "person.2") {
             if agents.isEmpty {
                 Text("В комнате пока никого.").foregroundStyle(.secondary)
@@ -211,6 +218,11 @@ struct ProjectDashboard: View {
                 if agents.count > 1 {
                     Button("Выбрать руководителя") { store.startElection(in: room.id, project: projectPath) }
                         .help("Агенты комнаты проголосуют; это расходует немного токенов")
+                }
+                if !agents.isEmpty || paused {
+                    Button(paused ? "Продолжить" : "Пауза комнаты", systemImage: paused ? "play.fill" : "pause.fill") {
+                        store.setPaused(!paused, room: room, project: projectPath)
+                    }
                 }
                 Spacer()
                 Button("Переименовать", systemImage: "pencil") {

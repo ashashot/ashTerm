@@ -4,6 +4,80 @@ import Foundation
 /// Mail between room agents and the election of room leads. Everything goes through the app,
 /// which knows which agent sits in which session and so who may write to whom.
 extension SessionStore {
+    // MARK: Pause
+
+    func setPaused(_ paused: Bool, agent: RoomAgent, project: String) {
+        changeRoster(project) {
+            try RoomStore.update(project: project) { roster in
+                if let index = roster.agents.firstIndex(where: { $0.id == agent.id }) { roster.agents[index].isPaused = paused }
+            }
+        }
+        applyPause(project)
+    }
+
+    /// Pauses or resumes whole rooms; with no room given, every room of the project.
+    func setPaused(_ paused: Bool, room: Room? = nil, project: String) {
+        changeRoster(project) {
+            try RoomStore.update(project: project) { roster in
+                for index in roster.rooms.indices where room == nil || roster.rooms[index].id == room?.id {
+                    roster.rooms[index].isPaused = paused
+                }
+                // "Resume all" also wakes agents paused one by one.
+                if !paused, room == nil {
+                    for index in roster.agents.indices { roster.agents[index].isPaused = false }
+                }
+            }
+        }
+        applyPause(project)
+    }
+
+    /// Makes the sessions match the roster.
+    private func applyPause(_ project: String) {
+        guard let roster = rooms[project] else { return }
+        for agent in roster.agents {
+            guard let session = session(for: agent) else { continue }
+            if roster.isPaused(agent) {
+                freeze(session)
+            } else {
+                thaw(session)
+            }
+        }
+    }
+
+    /// Stops every process of the session, so the agent spends nothing and later carries on
+    /// from the same place. The shell is stopped first and woken last: it never sees its
+    /// program stop, so it keeps it in the foreground.
+    private func freeze(_ session: TerminalSession) {
+        guard !session.isFrozen, let shell = session.shellPID else { return }
+        session.isFrozen = true
+        session.shellIsStopped = kill(shell, SIGSTOP) == 0
+        // The flag and the shell change at once, so a resume right after cannot be overtaken.
+        Task {
+            // A process may start another while the rest are being stopped, so look again.
+            for _ in 0..<4 {
+                let members = await membersOf(session)
+                guard session.isFrozen else { return }
+                let new = members.filter { $0.pid != shell && !session.frozenProcesses.contains($0) }
+                if new.isEmpty { break }
+                for process in new {
+                    ProcessSignaler.send(SIGSTOP, to: process)
+                    session.frozenProcesses.append(process)
+                }
+            }
+        }
+    }
+
+    func thaw(_ session: TerminalSession) {
+        guard session.isFrozen else { return }
+        for process in session.frozenProcesses.reversed() {
+            ProcessSignaler.send(SIGCONT, to: process)
+        }
+        if session.shellIsStopped, let shell = session.shellPID { kill(shell, SIGCONT) }
+        session.frozenProcesses = []
+        session.shellIsStopped = false
+        session.isFrozen = false
+    }
+
     // MARK: Leads
 
     func appoint(_ agent: RoomAgent, project: String) {
@@ -38,7 +112,7 @@ extension SessionStore {
     }
 
     private func canVote(_ agent: RoomAgent) -> Bool {
-        guard let session = session(for: agent) else { return false }
+        guard let session = session(for: agent), !session.isFrozen else { return false }
         // A session whose agent has quit stays open; a fresh one has not started the agent yet.
         return !session.summary.jobs.isEmpty || Date().timeIntervalSince(session.startedAt) < 60
     }
@@ -144,6 +218,7 @@ extension SessionStore {
         func line(_ agent: RoomAgent) -> String {
             var parts = [role(id: agent.roleID)?.title ?? agent.roleID]
             if roster.isLead(agent) { parts.append("руководитель") }
+            if roster.isPaused(agent) { parts.append("на паузе") }
             if agent.id == caller.id { parts.append("это ты") }
             return "- \(agent.name) — \(parts.joined(separator: ", "))"
         }

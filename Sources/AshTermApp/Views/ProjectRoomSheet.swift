@@ -19,6 +19,10 @@ struct AddAgentSheet: View {
 
     @State private var managingRoles = false
 
+    private var roomIsPaused: Bool {
+        store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.isPaused == true
+    }
+
     private var role: AgentRole { store.role(id: roleID) ?? RoleCatalog.builtin[0] }
     private var preset: AgentPreset { AgentCatalog.preset(id: presetID) ?? AgentCatalog.defaultPreset }
 
@@ -72,6 +76,10 @@ struct AddAgentSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 AgentPresetOptions(preset: preset)
+                if roomIsPaused {
+                    Label("Комната на паузе — снимите паузу, чтобы добавить агента.", systemImage: "pause.circle")
+                        .foregroundStyle(.orange)
+                }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red)
@@ -90,6 +98,8 @@ struct AddAgentSheet: View {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Добавить и запустить") { add() }
+                    .disabled(roomIsPaused)
+                    .help(roomIsPaused ? "Комната на паузе: сначала снимите паузу" : "")
             }
         }
         .sheet(isPresented: $managingRoles, onDismiss: rolesChanged) {
@@ -195,6 +205,15 @@ struct RoomAgentRow: View {
                 .buttonStyle(.borderless)
                 .disabled(store.session(for: agent) == nil)
                 .help(store.session(for: agent) == nil ? "Сессия агента закрыта" : "Перейти к сессии агента")
+            let pausedAlone = agent.isPaused == true
+            let pausedWithRoom = store.rooms[projectPath]?.room(of: agent)?.isPaused == true
+            Button(pausedAlone ? "Продолжить" : "Пауза", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
+                store.setPaused(!pausedAlone, agent: agent, project: projectPath)
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .disabled(pausedWithRoom || store.session(for: agent) == nil)
+            .help(pausedWithRoom ? "На паузе вся комната" : pausedAlone ? "Продолжить работу" : "Поставить на паузу: процессы замрут, токены не тратятся")
             Button("Назначить руководителем", systemImage: "star") { store.appoint(agent, project: projectPath) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -243,6 +262,7 @@ struct RoomStatusBadge: View {
         case .working: "работает"
         case .waitingForTask: "ждёт задания"
         case .needsAttention: "ждёт вас"
+        case .paused: "на паузе"
         case .idle: "простой"
         case .closed: "сессия закрыта"
         }
@@ -253,6 +273,7 @@ struct RoomStatusBadge: View {
         case .working: "circle.dotted.circle"
         case .waitingForTask: "checkmark.circle"
         case .needsAttention: "bell.badge.fill"
+        case .paused: "pause.circle.fill"
         case .idle: "pause.circle"
         case .closed: "xmark.circle"
         }
@@ -263,6 +284,7 @@ struct RoomStatusBadge: View {
         case .working: .green
         case .waitingForTask: .purple
         case .needsAttention: .orange
+        case .paused: .yellow
         case .idle: .secondary
         case .closed: Color(nsColor: .tertiaryLabelColor)
         }
@@ -286,7 +308,7 @@ struct RoomTaskSheet: View {
     /// A task can only reach an agent that is still running in its session.
     private var canSend: Bool {
         guard let session else { return false }
-        return !session.summary.jobs.isEmpty
+        return !session.summary.jobs.isEmpty && !session.isFrozen
     }
 
     var body: some View {

@@ -341,3 +341,28 @@ private func tempProject() throws -> String {
         #expect(try RoomStore.unread(project: project, agent: current(), all: true).contains("первое"))
     }
 }
+
+@Suite struct PauseTests {
+    private func agent(_ name: String, room: String) -> RoomAgent {
+        RoomAgent(id: name, name: name, roleID: "qa", presetID: "claude", directory: "/p", roomID: room)
+    }
+
+    @Test func aPausedLeadIsReplacedButAPausedRoomKeepsIts() {
+        var roster = Roster(rooms: [Room(id: "a", name: "A"), Room(id: "b", name: "B")],
+                            agents: [agent("a1", room: "a"), agent("a2", room: "a"), agent("a3", room: "a"), agent("b1", room: "b")])
+        roster.appoint(roster.agents[0])
+
+        roster.rooms[0].isPaused = true
+        #expect(roster.isPaused(roster.agents[1]))
+        #expect(roster.lead(of: "a")?.id == "a1")
+        #expect(!roster.needsElection(in: "a"))
+
+        roster.rooms[0].isPaused = false
+        roster.agents[0].isPaused = true
+        #expect(roster.lead(of: "a") == nil)
+        #expect(roster.needsElection(in: "a"))
+
+        roster.agents[1].isPaused = true
+        #expect(roster.lead(of: "a")?.id == "a3")
+    }
+}

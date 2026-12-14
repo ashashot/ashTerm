@@ -24,6 +24,8 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     public var vote: String?
     /// How much of its mailbox the agent has already read, in characters.
     public var inboxRead: Int?
+    /// Paused on its own; a paused room pauses its agents as well.
+    public var isPaused: Bool?
 
     public init(id: String = UUID().uuidString, name: String, roleID: String, presetID: String,
                 model: String? = nil, startedAt: Date = Date(), worktree: Bool = false, directory: String,
@@ -54,6 +56,7 @@ public struct Room: Identifiable, Codable, Sendable, Hashable {
     public var leadID: String?
     /// Whether the agents are choosing a lead right now.
     public var isElecting: Bool?
+    public var isPaused: Bool?
 
     public init(id: String = String(UUID().uuidString.prefix(8)).lowercased(), name: String) {
         self.id = id

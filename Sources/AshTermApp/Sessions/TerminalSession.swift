@@ -22,6 +22,12 @@ final class TerminalSession: Identifiable {
     private(set) var shellPID: Int32?
     private(set) var isRunning = false
     var summary = SessionSummary()
+    /// Every process of the session is stopped: its room agent is paused.
+    var isFrozen = false {
+        didSet { terminalView.isFrozen = isFrozen }
+    }
+    @ObservationIgnored var frozenProcesses: [ProcessIdentity] = []
+    @ObservationIgnored var shellIsStopped = false
     /// Set when a program rang the bell or sent a notification; cleared when the user types.
     private(set) var attention: Attention?
     /// Every agent seen in this session, including ones that already exited, so totals
@@ -96,12 +102,14 @@ final class TerminalSession: Identifiable {
     }
 
     func runCommand(_ command: String) {
+        guard !isFrozen else { return }
         terminalView.send(txt: command + "\r")
     }
 
     /// Types a line into the program in the session and presses Return separately: a text ending
     /// in a newline that arrives at once is taken for a paste and not sent.
     func submit(_ text: String) {
+        guard !isFrozen else { return }
         terminalView.send(txt: text)
         Task {
             try? await Task.sleep(for: .milliseconds(300))

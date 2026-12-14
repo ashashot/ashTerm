@@ -9,6 +9,8 @@ final class AshTerminalView: LocalProcessTerminalView {
     var onUserInput: (() -> Void)?
     var onShellEvent: ((ShellEvent) -> Void)?
     var onFocus: (() -> Void)?
+    /// Input typed into a paused session would run all at once on resume, so it is refused.
+    var isFrozen = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -46,6 +48,10 @@ final class AshTerminalView: LocalProcessTerminalView {
     }
 
     override func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        guard !isFrozen else {
+            NSSound.beep()
+            return
+        }
         super.send(source: source, data: data)
         onUserInput?()
     }

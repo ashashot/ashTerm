@@ -1,6 +1,9 @@
 .build/
 .swiftpm/
 *.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+xcuserdata/
 DerivedData/
 .DS_Store
 build/
+.ashterm/

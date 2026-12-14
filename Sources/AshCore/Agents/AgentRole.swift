@@ -4,15 +4,15 @@ import Foundation
 /// system prompt at launch, so the user never has to write them by hand again.
 public struct AgentRole: Identifiable, Codable, Sendable, Hashable {
     public let id: String
-    public let title: String
+    public var title: String
     /// One line for the picker.
-    public let summary: String
+    public var summary: String
     /// SF Symbol name for the role.
-    public let icon: String
+    public var icon: String
     /// Standing instructions for the agent playing this role.
-    public let instructions: String
+    public var instructions: String
     /// The model the role works best on ("sonnet", "opus", "haiku"); nil — any will do.
-    public let suggestedModel: String?
+    public var suggestedModel: String?
 
     public init(id: String, title: String, icon: String, summary: String, suggestedModel: String? = nil,
                 instructions: String) {

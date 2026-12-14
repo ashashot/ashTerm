@@ -203,3 +203,45 @@ private func tempProject() throws -> String {
         #expect(RoomStore.readInbox(project: project, agent: "backend") != nil)
     }
 }
+// MARK: - Role store
+
+@Suite struct RoleStoreTests {
+    private func store() throws -> RoleStore {
+        RoleStore(url: URL(fileURLWithPath: try tempProject()).appendingPathComponent("roles.json"))
+    }
+
+    @Test func keepsOwnRolesAndEditsOfBuiltinOnes() throws {
+        let store = try store()
+        #expect(store.all() == RoleCatalog.builtin)
+
+        var backend = try #require(RoleCatalog.role(id: "backend"))
+        backend.summary = "Только API"
+        try store.save(backend)
+        let own = AgentRole(id: store.freeID(for: "Дизайнер"), title: "Дизайнер", icon: "paintbrush",
+                            summary: "Макеты", instructions: "Делай макеты.")
+        try store.save(own)
+
+        #expect(store.all().count == RoleCatalog.builtin.count + 1)
+        #expect(store.all().first { $0.id == "backend" }?.summary == "Только API")
+        #expect(store.all().last == own)
+
+        try store.remove(id: "backend")
+        try store.remove(id: own.id)
+        #expect(store.all() == RoleCatalog.builtin)
+    }
+
+    @Test func newRolesGetFreeIDs() throws {
+        let store = try store()
+        #expect(store.freeID(for: "Backend") == "backend-2")
+        #expect(store.freeID(for: "  ") == "role")
+    }
+
+    @Test func brokenFileIsKeptAside() throws {
+        let store = try store()
+        try "not json".write(to: store.url, atomically: true, encoding: .utf8)
+        #expect(store.all() == RoleCatalog.builtin)
+        try store.save(AgentRole(id: "x", title: "X", icon: "star", summary: "x", instructions: "x"))
+        let backup = store.url.appendingPathExtension("broken")
+        #expect(try String(contentsOf: backup, encoding: .utf8) == "not json")
+    }
+}

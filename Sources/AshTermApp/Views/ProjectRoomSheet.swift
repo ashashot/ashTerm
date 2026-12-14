@@ -19,7 +19,9 @@ struct ProjectRoomSheet: View {
     @State private var branch = "agent/" + Date().formatted(.verbatim("\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)", timeZone: .current, calendar: .current))
     @State private var error: String?
 
-    private var role: AgentRole { RoleCatalog.role(id: roleID) ?? RoleCatalog.builtin[0] }
+    @State private var managingRoles = false
+
+    private var role: AgentRole { store.role(id: roleID) ?? RoleCatalog.builtin[0] }
     private var preset: AgentPreset { AgentCatalog.preset(id: presetID) ?? AgentCatalog.defaultPreset }
 
     /// Roles travel with `--append-system-prompt`, which only Claude Code understands.
@@ -44,14 +46,19 @@ struct ProjectRoomSheet: View {
             }
             Section("Новый агент") {
                 Picker("Роль", selection: $roleID) {
-                    ForEach(RoleCatalog.builtin) { role in
+                    ForEach(store.roles) { role in
                         Label(role.title, systemImage: role.icon).tag(role.id)
                     }
                 }
                 .onChange(of: roleID) { _, _ in fillRoleDefaults() }
-                Text(role.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text(role.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Управление ролями…") { managingRoles = true }
+                        .buttonStyle(.link)
+                }
                 Picker("Агент", selection: $presetID) {
                     ForEach(roomPresets) { Text($0.title).tag($0.id) }
                 }
@@ -97,6 +104,16 @@ struct ProjectRoomSheet: View {
                 Button("Добавить и запустить") { add() }
             }
         }
+        .sheet(isPresented: $managingRoles, onDismiss: rolesChanged) {
+            NavigationStack {
+                RolesView()
+                    .frame(width: 560, height: 540)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Готово") { managingRoles = false } }
+                    }
+            }
+            .environment(store)
+        }
         .onAppear {
             room = RoomStore.load(project: projectPath)
             fillRoleDefaults()
@@ -105,10 +122,16 @@ struct ProjectRoomSheet: View {
 
     /// A fresh role brings its name and model; a hand-typed name stays.
     private func fillRoleDefaults() {
-        if agentName.isEmpty || RoleCatalog.builtin.contains(where: { $0.id == agentName }) {
+        if agentName.isEmpty || store.roles.contains(where: { $0.id == agentName }) {
             agentName = role.id
         }
         model = role.suggestedModel ?? ""
+    }
+
+    /// The chosen role may have been edited or deleted.
+    private func rolesChanged() {
+        if store.role(id: roleID) == nil { roleID = RoleCatalog.builtin[0].id }
+        fillRoleDefaults()
     }
 
     private func add() {
@@ -157,7 +180,7 @@ struct RoomAgentRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: RoleCatalog.role(id: agent.roleID)?.icon ?? "cpu")
+            Image(systemName: store.role(id: agent.roleID)?.icon ?? "cpu")
                 .foregroundStyle(.purple)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
@@ -202,7 +225,7 @@ struct RoomAgentRow: View {
     }
 
     private var detail: String {
-        var parts = [RoleCatalog.role(id: agent.roleID)?.title ?? agent.roleID]
+        var parts = [store.role(id: agent.roleID)?.title ?? agent.roleID]
         if let model = agent.model, !model.isEmpty { parts.append(model) }
         if let task = agent.task, !task.isEmpty { parts.append("делает: \(task)") }
         return parts.joined(separator: " · ")
@@ -281,7 +304,7 @@ struct RoomTaskSheet: View {
         Form {
             if let agent {
                 LabeledContent("Агент", value: agent.name)
-                LabeledContent("Роль", value: RoleCatalog.role(id: agent.roleID)?.title ?? agent.roleID)
+                LabeledContent("Роль", value: store.role(id: agent.roleID)?.title ?? agent.roleID)
                 RoomStatusBadge(activity: store.activity(of: agent))
             }
             TextField("Задание", text: $task,

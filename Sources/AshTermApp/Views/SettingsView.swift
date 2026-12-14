@@ -9,6 +9,9 @@ struct SettingsView: View {
                 .tabItem { Label("Терминал", systemImage: "terminal") }
             AgentSettings()
                 .tabItem { Label("Агенты", systemImage: "sparkles") }
+            RolesView()
+                .frame(height: 560)
+                .tabItem { Label("Роли", systemImage: "person.2") }
             HistorySettings()
                 .tabItem { Label("История", systemImage: "clock.arrow.circlepath") }
         }

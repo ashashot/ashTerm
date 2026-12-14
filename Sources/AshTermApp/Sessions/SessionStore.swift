@@ -96,6 +96,9 @@ final class SessionStore {
     private(set) var projects: [ProjectNode] = []
     /// Rooms of the projects that have one, by folder; refreshed with the scan.
     private(set) var rooms: [String: Room] = [:]
+    @ObservationIgnored let roleStore = RoleStore(url: HistoryRecorder.supportDirectory.appendingPathComponent("roles.json"))
+    /// Built-in roles with the user's edits, and the user's own.
+    private(set) var roles: [AgentRole] = []
     /// Where "New project" creates the folder when started from a group.
     var newProjectParent: String?
     /// Preset the launch sheet opens with, when a quick launch needs a choice first.
@@ -164,6 +167,7 @@ final class SessionStore {
         Notifier.shared.onOpenSession = { [weak self] id in
             if self?.sessions.contains(where: { $0.id == id }) == true { self?.selectedID = id }
         }
+        roles = roleStore.all()
         let restored = restoreSessions()
         // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in a session of its own.
         let initialCommand = ProcessInfo.processInfo.environment["ASHTERM_INITIAL_COMMAND"]
@@ -299,6 +303,22 @@ final class SessionStore {
         case .waitingForInput: return .waitingForTask
         case .working, nil: return .working
         }
+    }
+
+    // MARK: Roles
+
+    func role(id: String) -> AgentRole? {
+        roles.first { $0.id == id }
+    }
+
+    func saveRole(_ role: AgentRole) throws {
+        try roleStore.save(role)
+        roles = roleStore.all()
+    }
+
+    func removeRole(id: String) throws {
+        try roleStore.remove(id: id)
+        roles = roleStore.all()
     }
 
     // MARK: Projects

@@ -146,7 +146,7 @@ private struct RoomAgentSidebarRow: View {
             if let session { store.sidebarSelection = session.id }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: RoleCatalog.role(id: agent.roleID)?.icon ?? "cpu")
+                Image(systemName: store.role(id: agent.roleID)?.icon ?? "cpu")
                     .foregroundStyle(.purple)
                     .frame(width: 14)
                 VStack(alignment: .leading, spacing: 1) {
@@ -172,7 +172,7 @@ private struct RoomAgentSidebarRow: View {
         var parts: [String] = []
         if let task = agent.task, !task.isEmpty { parts.append(task) }
         if let model = agent.model, !model.isEmpty { parts.append(model) }
-        if parts.isEmpty { parts.append(RoleCatalog.role(id: agent.roleID)?.title ?? agent.roleID) }
+        if parts.isEmpty { parts.append(store.role(id: agent.roleID)?.title ?? agent.roleID) }
         return parts.joined(separator: " · ")
     }
 

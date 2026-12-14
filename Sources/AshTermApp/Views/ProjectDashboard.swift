@@ -40,12 +40,16 @@ struct ProjectDashboard: View {
                 if let error = error ?? store.roomError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)],
-                          alignment: .leading, spacing: 14) {
-                    statusCard
-                    gitCard
-                    budgetCard
-                    limitsCard
+                // Two by two: cards of a row share its height.
+                Grid(horizontalSpacing: 14, verticalSpacing: 14) {
+                    GridRow {
+                        statusCard
+                        gitCard
+                    }
+                    GridRow {
+                        budgetCard
+                        limitsCard
+                    }
                 }
                 ForEach(roster.rooms) { roomCard($0) }
                 sessionsCard
@@ -192,8 +196,13 @@ struct ProjectDashboard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            TextField("Бюджет на месяц, $", value: budgetBinding, format: .number.precision(.fractionLength(0...2)),
-                      prompt: Text("без бюджета"))
+            HStack {
+                Text("Бюджет на месяц, $")
+                TextField("Бюджет на месяц, $", value: budgetBinding, format: .number.precision(.fractionLength(0...2)),
+                          prompt: Text("без бюджета"))
+                    .labelsHidden()
+                    .frame(maxWidth: 110)
+            }
             Text("Всего за время проекта: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) токенов")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -413,7 +422,7 @@ struct DashboardCard<Content: View>: View {
             content
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
     }
 }

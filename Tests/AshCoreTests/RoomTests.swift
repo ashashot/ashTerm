@@ -245,3 +245,32 @@ private func tempProject() throws -> String {
         #expect(try String(contentsOf: backup, encoding: .utf8) == "not json")
     }
 }
+
+// MARK: - Several rooms
+
+@Suite struct RoomsTests {
+    @Test func oldRostersGetTheMainRoom() throws {
+        let json = #"{"agents":[{"id":"x","name":"a","roleID":"qa","presetID":"claude","startedAt":0,"worktree":false,"directory":"/p"}],"updatedAt":0}"#
+        let roster = try JSONDecoder().decode(Roster.self, from: Data(json.utf8))
+        #expect(roster.rooms == [.main])
+        #expect(roster.agents(in: Room.mainID).count == 1)
+    }
+
+    @Test func removingARoomRemovesItsAgentsButNeverTheLastRoom() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        _ = try RoomStore.addAgent(project: project, name: "a", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: project)
+        let room = try RoomStore.addRoom(project: project, name: "Front")
+        _ = try RoomStore.addAgent(project: project, name: "b", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: project, roomID: room.id)
+        try RoomStore.renameRoom(project: project, id: room.id, name: "Web")
+        #expect(RoomStore.load(project: project)?.rooms.map(\.name) == ["Основная", "Web"])
+
+        try RoomStore.removeRoom(project: project, id: room.id)
+        try RoomStore.removeRoom(project: project, id: Room.mainID)
+        let roster = try #require(RoomStore.load(project: project))
+        #expect(roster.rooms.map(\.id) == [Room.mainID])
+        #expect(roster.agents.map(\.name) == ["a"])
+    }
+}

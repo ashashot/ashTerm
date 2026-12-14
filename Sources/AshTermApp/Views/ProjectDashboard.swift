@@ -13,15 +13,30 @@ struct ProjectDashboard: View {
     @State private var allTime = ProjectSpend()
     @State private var loaded = false
     @State private var error: String?
+    @State private var removing: Removal?
+    @State private var naming: RoomName?
+    @State private var roomName = ""
+
+    /// What the confirmation dialog is about to remove.
+    private enum Removal {
+        case agent(RoomAgent)
+        case room(Room)
+    }
+
+    /// The room being named: a new one, or an existing one.
+    private enum RoomName {
+        case new
+        case rename(Room)
+    }
 
     private var name: String { URL(fileURLWithPath: projectPath).lastPathComponent }
-    private var room: Room? { store.rooms[projectPath] }
+    private var roster: Roster { store.rooms[projectPath] ?? Roster() }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if let error {
+                if let error = error ?? store.roomError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)],
@@ -30,7 +45,7 @@ struct ProjectDashboard: View {
                     gitCard
                     budgetCard
                 }
-                roomCard
+                ForEach(roster.rooms) { roomCard($0) }
                 sessionsCard
             }
             .padding(20)
@@ -39,6 +54,17 @@ struct ProjectDashboard: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .task { await refreshLoop() }
+        .confirmationDialog(removalTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Удалить и завершить сессии", role: .destructive) { confirmRemoval() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Всё, что запущено в сессиях агентов, будет завершено. Файлы проекта и worktree останутся.")
+        }
+        .alert(namingTitle, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+            TextField("Название комнаты", text: $roomName)
+            Button("Сохранить") { saveRoomName() }
+            Button("Отмена", role: .cancel) {}
+        }
     }
 
     // MARK: Header
@@ -53,6 +79,10 @@ struct ProjectDashboard: View {
                     .textSelection(.enabled)
             }
             Spacer()
+            Button("Новая комната", systemImage: "plus.rectangle.on.rectangle") {
+                roomName = ""
+                naming = .new
+            }
             Menu {
                 if let resume = AgentCatalog.preset(id: "claude-continue") {
                     Button("Продолжить последний разговор") { store.quickLaunch(resume, in: projectPath) }
@@ -162,17 +192,72 @@ struct ProjectDashboard: View {
         }
     }
 
-    private var roomCard: some View {
-        DashboardCard(title: "Агенты", icon: "person.2") {
-            if let room, !room.agents.isEmpty {
-                ForEach(room.agents) { agent in
-                    RoomAgentRow(agent: agent, projectPath: projectPath) { remove(agent) }
-                    if agent.id != room.agents.last?.id { Divider() }
-                }
-            } else {
-                Text("Агентов с ролями пока нет.").foregroundStyle(.secondary)
+    private func roomCard(_ room: Room) -> some View {
+        let agents = roster.agents(in: room.id)
+        let working = agents.filter { store.activity(of: $0) == .working }.count
+        let title = working > 0 ? "\(room.name) · работают: \(working)" : room.name
+        return DashboardCard(title: title, icon: "person.2") {
+            if agents.isEmpty {
+                Text("В комнате пока никого.").foregroundStyle(.secondary)
             }
-            Button("Добавить агента…", systemImage: "plus") { store.presentedSheet = .projectRoom(projectPath) }
+            ForEach(agents) { agent in
+                RoomAgentRow(agent: agent, projectPath: projectPath) { removing = .agent(agent) }
+                if agent.id != agents.last?.id { Divider() }
+            }
+            HStack {
+                Button("Добавить агента…", systemImage: "plus") {
+                    store.presentedSheet = .addAgent(projectPath, room: room.id)
+                }
+                Spacer()
+                Button("Переименовать", systemImage: "pencil") {
+                    roomName = room.name
+                    naming = .rename(room)
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Переименовать комнату")
+                if roster.rooms.count > 1 {
+                    Button("Удалить комнату", systemImage: "trash") { removing = .room(room) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Удалить комнату вместе с агентами")
+                }
+            }
+        }
+    }
+
+    private var removalTitle: String {
+        switch removing {
+        case .agent(let agent): "Удалить агента «\(agent.name)»?"
+        case .room(let room): "Удалить комнату «\(room.name)» и всех её агентов?"
+        case nil: ""
+        }
+    }
+
+    private var namingTitle: String {
+        if case .rename = naming { return "Переименовать комнату" }
+        return "Новая комната"
+    }
+
+    private func confirmRemoval() {
+        switch removing {
+        case .agent(let agent): store.removeAgent(agent, project: projectPath)
+        case .room(let room): store.removeRoom(room, project: projectPath)
+        case nil: break
+        }
+        removing = nil
+    }
+
+    private func saveRoomName() {
+        let value = roomName.trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty else { return }
+        let renamed: Room? = if case .rename(let room) = naming { room } else { nil }
+        store.changeRoster(projectPath) {
+            if let renamed {
+                try RoomStore.renameRoom(project: projectPath, id: renamed.id, name: value)
+            } else {
+                try RoomStore.addRoom(project: projectPath, name: value)
+            }
         }
     }
 
@@ -236,15 +321,6 @@ struct ProjectDashboard: View {
         }
     }
 
-    private func remove(_ agent: RoomAgent) {
-        do {
-            try RoomStore.removeAgent(project: projectPath, id: agent.id)
-            store.reloadProjects()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
     private func refreshLoop() async {
         while !Task.isCancelled {
             await refresh()
@@ -259,7 +335,7 @@ struct ProjectDashboard: View {
              state: ProjectState.load(project: path))
         }.value
         let records = await store.agentUsage()
-        let directories = [path] + (room?.agents.map(\.directory) ?? [])
+        let directories = [path] + roster.agents.map(\.directory)
         let monthStart = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
         git = repository.status
         commits = repository.commits

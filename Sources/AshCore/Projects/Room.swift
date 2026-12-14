@@ -18,10 +18,13 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     public var sessionID: String?
     /// The first task the agent was given.
     public var task: String?
+    /// The room of the project the agent is in; `nil` in rosters with a single room.
+    public var roomID: String?
 
     public init(id: String = UUID().uuidString, name: String, roleID: String, presetID: String,
                 model: String? = nil, startedAt: Date = Date(), worktree: Bool = false, directory: String,
-                sessionID: String? = nil, task: String? = nil) {
+                sessionID: String? = nil, task: String? = nil, roomID: String? = nil) {
+        self.roomID = roomID
         self.id = id
         self.name = name
         self.roleID = roleID
@@ -35,14 +38,51 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
-/// The roster of a project room: which agents live in it and when it last changed.
-public struct Room: Codable, Sendable, Equatable {
+/// One room of a project: a team of agents that write to each other. Other rooms are reached
+/// only through the leads.
+public struct Room: Identifiable, Codable, Sendable, Hashable {
+    /// The room every project starts with; rosters written before there were several belong to it.
+    public static let mainID = "main"
+
+    public let id: String
+    public var name: String
+
+    public init(id: String = String(UUID().uuidString.prefix(8)).lowercased(), name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    public static var main: Room { Room(id: mainID, name: "Основная") }
+}
+
+/// Everything in `.ashterm/room.json`: the rooms of a project and the agents in them.
+public struct Roster: Codable, Sendable, Equatable {
+    public var rooms: [Room]
     public var agents: [RoomAgent]
     public var updatedAt: Date
 
-    public init(agents: [RoomAgent] = [], updatedAt: Date = Date()) {
+    public init(rooms: [Room] = [.main], agents: [RoomAgent] = [], updatedAt: Date = Date()) {
+        self.rooms = rooms
         self.agents = agents
         self.updatedAt = updatedAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rooms = try container.decodeIfPresent([Room].self, forKey: .rooms) ?? []
+        self.rooms = rooms.isEmpty ? [.main] : rooms
+        agents = try container.decode([RoomAgent].self, forKey: .agents)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+    }
+
+    /// The room an agent is in; one without a known room belongs to the first.
+    public func roomID(of agent: RoomAgent) -> String {
+        if let id = agent.roomID, rooms.contains(where: { $0.id == id }) { return id }
+        return rooms.first?.id ?? Room.mainID
+    }
+
+    public func agents(in roomID: String) -> [RoomAgent] {
+        agents.filter { self.roomID(of: $0) == roomID }
     }
 }
 
@@ -69,12 +109,12 @@ public enum RoomStore {
     }
 
     /// The roster, or nil when the project has no room (or the file is unreadable).
-    public static func load(project: String) -> Room? {
+    public static func load(project: String) -> Roster? {
         guard let data = try? Data(contentsOf: roomURL(for: project)) else { return nil }
-        return try? decoder.decode(Room.self, from: data)
+        return try? decoder.decode(Roster.self, from: data)
     }
 
-    public static func save(project: String, room: Room) throws {
+    public static func save(project: String, room: Roster) throws {
         try FileManager.default.createDirectory(at: directory(for: project), withIntermediateDirectories: true)
         try encoder.encode(room).write(to: roomURL(for: project), options: .atomic)
         ignoreInGit(project)
@@ -84,11 +124,11 @@ public enum RoomStore {
     @discardableResult
     public static func addAgent(project: String, name: String, roleID: String, presetID: String,
                                 model: String?, worktree: Bool, directory: String,
-                                sessionID: String? = nil, task: String? = nil) throws -> RoomAgent {
-        var room = load(project: project) ?? Room()
+                                sessionID: String? = nil, task: String? = nil, roomID: String? = nil) throws -> RoomAgent {
+        var room = load(project: project) ?? Roster()
         let agent = RoomAgent(name: uniqueName(room: room, base: name), roleID: roleID, presetID: presetID,
                               model: model, worktree: worktree, directory: directory,
-                              sessionID: sessionID, task: task)
+                              sessionID: sessionID, task: task, roomID: roomID)
         room.agents.append(agent)
         room.updatedAt = Date()
         try save(project: project, room: room)
@@ -96,10 +136,38 @@ public enum RoomStore {
     }
 
     public static func removeAgent(project: String, id: String) throws {
-        guard var room = load(project: project) else { return }
-        room.agents.removeAll { $0.id == id }
-        room.updatedAt = Date()
-        try save(project: project, room: room)
+        try update(project: project) { $0.agents.removeAll { $0.id == id } }
+    }
+
+    /// Reads the roster, applies `change` and writes it back.
+    public static func update(project: String, _ change: (inout Roster) -> Void) throws {
+        var roster = load(project: project) ?? Roster()
+        change(&roster)
+        roster.updatedAt = Date()
+        try save(project: project, room: roster)
+    }
+
+    @discardableResult
+    public static func addRoom(project: String, name: String) throws -> Room {
+        let room = Room(name: name)
+        try update(project: project) { $0.rooms.append(room) }
+        return room
+    }
+
+    public static func renameRoom(project: String, id: String, name: String) throws {
+        try update(project: project) { roster in
+            if let index = roster.rooms.firstIndex(where: { $0.id == id }) { roster.rooms[index].name = name }
+        }
+    }
+
+    /// Removes a room together with its agents. The last room stays.
+    public static func removeRoom(project: String, id: String) throws {
+        try update(project: project) { roster in
+            guard roster.rooms.count > 1, roster.rooms.contains(where: { $0.id == id }) else { return }
+            let gone = Set(roster.agents(in: id).map(\.id))
+            roster.agents.removeAll { gone.contains($0.id) }
+            roster.rooms.removeAll { $0.id == id }
+        }
     }
 
     /// A free name for a new agent in `project`: `backend`, `backend-2`, `backend-3`, …
@@ -107,7 +175,7 @@ public enum RoomStore {
         uniqueName(room: load(project: project), base: base)
     }
 
-    private static func uniqueName(room: Room?, base: String) -> String {
+    private static func uniqueName(room: Roster?, base: String) -> String {
         let root = sanitize(base)
         var name = root
         var counter = 2

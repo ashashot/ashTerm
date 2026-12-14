@@ -44,8 +44,8 @@ struct StoreSheet: Identifiable {
     enum Kind: Equatable {
         case launchAgent
         case newProject
-        /// The room of this project: its agents with roles, and adding a new one.
-        case projectRoom(String)
+        /// A new agent for one room of a project.
+        case addAgent(project: String, roomID: String)
         /// A new task for one agent of the room, typed into its session.
         case roomTask(project: String, agentID: String)
     }
@@ -57,7 +57,9 @@ struct StoreSheet: Identifiable {
 
     static var launchAgent: StoreSheet { .init(.launchAgent) }
     static var newProject: StoreSheet { .init(.newProject) }
-    static func projectRoom(_ path: String) -> StoreSheet { .init(.projectRoom(path)) }
+    static func addAgent(_ path: String, room: String = Room.mainID) -> StoreSheet {
+        .init(.addAgent(project: path, roomID: room))
+    }
     static func roomTask(_ project: String, _ agentID: String) -> StoreSheet {
         .init(.roomTask(project: project, agentID: agentID))
     }
@@ -95,7 +97,7 @@ final class SessionStore {
     /// Projects and grouping folders under the projects folder.
     private(set) var projects: [ProjectNode] = []
     /// Rooms of the projects that have one, by folder; refreshed with the scan.
-    private(set) var rooms: [String: Room] = [:]
+    private(set) var rooms: [String: Roster] = [:]
     @ObservationIgnored let roleStore = RoleStore(url: HistoryRecorder.supportDirectory.appendingPathComponent("roles.json"))
     /// Built-in roles with the user's edits, and the user's own.
     private(set) var roles: [AgentRole] = []
@@ -311,6 +313,43 @@ final class SessionStore {
         }
     }
 
+    // MARK: Rooms
+
+    /// The last failure of a room operation, shown on the dashboard.
+    var roomError: String?
+
+    /// Changes the roster on disk and in memory at once, so the UI does not wait for a rescan.
+    func changeRoster(_ project: String, _ change: () throws -> Void) {
+        do {
+            try change()
+            rooms[project] = RoomStore.load(project: project)
+            roomError = nil
+            reloadProjects()
+        } catch {
+            roomError = error.localizedDescription
+        }
+    }
+
+    /// Ends the agent's session and takes it out of the room.
+    func removeAgent(_ agent: RoomAgent, project: String) {
+        endSession(of: agent)
+        changeRoster(project) { try RoomStore.removeAgent(project: project, id: agent.id) }
+    }
+
+    func removeRoom(_ room: Room, project: String) {
+        guard let roster = rooms[project], roster.rooms.count > 1 else { return }
+        roster.agents(in: room.id).forEach(endSession(of:))
+        changeRoster(project) { try RoomStore.removeRoom(project: project, id: room.id) }
+    }
+
+    private func endSession(of agent: RoomAgent) {
+        guard let session = session(for: agent) else { return }
+        // Closing moves the selection; the user stays on the dashboard.
+        let shown = selectedID
+        perform(PendingTermination(session: session, kind: .closeSession))
+        if shown?.hasPrefix("/") == true { selectedID = shown }
+    }
+
     // MARK: Roles
 
     func role(id: String) -> AgentRole? {
@@ -342,7 +381,7 @@ final class SessionStore {
         Task {
             let scan = await Task.detached(priority: .utility) {
                 let nodes = ProjectScanner.scan(root: root, claudeProjects: claude)
-                var rooms: [String: Room] = [:]
+                var rooms: [String: Roster] = [:]
                 for project in nodes.flatMap(\.projectTree) where project.markers.contains(.room) {
                     if let room = RoomStore.load(project: project.path) { rooms[project.path] = room }
                 }

@@ -91,7 +91,7 @@ struct MainView: View {
                 switch sheet.kind {
                 case .launchAgent: AgentLaunchSheet()
                 case .newProject: NewProjectSheet()
-                case .projectRoom(let path): ProjectRoomSheet(projectPath: path)
+                case .addAgent(let path, let roomID): AddAgentSheet(projectPath: path, roomID: roomID)
                 case .roomTask(let project, let agentID): RoomTaskSheet(projectPath: project, agentID: agentID)
                 }
             }

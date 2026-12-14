@@ -2,14 +2,12 @@ import AppKit
 import AshCore
 import SwiftUI
 
-/// The room of one project: its agents with roles, and adding a new agent.
-/// A project is a room — each agent plays a role with its own instructions, and they write
-/// to each other through the `.ashterm/inbox` mailboxes, so they do not get in each other's way.
-struct ProjectRoomSheet: View {
+/// A new agent for a room of a project: its role, model and first task.
+struct AddAgentSheet: View {
     let projectPath: String
+    @State var roomID: String
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var room: Room?
     @State private var roleID = RoleCatalog.builtin[0].id
     @State private var presetID = "claude"
     @State private var model = ""
@@ -30,21 +28,11 @@ struct ProjectRoomSheet: View {
     var body: some View {
         Form {
             Section {
-                if let room, !room.agents.isEmpty {
-                    ForEach(room.agents) { agent in
-                        RoomAgentRow(agent: agent, projectPath: projectPath) { remove(agent) }
+                if let rooms = store.rooms[projectPath]?.rooms, rooms.count > 1 {
+                    Picker("Комната", selection: $roomID) {
+                        ForEach(rooms) { Text($0.name).tag($0.id) }
                     }
-                } else {
-                    Text("В комнате пока никого — добавьте первого агента ниже.")
-                        .foregroundStyle(.secondary)
                 }
-            } header: {
-                Text("Агенты комнаты")
-            } footer: {
-                Text("Наведите на значок, чтобы увидеть статус; «Задание» вводит новое задание в сессию агента.")
-                    .font(.caption)
-            }
-            Section("Новый агент") {
                 Picker("Роль", selection: $roleID) {
                     ForEach(store.roles) { role in
                         Label(role.title, systemImage: role.icon).tag(role.id)
@@ -97,7 +85,7 @@ struct ProjectRoomSheet: View {
         }
         .formStyle(.grouped)
         .frame(width: 560)
-        .navigationTitle("Комната проекта · \(URL(fileURLWithPath: projectPath).lastPathComponent)")
+        .navigationTitle("Новый агент · \(URL(fileURLWithPath: projectPath).lastPathComponent)")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -115,7 +103,6 @@ struct ProjectRoomSheet: View {
             .environment(store)
         }
         .onAppear {
-            room = RoomStore.load(project: projectPath)
             fillRoleDefaults()
         }
     }
@@ -151,20 +138,10 @@ struct ProjectRoomSheet: View {
                                        model: preset.usesLocalModel ? nil : (model.isEmpty ? nil : model),
                                        worktree: useWorktree, directory: target,
                                        sessionID: session.id,
-                                       task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt)
-            store.reloadProjects()
+                                       task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
+                                       roomID: roomID)
+            store.changeRoster(projectPath) {}
             dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func remove(_ agent: RoomAgent) {
-        error = nil
-        do {
-            try RoomStore.removeAgent(project: projectPath, id: agent.id)
-            room = RoomStore.load(project: projectPath)
-            store.reloadProjects()
         } catch {
             self.error = error.localizedDescription
         }
@@ -220,7 +197,7 @@ struct RoomAgentRow: View {
             Button("Удалить", systemImage: "trash", action: onDelete)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Убрать из комнаты; сам агент продолжит работать")
+                .help("Убрать из комнаты и завершить его сессию")
         }
     }
 

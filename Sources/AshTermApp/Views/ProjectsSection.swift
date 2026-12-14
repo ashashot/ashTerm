@@ -79,8 +79,13 @@ private struct ProjectTreeRow: View {
                 .tag(node.path)
             if let room, !room.agents.isEmpty {
                 DisclosureGroup(isExpanded: $isExpanded) {
-                    ForEach(room.agents) { agent in
-                        RoomAgentSidebarRow(agent: agent, projectPath: node.path)
+                    ForEach(room.rooms) { group in
+                        if room.rooms.count > 1 {
+                            Text(group.name).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        ForEach(room.agents(in: group.id)) { agent in
+                            RoomAgentSidebarRow(agent: agent, projectPath: node.path)
+                        }
                     }
                 } label: {
                     label
@@ -101,7 +106,7 @@ private struct ProjectTreeRow: View {
         Menu("Запустить агента") {
             AgentPresetMenuItems { store.quickLaunch($0, in: node.path) }
         }
-        Button("Агенты проекта…") { store.presentedSheet = .projectRoom(node.path) }
+        Button("Добавить агента…") { store.presentedSheet = .addAgent(node.path) }
         Button("Открыть сессию в папке") { store.newSession(in: node.path) }
         Divider()
         Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }

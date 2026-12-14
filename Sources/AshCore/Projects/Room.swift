@@ -26,6 +26,9 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     public var inboxRead: Int?
     /// Paused on its own; a paused room pauses its agents as well.
     public var isPaused: Bool?
+    /// The agent's own conversation (for Claude Code, what `claude --resume` takes), remembered
+    /// while its session runs so the conversation can be picked up after the session closes.
+    public var conversationID: String?
 
     public init(id: String = UUID().uuidString, name: String, roleID: String, presetID: String,
                 model: String? = nil, startedAt: Date = Date(), worktree: Bool = false, directory: String,
@@ -94,6 +97,23 @@ public struct Roster: Codable, Sendable, Equatable {
 
     public func agents(in roomID: String) -> [RoomAgent] {
         agents.filter { self.roomID(of: $0) == roomID }
+    }
+
+    /// Moves an agent into a new session. Its name, mailbox, room and lead post stay, so the
+    /// team keeps writing to it as before. A fresh conversation forgets the old one.
+    public mutating func attach(_ agentID: String, to sessionID: String, keepingConversation: Bool) {
+        guard let index = agents.firstIndex(where: { $0.id == agentID }) else { return }
+        agents[index].sessionID = sessionID
+        if !keepingConversation { agents[index].conversationID = nil }
+    }
+
+    /// Remembers the conversation the agent is in; `false` when it was already known.
+    public mutating func remember(conversation: String, of agentID: String) -> Bool {
+        guard let index = agents.firstIndex(where: { $0.id == agentID }),
+              agents[index].conversationID != conversation
+        else { return false }
+        agents[index].conversationID = conversation
+        return true
     }
 }
 

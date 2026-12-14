@@ -761,6 +761,7 @@ final class SessionStore {
                 }
                 await refreshTodaySpend()
                 deliverNotes()
+                rememberConversations()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

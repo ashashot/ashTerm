@@ -79,6 +79,85 @@ extension SessionStore {
         session.isFrozen = false
     }
 
+    // MARK: Relaunch
+
+    /// Only Claude Code takes a conversation to resume by its ID.
+    func canResume(_ agent: RoomAgent) -> Bool {
+        agent.conversationID != nil && AgentCatalog.preset(id: agent.presetID)?.executable == "claude"
+    }
+
+    /// Why a closed agent cannot be started again right now, if anything.
+    func relaunchProblem(_ agent: RoomAgent, project: String) -> String? {
+        if rooms[project]?.isPaused(agent) == true { return "The agent or its room is paused: resume it first" }
+        if role(id: agent.roleID) == nil { return "The role “\(agent.roleID)” no longer exists" }
+        return (AgentCatalog.preset(id: agent.presetID) ?? AgentCatalog.defaultPreset).problem
+    }
+
+    /// Starts a closed agent again in a new session, with the same role, model and room rules.
+    /// The agent keeps its name and mailbox; `resume` carries on with its last conversation.
+    @discardableResult
+    func relaunch(_ agent: RoomAgent, project: String, resume: Bool = false, task: String? = nil) -> TerminalSession? {
+        if let running = session(for: agent) { return running }
+        if let problem = relaunchProblem(agent, project: project) {
+            roomError = problem
+            return nil
+        }
+        guard let role = role(id: agent.roleID) else { return nil }
+        let preset = AgentCatalog.preset(id: agent.presetID) ?? AgentCatalog.defaultPreset
+        let roster = rooms[project]
+        let trimmed = task?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let task: String? = trimmed.isEmpty ? nil : trimmed
+        let conversation = resume && canResume(agent) ? agent.conversationID : nil
+        // A worktree removed since then: the project folder is the next best place.
+        var directory = agent.directory
+        var isFolder: ObjCBool = false
+        let missing = !FileManager.default.fileExists(atPath: directory, isDirectory: &isFolder) || !isFolder.boolValue
+        if missing { directory = project }
+        do {
+            let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: agent.name,
+                                                          roomName: roster?.room(of: agent)?.name ?? Room.main.name)
+            var command = preset.command(prompt: conversation == nil ? task : nil,
+                                         model: preset.usesLocalModel ? nil : agent.model,
+                                         instructions: instructions,
+                                         arguments: try RoleLauncher.roomArguments(for: preset))
+            if let conversation {
+                command += " --resume " + Shell.quote(conversation)
+                if let task { command += " " + Shell.quote(task) }
+            }
+            let session = launch(command: command, in: directory)
+            changeRoster(project) {
+                try RoomStore.update(project: project) { roster in
+                    roster.attach(agent.id, to: session.id, keepingConversation: conversation != nil)
+                    if let task, let index = roster.agents.firstIndex(where: { $0.id == agent.id }) {
+                        roster.agents[index].task = task
+                    }
+                }
+            }
+            if missing {
+                roomError = "The folder \(Format.abbreviatePath(agent.directory)) is gone: “\(agent.name)” started in the project folder."
+            }
+            sidebarSelection = session.id
+            return session
+        } catch {
+            roomError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Notes the conversation each Claude agent is in, so it can be resumed after its session closes.
+    func rememberConversations() {
+        for (project, roster) in rooms {
+            for agent in roster.agents where AgentCatalog.preset(id: agent.presetID)?.executable == "claude" {
+                guard let id = session(for: agent)?.summary.agentInfos.first?.agentSessionID,
+                      id != agent.conversationID
+                else { continue }
+                var changed = false
+                try? RoomStore.update(project: project) { changed = $0.remember(conversation: id, of: agent.id) }
+                if changed { rooms[project] = RoomStore.load(project: project) }
+            }
+        }
+    }
+
     // MARK: Leads
 
     func appoint(_ agent: RoomAgent, project: String) {

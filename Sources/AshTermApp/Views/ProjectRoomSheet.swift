@@ -211,11 +211,30 @@ struct RoomAgentRow: View {
                     .monospacedDigit()
                     .help("Spent by the agent at API prices")
             }
-            Button("Session", systemImage: "terminal") { focus() }
+            if store.session(for: agent) != nil {
+                Button("Session", systemImage: "terminal") { focus() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Go to the agent's session")
+            } else {
+                let problem = store.relaunchProblem(agent, project: projectPath)
+                if store.canResume(agent) {
+                    Button("Resume Conversation", systemImage: "arrow.uturn.backward.circle") {
+                        store.relaunch(agent, project: projectPath, resume: true)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .disabled(problem != nil)
+                    .help(problem ?? "The session is closed: start a new one and carry on with the agent's last conversation")
+                }
+                Button("Start New Session", systemImage: "arrow.clockwise.circle") {
+                    store.relaunch(agent, project: projectPath)
+                }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .disabled(store.session(for: agent) == nil)
-                .help(store.session(for: agent) == nil ? "The agent's session is closed" : "Go to the agent's session")
+                .disabled(problem != nil)
+                .help(problem ?? "The session is closed: start a new one with the same role, model and room")
+            }
             let pausedAlone = agent.isPaused == true
             let pausedWithRoom = store.rooms[projectPath]?.room(of: agent)?.isPaused == true
             Button(pausedAlone ? "Resume" : "Pause", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
@@ -223,7 +242,7 @@ struct RoomAgentRow: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
-            .disabled(pausedWithRoom || store.session(for: agent) == nil)
+            .disabled(pausedWithRoom || (store.session(for: agent) == nil && !pausedAlone))
             .help(pausedWithRoom ? "The whole room is paused" : pausedAlone ? "Resume work" : "Pause: processes freeze and no tokens are spent")
             Button("Appoint as Lead", systemImage: "star") { store.appoint(agent, project: projectPath) }
                 .labelStyle(.iconOnly)
@@ -309,6 +328,7 @@ struct RoomTaskSheet: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var task = ""
+    @State private var resume = true
 
     private var agent: RoomAgent? {
         store.rooms[projectPath]?.agents.first { $0.id == agentID }
@@ -318,8 +338,13 @@ struct RoomTaskSheet: View {
     }
     /// A task can only reach an agent that is still running in its session.
     private var canSend: Bool {
-        guard let session else { return false }
+        guard let session else { return canRelaunch }
         return !session.summary.jobs.isEmpty && !session.isFrozen
+    }
+    /// A closed agent is started again with the task as its first prompt.
+    private var canRelaunch: Bool {
+        guard let agent, session == nil else { return false }
+        return store.relaunchProblem(agent, project: projectPath) == nil
     }
 
     var body: some View {
@@ -340,12 +365,21 @@ struct RoomTaskSheet: View {
                         .foregroundStyle(.orange)
                         .font(.callout)
                 }
-            } else {
-                Label("The agent's session is closed: there is nowhere to send the task.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
+            } else if let agent {
+                if let problem = store.relaunchProblem(agent, project: projectPath) {
+                    Label("The agent's session is closed and cannot be started. \(problem).", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                } else {
+                    Label("The agent's session is closed: a new one starts with the same role and gets this task.",
+                          systemImage: "arrow.clockwise.circle")
+                        .font(.callout)
+                    if store.canResume(agent) {
+                        Toggle("Continue the agent's last conversation", isOn: $resume)
+                    }
+                }
             }
-            Text("The task is typed into the agent's session like ordinary input.")
+            Text(session == nil ? "The task becomes the agent's first prompt." : "The task is typed into the agent's session like ordinary input.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -355,14 +389,21 @@ struct RoomTaskSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Send") { send() }
+                Button(session == nil ? "Start and Send" : "Send") { send() }
                     .disabled(!canSend || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }
 
     private func send() {
-        guard canSend, let session else { return }
+        guard canSend else { return }
+        guard let session else {
+            if let agent, store.relaunch(agent, project: projectPath,
+                                         resume: resume && store.canResume(agent), task: task) != nil {
+                dismiss()
+            }
+            return
+        }
         session.runCommand(task)
         store.sidebarSelection = session.id
         dismiss()

@@ -133,8 +133,13 @@ private struct RoomAgentSidebarRow: View {
 
     var body: some View {
         let session = store.session(for: agent)
+        let problem = session == nil ? store.relaunchProblem(agent, project: projectPath) : nil
         Button {
-            if let session { store.sidebarSelection = session.id }
+            if let session {
+                store.sidebarSelection = session.id
+            } else if problem == nil {
+                store.relaunch(agent, project: projectPath)
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: store.role(id: agent.roleID)?.icon ?? "cpu")
@@ -153,8 +158,9 @@ private struct RoomAgentSidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(session == nil ? "The agent's session is closed: remove the agent from the room or launch it again"
-              : "Show the agent's session")
+        .help(session != nil ? "Show the agent's session"
+              : problem.map { "The agent's session is closed. \($0)." }
+              ?? "The agent's session is closed: click to start a new session with the same role")
         .contextMenu { agentMenu }
     }
 
@@ -172,6 +178,13 @@ private struct RoomAgentSidebarRow: View {
             if let session = store.session(for: agent) { store.sidebarSelection = session.id }
         }
         .disabled(store.session(for: agent) == nil)
+        if store.session(for: agent) == nil {
+            let problem = store.relaunchProblem(agent, project: projectPath)
+            Button("Start New Session") { store.relaunch(agent, project: projectPath) }
+                .disabled(problem != nil)
+            Button("Resume Conversation") { store.relaunch(agent, project: projectPath, resume: true) }
+                .disabled(problem != nil || !store.canResume(agent))
+        }
         Button("Task…") { store.presentedSheet = .roomTask(projectPath, agent.id) }
         Divider()
         Button("Room Folder in Finder") {

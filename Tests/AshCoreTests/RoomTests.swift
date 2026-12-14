@@ -54,6 +54,31 @@ private func tempProject() throws -> String {
         #expect(RoomStore.load(project: project)?.agents.isEmpty == true)
     }
 
+    @Test func relaunchedAgentKeepsItsPlace() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let agent = try RoomStore.addAgent(project: project, name: "backend", roleID: "backend",
+                                           presetID: "claude", model: nil, worktree: false, directory: project,
+                                           sessionID: "old")
+        var changed = false
+        try RoomStore.update(project: project) { changed = $0.remember(conversation: "c1", of: agent.id) }
+        #expect(changed)
+        try RoomStore.update(project: project) { changed = $0.remember(conversation: "c1", of: agent.id) }
+        #expect(!changed)
+
+        try RoomStore.update(project: project) { $0.attach(agent.id, to: "resumed", keepingConversation: true) }
+        var roster = try #require(RoomStore.load(project: project))
+        #expect(roster.agents.count == 1)
+        #expect(roster.agents[0].name == "backend")
+        #expect(roster.agents[0].sessionID == "resumed")
+        #expect(roster.agents[0].conversationID == "c1")
+
+        try RoomStore.update(project: project) { $0.attach(agent.id, to: "fresh", keepingConversation: false) }
+        roster = try #require(RoomStore.load(project: project))
+        #expect(roster.agents[0].sessionID == "fresh")
+        #expect(roster.agents[0].conversationID == nil)
+    }
+
     @Test func roomFileIsReadableJSON() throws {
         let project = try tempProject()
         defer { try? FileManager.default.removeItem(atPath: project) }

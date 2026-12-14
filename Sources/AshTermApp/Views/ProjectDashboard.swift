@@ -17,6 +17,7 @@ struct ProjectDashboard: View {
     @State private var removing: Removal?
     @State private var naming: RoomName?
     @State private var roomName = ""
+    @AppStorage("projectShowsChat") private var showsChat = false
 
     /// What the confirmation dialog is about to remove.
     private enum Removal {
@@ -34,12 +35,50 @@ struct ProjectDashboard: View {
     private var roster: Roster { store.rooms[projectPath] ?? Roster() }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
                 header
+                Picker("View", selection: $showsChat) {
+                    Text("Overview").tag(false)
+                    Text("Chat").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 if let error = error ?? store.roomError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
+            }
+            .padding([.horizontal, .top], 20)
+            .padding(.bottom, 10)
+            .frame(maxWidth: 1100)
+            .frame(maxWidth: .infinity)
+            if showsChat {
+                ProjectChatView(projectPath: projectPath)
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity)
+            } else {
+                overview
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .task { await refreshLoop() }
+        .confirmationDialog(removalTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Удалить и завершить сессии", role: .destructive) { confirmRemoval() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Всё, что запущено в сессиях агентов, будет завершено. Файлы проекта и worktree останутся.")
+        }
+        .alert(namingTitle, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+            TextField("Название комнаты", text: $roomName)
+            Button("Сохранить") { saveRoomName() }
+            Button("Отмена", role: .cancel) {}
+        }
+    }
+
+    private var overview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 // Two by two: cards of a row share its height.
                 Grid(horizontalSpacing: 14, verticalSpacing: 14) {
                     GridRow {
@@ -54,22 +93,10 @@ struct ProjectDashboard: View {
                 ForEach(roster.rooms) { roomCard($0) }
                 sessionsCard
             }
-            .padding(20)
+            .padding([.horizontal, .bottom], 20)
+            .padding(.top, 4)
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .task { await refreshLoop() }
-        .confirmationDialog(removalTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button("Удалить и завершить сессии", role: .destructive) { confirmRemoval() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Всё, что запущено в сессиях агентов, будет завершено. Файлы проекта и worktree останутся.")
-        }
-        .alert(namingTitle, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
-            TextField("Название комнаты", text: $roomName)
-            Button("Сохранить") { saveRoomName() }
-            Button("Отмена", role: .cancel) {}
         }
     }
 

@@ -319,6 +319,8 @@ final class SessionStore {
 
     /// Lines waiting to be typed into agents' sessions, by agent ID.
     @ObservationIgnored var pendingNotes: [String: [String]] = [:]
+    /// Project chats that have been opened or written to, by project folder.
+    var chats: [String: [ChatMessage]] = [:]
     /// The last failure of a room operation, shown on the dashboard.
     var roomError: String?
 

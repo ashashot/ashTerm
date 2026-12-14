@@ -190,7 +190,7 @@ public enum RoomStore {
         let root = sanitize(base)
         var name = root
         var counter = 2
-        while room?.agents.contains(where: { $0.name == name }) == true {
+        while name == ChatMessage.userName || room?.agents.contains(where: { $0.name == name }) == true {
             name = "\(root)-\(counter)"
             counter += 1
         }
@@ -253,6 +253,7 @@ public enum RoomStore {
         - `ashterm team` — кто в твоей комнате, кто руководитель и кому тебе можно писать;
         - `ashterm inbox` — прочитать новые письма; делай это в начале каждой задачи;
         - `ashterm msg <имя> "<текст>"` — написать агенту;
+        - `ashterm msg user "<текст>"` — ответить пользователю в чате проекта: то, что ты пишешь только в терминале, там не видно;
         - `ashterm vote <имя>` — проголосовать за руководителя комнаты, когда идут выборы;
         - `ashterm status "<одно-два предложения>"` — руководитель обновляет статус проекта после заметных этапов.
 

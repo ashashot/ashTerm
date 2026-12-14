@@ -1,3 +1,4 @@
+import AppKit
 import AshCore
 import Foundation
 
@@ -147,11 +148,50 @@ extension SessionStore {
             if roster.rooms.contains(where: { $0.isElecting == true }) { settleElections(project) }
             for agent in roster.agents {
                 // Only a waiting agent: otherwise the text would land in the middle of its work.
-                guard let notes = pendingNotes[agent.id], activity(of: agent) == .waitingForTask,
-                      let session = session(for: agent) else { continue }
+                guard let notes = pendingNotes[agent.id], let session = session(for: agent),
+                      isReadyForInput(agent, in: session) else { continue }
                 pendingNotes[agent.id] = nil
                 session.submit(notes.joined(separator: " "))
             }
+        }
+    }
+
+    // MARK: Chat
+
+    func reloadChat(_ project: String) {
+        chats[project] = RoomStore.chat(project: project)
+    }
+
+    /// The user's letter to one agent, a room or everybody; it reaches each agent like other mail.
+    func sendFromUser(_ text: String, to agents: [RoomAgent], project: String) {
+        do {
+            try RoomStore.send(project: project, from: nil, to: agents, text: text)
+            reloadChat(project)
+            for agent in agents {
+                tell(agent, "\(Self.mailNote) от пользователя: прочитай командой ashterm inbox и ответь командой ashterm msg user \"<ответ>\".")
+            }
+            roomError = nil
+        } catch {
+            roomError = error.localizedDescription
+        }
+    }
+
+    private func notifyReply(from agent: RoomAgent, project: String, text: String) {
+        guard !NSApp.isActive || selectedID != project,
+              UserDefaults.standard.bool(forKey: Preferences.notifyAttention), let sessionID = agent.sessionID
+        else { return }
+        let name = URL(fileURLWithPath: project).lastPathComponent
+        Notifier.shared.post(title: "\(role(id: agent.roleID)?.title ?? agent.name) · \(name)",
+                             body: String(text.prefix(200)), sessionID: sessionID)
+    }
+
+    /// An idle agent may be flagged as needing attention only because it rang the bell when it
+    /// finished; a permission prompt reports another status, so typing is safe when it is idle.
+    private func isReadyForInput(_ agent: RoomAgent, in session: TerminalSession) -> Bool {
+        switch activity(of: agent) {
+        case .waitingForTask: true
+        case .needsAttention: session.summary.agentInfos.contains(where: \.isIdle)
+        default: false
         }
     }
 
@@ -180,11 +220,19 @@ extension SessionStore {
                 rooms[project] = RoomStore.load(project: project)
                 return ControlResponse(ok: true, message: mail.isEmpty ? "Новых писем нет." : mail)
             case .msg:
+                let title = role(id: caller.roleID)?.title
+                if RoomStore.sanitize(request.target ?? "") == ChatMessage.userName {
+                    try RoomStore.send(project: project, from: caller, fromTitle: title, to: [], text: request.text)
+                    reloadChat(project)
+                    notifyReply(from: caller, project: project, text: request.text)
+                    return ControlResponse(ok: true, message: "Отправлено пользователю.")
+                }
                 guard let recipient = agent(named: request.target) else { return refuse("нет агента «\(request.target ?? "")»") }
                 guard roster.canSend(from: caller, to: recipient) else {
                     return refuse("«\(recipient.name)» в другой комнате: между комнатами пишет только руководитель руководителю")
                 }
-                try RoomStore.postMessage(project: project, from: caller.name, to: recipient.name, text: request.text)
+                try RoomStore.send(project: project, from: caller, fromTitle: title, to: [recipient], text: request.text)
+                reloadChat(project)
                 tell(recipient, "\(Self.mailNote) от \(caller.name): прочитай командой ashterm inbox.")
                 return ControlResponse(ok: true, message: "Отправлено: \(recipient.name).")
             case .vote:

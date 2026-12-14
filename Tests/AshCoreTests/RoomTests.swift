@@ -394,3 +394,49 @@ private func tempProject() throws -> String {
         #expect(!RoleGeneration.prompt(title: "Дизайнер", hint: "", icons: []).contains("пожелание"))
     }
 }
+
+// MARK: - Chat
+
+@Suite struct ChatTests {
+    @Test func keepsTheConversationAndTellsWhatWasRead() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let developer = try RoomStore.addAgent(project: project, name: "developer", roleID: "backend",
+                                               presetID: "claude", model: nil, worktree: false, directory: project)
+
+        let question = try RoomStore.send(project: project, from: nil, to: [developer], text: "Status?\nShort one.")
+        try RoomStore.send(project: project, from: developer, fromTitle: "Developer", to: [], text: "Done")
+
+        let chat = RoomStore.chat(project: project)
+        #expect(chat.map(\.text) == ["Status?\nShort one.", "Done"])
+        #expect(chat.first?.isFromUser == true)
+        #expect(chat.last?.to.first?.name == ChatMessage.userName)
+        #expect(chat.last?.roomIDs == [Room.mainID])
+        #expect(RoomStore.readInbox(project: project, agent: "developer")?.contains("Status?") == true)
+
+        // The letter counts as read once the agent has read its mailbox to the end of it.
+        let end = try #require(question.to.first?.mailboxEnd)
+        #expect((RoomStore.load(project: project)?.agents.first?.inboxRead ?? 0) < end)
+        _ = try RoomStore.unread(project: project, agent: developer)
+        #expect((RoomStore.load(project: project)?.agents.first?.inboxRead ?? 0) >= end)
+    }
+
+    @Test func damagedLineIsSkipped() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        try RoomStore.send(project: project, from: nil, to: [], text: "one")
+        let url = RoomStore.chatURL(for: project)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{broken\n".utf8))
+        try handle.close()
+        try RoomStore.send(project: project, from: nil, to: [], text: "two")
+        #expect(RoomStore.chat(project: project).map(\.text) == ["one", "two"])
+    }
+
+    @Test func nobodyCanBeNamedUser() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        #expect(RoomStore.uniqueName(project: project, base: "User") == "user-2")
+    }
+}

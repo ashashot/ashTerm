@@ -28,6 +28,8 @@ struct AgentInfo: Sendable, Equatable, Identifiable {
     let agentSessionID: String
     let name: String?
     let activity: AgentActivity
+    /// Finished its turn and sits at its own prompt, not at a question.
+    var isIdle = false
     let model: String?
     let usage: TokenUsage
     /// Price at API rates; `nil` on a subscription or when the model has no known price.
@@ -207,7 +209,7 @@ actor SessionMonitor {
             transcripts[url] = reader
             transcript = reader.summary
         }
-        return AgentInfo(
+        var agent = AgentInfo(
             pid: process.pid,
             label: "Claude Code",
             agentSessionID: info.sessionID,
@@ -223,6 +225,8 @@ actor SessionMonitor {
             actions: transcript.actions,
             toolCounts: transcript.toolCounts
         )
+        agent.isIdle = info.status == "idle"
+        return agent
     }
 
     private func git(at directory: String) -> GitStatus? {

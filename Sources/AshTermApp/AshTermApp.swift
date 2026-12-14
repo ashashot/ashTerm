@@ -88,9 +88,7 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandMenu("Агенты") {
-            ForEach(AgentCatalog.presets) { preset in
-                Button(preset.title) { store.quickLaunch(preset) }
-            }
+            AgentPresetMenuItems { store.quickLaunch($0) }
             Divider()
             Button("Запустить агента…") { store.presentedSheet = .launchAgent }
                 .keyboardShortcut("a", modifiers: [.command, .shift])

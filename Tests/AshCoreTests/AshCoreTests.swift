@@ -611,6 +611,14 @@ private func process(
         #expect(billing == .api)
     }
 
+    @Test func localServerIsLocal() throws {
+        let home = try home(login: true)
+        let billing = ClaudeBilling.detect(environment: ["ANTHROPIC_BASE_URL": "http://localhost:11434", "ANTHROPIC_AUTH_TOKEN": "local"],
+                                           configDirectory: home.appendingPathComponent(".claude"), home: home)
+        #expect(billing == .local)
+        #expect(!ClaudeBilling.isLocal("https://api.anthropic.com"))
+    }
+
     @Test func noLoginIsAPI() throws {
         let home = try home(login: false)
         #expect(ClaudeBilling.detect(environment: [:], configDirectory: home.appendingPathComponent(".claude"), home: home) == .api)

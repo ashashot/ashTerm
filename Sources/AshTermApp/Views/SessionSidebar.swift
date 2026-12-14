@@ -4,12 +4,13 @@ import SwiftUI
 
 struct SessionSidebar: View {
     @Environment(SessionStore.self) private var store
+    @AppStorage("activeSectionExpanded") private var activeExpanded = true
 
     var body: some View {
         @Bindable var store = store
         List(selection: $store.sidebarSelection) {
             if !store.sessions.isEmpty {
-                Section("Активные") {
+                Section("Активные · \(store.tabs.count)", isExpanded: $activeExpanded) {
                     ForEach(store.tabs) { session in
                         SessionRow(session: session, panes: store.panes(ofTab: session.id))
                             .tag(session.id)

@@ -97,6 +97,7 @@ private struct AgentSettings: View {
     @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
     @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
     @AppStorage(Preferences.agentInstructions) private var agentInstructions = ""
+    @AppStorage(Preferences.localModelServer) private var localModelServer = LocalModels.defaultServer
 
     var body: some View {
         Form {
@@ -116,7 +117,15 @@ private struct AgentSettings: View {
             } header: {
                 Text("Общие пожелания агентам")
             } footer: {
-                Text("Передаются Claude Code при каждом запуске из ashTerm: кнопка агента, ⌘⇧A, новые проекты, продолжение разговора. Действуют во всех проектах. Агент, запущенный вручную командой claude в терминале, их не получит.")
+                Text("Передаются Claude Code (и с локальной моделью) при каждом запуске из ashTerm: кнопка агента, ⌘⇧A, новые проекты, продолжение разговора. Действуют во всех проектах. Агент, запущенный вручную командой claude в терминале, их не получит.")
+            }
+            Section {
+                TextField("Сервер", text: $localModelServer, prompt: Text(LocalModels.defaultServer))
+                LocalModelField()
+            } header: {
+                Text("Claude Code с локальной моделью")
+            } footer: {
+                Text("Пресет «Claude Code — локальная модель» запускает claude с ANTHROPIC_BASE_URL этого сервера, без вашего логина и без оплаты. Ollama 0.14+: http://localhost:11434, LM Studio: http://localhost:1234. Для работы с кодом нужна модель с поддержкой инструментов и контекстом от 32k, например qwen3-coder или gpt-oss.")
             }
             Section("Уведомления") {
                 Toggle("Значок в строке меню", isOn: $showMenuBarItem)

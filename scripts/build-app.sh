@@ -18,6 +18,7 @@ cp "$binary_dir/AshTermApp" "$app/Contents/MacOS/AshTerm"
 mkdir -p "$app/Contents/Resources/bin"
 cp "$binary_dir/ashterm" "$app/Contents/Resources/bin/ashterm"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 # SwiftPM resource bundles (SwiftTerm ships shaders) must sit next to the executable.
 for bundle in "$binary_dir"/*.bundle(N); do
     cp -R "$bundle" "$app/Contents/Resources/"

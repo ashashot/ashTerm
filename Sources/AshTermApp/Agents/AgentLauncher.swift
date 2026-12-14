@@ -1,21 +1,115 @@
 import Foundation
 
+/// Who makes the agent; groups presets in menus.
+enum AgentFamily: String, CaseIterable {
+    case claude, local, openAI, google
+
+    var title: String {
+        switch self {
+        case .claude: "Claude Code"
+        case .local: "Локальные модели"
+        case .openAI: "OpenAI"
+        case .google: "Google"
+        }
+    }
+}
+
 /// A ready-made command line for starting an agent.
 struct AgentPreset: Identifiable, Hashable {
     let id: String
     let title: String
+    var family: AgentFamily = .claude
     /// Executable to look for in PATH, e.g. `claude`.
     let executable: String
     let command: String
     /// Commands taking a first prompt as a trailing argument (`claude "fix the tests"`).
     var acceptsPrompt = true
+    /// Flag before the first prompt when a bare argument means something else:
+    /// `gemini "…"` answers once and exits, `gemini -i "…"` stays interactive.
+    var promptFlag: String?
+    /// Claude Code pointed at a local server (Ollama, LM Studio) instead of Anthropic.
+    var usesLocalModel = false
+    /// Shown when the executable is not found.
+    var installHint: String = "npm i -g @anthropic-ai/claude-code"
 
-    func command(prompt: String?) -> String {
-        let base = AgentInstructions.apply(to: command, executable: executable)
+    /// - Parameters:
+    ///   - model: the Claude Code model ("sonnet", …); ignored for local-model presets.
+    ///   - instructions: what to append to the system prompt; the global wishes by default.
+    func command(prompt: String?, model: String? = nil, instructions: AgentInstructions.Content? = nil) -> String {
+        var base = AgentInstructions.apply(to: command, executable: executable,
+                                           instructions: instructions ?? AgentInstructions.global)
+        if usesLocalModel {
+            base = LocalModels.environmentPrefix + base
+            if !LocalModels.model.isEmpty { base += " --model " + Shell.quote(LocalModels.model) }
+        } else if let model, !model.trimmingCharacters(in: .whitespaces).isEmpty {
+            base += " --model " + Shell.quote(model)
+        }
         guard acceptsPrompt, let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return base
         }
-        return base + " " + Shell.quote(prompt)
+        return base + " " + (promptFlag.map { $0 + " " } ?? "") + Shell.quote(prompt)
+    }
+
+    /// What stops this preset from working right now, if anything.
+    var problem: String? {
+        if !AgentCatalog.isInstalled(executable) {
+            return "`\(executable)` не найден. Установите: \(installHint)"
+        }
+        if usesLocalModel, LocalModels.model.isEmpty {
+            return "Выберите модель локального сервера."
+        }
+        return nil
+    }
+}
+
+/// Claude Code against a local model server speaking the Anthropic Messages API:
+/// Ollama (0.14+, port 11434) or LM Studio (0.4+, port 1234). Settings → Agents.
+enum LocalModels {
+    static let defaultServer = "http://localhost:11434"
+
+    static var server: String {
+        let value = (UserDefaults.standard.string(forKey: Preferences.localModelServer) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? defaultServer : value
+    }
+
+    static var model: String {
+        (UserDefaults.standard.string(forKey: Preferences.localModelName) ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Variables for this one command, so the user's own `claude` keeps its login.
+    /// Every model alias points at the local model: Claude Code also calls "haiku" for titles and
+    /// summaries, and a local server has no such model.
+    static var environmentPrefix: String {
+        var variables = [
+            "ANTHROPIC_BASE_URL": server,
+            "ANTHROPIC_AUTH_TOKEN": "local",
+            "ANTHROPIC_API_KEY": "",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        ]
+        if !model.isEmpty {
+            for alias in ["HAIKU", "SONNET", "OPUS"] { variables["ANTHROPIC_DEFAULT_\(alias)_MODEL"] = model }
+        }
+        return variables.keys.sorted().map { "\($0)=\(Shell.quote(variables[$0]!))" }.joined(separator: " ") + " "
+    }
+
+    /// Model names the server offers: Ollama's `/api/tags`, otherwise the OpenAI-style `/v1/models`.
+    static func fetch(server: String) async throws -> [String] {
+        let base = server.hasSuffix("/") ? String(server.dropLast()) : server
+        if let names = try? await names(at: base + "/api/tags", list: "models", key: "name") { return names }
+        return try await names(at: base + "/v1/models", list: "data", key: "id")
+    }
+
+    private static func names(at address: String, list: String, key: String) async throws -> [String] {
+        guard let url = URL(string: address) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 3
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = object[list] as? [[String: Any]]
+        else { throw URLError(.badServerResponse) }
+        return items.compactMap { $0[key] as? String }.sorted()
     }
 }
 
@@ -25,6 +119,12 @@ struct AgentPreset: Identifiable, Hashable {
 /// and conversation, including resumed ones. The text goes through a file: it may be long and
 /// multi-line, which is awkward to type into a shell prompt.
 enum AgentInstructions {
+    /// The text for one launch and the file it travels in.
+    struct Content {
+        let text: String
+        let fileURL: URL
+    }
+
     static var text: String {
         (UserDefaults.standard.string(forKey: Preferences.agentInstructions) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -32,17 +132,29 @@ enum AgentInstructions {
 
     static var fileURL: URL { HistoryRecorder.supportDirectory.appendingPathComponent("agent-instructions.md") }
 
+    /// The global wishes, when the user has any.
+    static var global: Content? {
+        let text = text
+        return text.isEmpty ? nil : Content(text: text, fileURL: fileURL)
+    }
+
     /// Inserts the flag right after the executable: `claude --resume` → `claude --append-system-prompt "$(cat …)" --resume`.
     static func apply(to command: String, executable: String) -> String {
-        let text = text
-        guard executable == "claude", !text.isEmpty, command.hasPrefix(executable) else { return command }
+        apply(to: command, executable: executable, instructions: global)
+    }
+
+    static func apply(to command: String, executable: String, instructions: Content?) -> String {
+        guard let instructions, !instructions.text.isEmpty, executable == "claude", command.hasPrefix(executable) else {
+            return command
+        }
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: fileURL, atomically: true, encoding: .utf8)
+            try FileManager.default.createDirectory(at: instructions.fileURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try instructions.text.write(to: instructions.fileURL, atomically: true, encoding: .utf8)
         } catch {
             return command
         }
-        let flag = " --append-system-prompt \"$(cat \(Shell.quote(fileURL.path)))\""
+        let flag = " --append-system-prompt \"$(cat \(Shell.quote(instructions.fileURL.path)))\""
         return executable + flag + command.dropFirst(executable.count)
     }
 }
@@ -56,7 +168,22 @@ enum AgentCatalog {
                     executable: "claude", command: "claude --resume", acceptsPrompt: false),
         AgentPreset(id: "claude-skip-permissions", title: "Claude Code — без подтверждений",
                     executable: "claude", command: "claude --dangerously-skip-permissions"),
+        AgentPreset(id: "claude-local", title: "Claude Code — локальная модель", family: .local,
+                    executable: "claude", command: "claude", usesLocalModel: true),
+        AgentPreset(id: "claude-local-continue", title: "Claude Code — локальная модель, продолжить", family: .local,
+                    executable: "claude", command: "claude --continue", acceptsPrompt: false, usesLocalModel: true),
+        AgentPreset(id: "codex", title: "Codex", family: .openAI, executable: "codex", command: "codex",
+                    installHint: "npm i -g @openai/codex"),
+        AgentPreset(id: "codex-resume", title: "Codex — продолжить последний разговор", family: .openAI,
+                    executable: "codex", command: "codex resume --last", acceptsPrompt: false,
+                    installHint: "npm i -g @openai/codex"),
+        AgentPreset(id: "gemini", title: "Gemini CLI", family: .google, executable: "gemini", command: "gemini",
+                    promptFlag: "-i", installHint: "npm i -g @google/gemini-cli"),
     ]
+
+    static func presets(in family: AgentFamily, startingWithPrompt: Bool = false) -> [AgentPreset] {
+        presets.filter { $0.family == family && (!startingWithPrompt || $0.acceptsPrompt) }
+    }
 
     static var defaultPreset: AgentPreset { presets[0] }
 

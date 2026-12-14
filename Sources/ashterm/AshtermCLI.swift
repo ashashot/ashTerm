@@ -265,6 +265,10 @@ func agentsCommand() {
             print("  subscription: no per-token cost")
             return
         }
+        if billing == .local {
+            print("  local model: no per-token cost")
+            return
+        }
         print(summary.costUSD.map { String(format: "  ≈ $%.2f at API prices", $0) } ?? "  cost: unknown model")
     }
 }

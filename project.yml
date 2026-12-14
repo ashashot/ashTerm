@@ -1,6 +1,6 @@
 name: ashTerm
 options:
-  bundleIdPrefix: solutions.mbx
+  bundleIdPrefix: com.mbx
   deploymentTarget:
     macOS: "27.0"
   createIntermediateGroups: true
@@ -25,7 +25,7 @@ targets:
   AshTerm:
     type: application
     platform: macOS
-    sources: [Sources/AshTermApp]
+    sources: [Sources/AshTermApp, Resources/Assets.xcassets]
     dependencies:
       - package: AshTermPackage
         product: AshCore
@@ -35,7 +35,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: AshTerm
-        PRODUCT_BUNDLE_IDENTIFIER: solutions.mbx.ashterm
+        PRODUCT_BUNDLE_IDENTIFIER: com.mbx.ashterm
         INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO

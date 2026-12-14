@@ -16,11 +16,13 @@ public struct ProjectMarkers: OptionSet, Sendable, Hashable {
     public static let git = ProjectMarkers(rawValue: 1 << 4)
     /// A build or package manifest: `package.json`, `Package.swift`, `pyproject.toml`, …
     public static let manifest = ProjectMarkers(rawValue: 1 << 5)
+    /// The folder is a project room: `.ashterm/room.json` with its agents.
+    public static let room = ProjectMarkers(rawValue: 1 << 6)
 
     public static let claude: ProjectMarkers = [.claudeMD, .claudeSettings, .claudeHistory]
     /// Signs that agents work in the folder. Only these make it a project: plenty of folders
     /// with `.git` or `package.json` are libraries, downloads or experiments.
-    public static let agents: ProjectMarkers = [.claudeMD, .claudeSettings, .claudeHistory, .otherAgents]
+    public static let agents: ProjectMarkers = [.claudeMD, .claudeSettings, .claudeHistory, .otherAgents, .room]
 
     public var isClaudeProject: Bool { !isDisjoint(with: .claude) }
     public var isAgentProject: Bool { !isDisjoint(with: .agents) }
@@ -52,6 +54,14 @@ public struct ProjectNode: Sendable, Identifiable, Hashable {
     public var markers: ProjectMarkers {
         if case .project(let markers) = kind { return markers }
         return []
+    }
+
+    /// Every project node in this subtree, this one included; groups themselves are skipped.
+    public var projectTree: [ProjectNode] {
+        var result: [ProjectNode] = []
+        if case .project = kind { result.append(self) }
+        for child in children { result += child.projectTree }
+        return result
     }
 
     /// Projects in this subtree, the node itself included.
@@ -129,6 +139,7 @@ public enum ProjectScanner {
         if exists(".claude") { markers.insert(.claudeSettings) }
         if history[claudeKey(directory)] != nil { markers.insert(.claudeHistory) }
         if agentFiles.contains(where: exists) || agentFolders.contains(where: exists) { markers.insert(.otherAgents) }
+        if exists(".ashterm/room.json") { markers.insert(.room) }
         if exists(".git") { markers.insert(.git) }
         if manifests.contains(where: exists) { markers.insert(.manifest) }
         if !markers.contains(.manifest),

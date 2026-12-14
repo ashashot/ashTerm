@@ -18,17 +18,8 @@ struct AgentLaunchSheet: View {
 
     var body: some View {
         Form {
-            Picker("Агент", selection: $presetID) {
-                ForEach(AgentCatalog.presets) { preset in
-                    Text(preset.title).tag(preset.id)
-                }
-            }
-            if !AgentCatalog.isInstalled(preset.executable) {
-                Label("`\(preset.executable)` не найден. Установите Claude Code: npm i -g @anthropic-ai/claude-code",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-            }
+            AgentPicker(title: "Агент", selection: $presetID)
+            AgentPresetOptions(preset: preset)
             DirectoryField(title: "Папка", path: $directory)
             if !RecentProjects.all.isEmpty {
                 Picker("Недавние", selection: $directory) {
@@ -70,6 +61,8 @@ struct AgentLaunchSheet: View {
         .onAppear {
             directory = store.currentDirectory
             inCurrentSession = store.canRunInActiveSession
+            if let id = store.launchPresetID { presetID = id }
+            store.launchPresetID = nil
         }
     }
 
@@ -95,7 +88,7 @@ struct NewProjectSheet: View {
     @State private var request = ProjectRequest(
         parentDirectory: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory()
     )
-    @State private var presetID = AgentCatalog.defaultPreset.id
+    @AppStorage(Preferences.newProjectPresetID) private var presetID = AgentCatalog.defaultPreset.id
     @State private var error: String?
 
     var body: some View {
@@ -120,9 +113,9 @@ struct NewProjectSheet: View {
                 Toggle("README.md", isOn: $request.createReadme)
             }
             Section("Агент") {
-                Picker("Запустить", selection: $presetID) {
-                    Text("Не запускать").tag("")
-                    ForEach(AgentCatalog.presets.filter(\.acceptsPrompt)) { Text($0.title).tag($0.id) }
+                AgentPicker(title: "Запустить", selection: $presetID, allowsNone: true, startingWithPrompt: true)
+                if let preset = AgentCatalog.preset(id: presetID) {
+                    AgentPresetOptions(preset: preset)
                 }
                 if !presetID.isEmpty {
                     TextField("Первое задание (необязательно)", text: $request.prompt,
@@ -153,6 +146,122 @@ struct NewProjectSheet: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// Menu items for every preset, under a heading per maker.
+struct AgentPresetMenuItems: View {
+    var startingWithPrompt = false
+    let action: (AgentPreset) -> Void
+
+    var body: some View {
+        ForEach(AgentFamily.allCases, id: \.self) { family in
+            let presets = AgentCatalog.presets(in: family, startingWithPrompt: startingWithPrompt)
+            if !presets.isEmpty {
+                Section(family.title) {
+                    ForEach(presets) { preset in Button(preset.title) { action(preset) } }
+                }
+            }
+        }
+    }
+}
+
+/// Agents grouped by maker: Claude Code, local models, OpenAI, Google.
+struct AgentPicker: View {
+    let title: String
+    @Binding var selection: String
+    var allowsNone = false
+    /// Only presets that can take a first task (new projects).
+    var startingWithPrompt = false
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            if allowsNone {
+                Text("Не запускать").tag("")
+                Divider()
+            }
+            ForEach(AgentFamily.allCases, id: \.self) { family in
+                let presets = AgentCatalog.presets(in: family, startingWithPrompt: startingWithPrompt)
+                if !presets.isEmpty {
+                    Section(family.title) {
+                        ForEach(presets) { Text($0.title).tag($0.id) }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            // A preset remembered from an older version may be gone.
+            if !selection.isEmpty, AgentCatalog.preset(id: selection) == nil { selection = AgentCatalog.defaultPreset.id }
+        }
+    }
+}
+
+/// Model choice for local presets and a warning when the agent cannot start.
+struct AgentPresetOptions: View {
+    let preset: AgentPreset
+    @AppStorage(Preferences.localModelName) private var model = ""
+
+    var body: some View {
+        if preset.usesLocalModel {
+            LocalModelField()
+        }
+        // `model` is observed so the warning goes away as soon as one is picked.
+        if let problem = preset.problem {
+            Label(problem, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .font(.callout)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+/// Server address stays in Settings; here only the model, picked from what the server offers.
+struct LocalModelField: View {
+    @AppStorage(Preferences.localModelName) private var model = ""
+    @AppStorage(Preferences.localModelServer) private var server = LocalModels.defaultServer
+    @State private var available: [String] = []
+    @State private var status: String?
+
+    var body: some View {
+        LabeledContent("Модель") {
+            HStack {
+                TextField("Модель", text: $model, prompt: Text("qwen3-coder"))
+                    .labelsHidden()
+                if !available.isEmpty {
+                    Menu {
+                        ForEach(available, id: \.self) { name in
+                            Button(name) { model = name }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Модели сервера \(server)")
+                }
+                Button("Обновить", systemImage: "arrow.clockwise") { Task { await reload() } }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Запросить список моделей у \(server)")
+            }
+        }
+        .task(id: server) { await reload() }
+        if let status {
+            Text(status)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func reload() async {
+        do {
+            available = try await LocalModels.fetch(server: LocalModels.server)
+            status = available.isEmpty ? "На сервере нет моделей. Скачайте: ollama pull qwen3-coder" : nil
+            if model.isEmpty, let first = available.first { model = first }
+        } catch {
+            available = []
+            status = "Сервер \(LocalModels.server) не отвечает. Запустите Ollama или LM Studio, адрес — в Настройках → Агенты."
         }
     }
 }

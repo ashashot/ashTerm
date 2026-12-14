@@ -39,10 +39,39 @@ struct RestorableSession: Codable {
     let closedAt: Date
 }
 
-enum StoreSheet: String, Identifiable {
-    case launchAgent
-    case newProject
-    var id: String { rawValue }
+/// A sheet the store asks for; `projectRoom` carries the project it belongs to.
+struct StoreSheet: Identifiable {
+    enum Kind: Equatable {
+        case launchAgent
+        case newProject
+        /// The room of this project: its agents with roles, and adding a new one.
+        case projectRoom(String)
+        /// A new task for one agent of the room, typed into its session.
+        case roomTask(project: String, agentID: String)
+    }
+
+    let kind: Kind
+    let id = UUID()
+
+    init(_ kind: Kind) { self.kind = kind }
+
+    static var launchAgent: StoreSheet { .init(.launchAgent) }
+    static var newProject: StoreSheet { .init(.newProject) }
+    static func projectRoom(_ path: String) -> StoreSheet { .init(.projectRoom(path)) }
+    static func roomTask(_ project: String, _ agentID: String) -> StoreSheet {
+        .init(.roomTask(project: project, agentID: agentID))
+    }
+}
+
+/// What a room agent is doing right now, for the sidebar and the room sheet.
+enum RoomActivity: Equatable {
+    case working
+    /// The agent runs but has no task: it waits for the next one.
+    case waitingForTask
+    case needsAttention
+    /// The session lives but the agent in it has exited.
+    case idle
+    case closed
 }
 
 @MainActor @Observable
@@ -65,8 +94,12 @@ final class SessionStore {
     var isConfirmingClearHistory = false
     /// Projects and grouping folders under the projects folder.
     private(set) var projects: [ProjectNode] = []
+    /// Rooms of the projects that have one, by folder; refreshed with the scan.
+    private(set) var rooms: [String: Room] = [:]
     /// Where "New project" creates the folder when started from a group.
     var newProjectParent: String?
+    /// Preset the launch sheet opens with, when a quick launch needs a choice first.
+    var launchPresetID: String?
     /// Agent spending today across all sessions, refreshed periodically.
     private(set) var todaySpendUSD: Double = 0
     @ObservationIgnored let recorder = HistoryRecorder()
@@ -221,8 +254,10 @@ final class SessionStore {
     /// One-click start: in the active session when it is free, otherwise in a new one.
     /// With no folder given and the session in the home folder, an agent would see everything,
     /// and that is rarely meant, so the launch sheet asks where instead.
+    /// A local preset without a chosen model opens the sheet too, where the model is picked.
     func quickLaunch(_ preset: AgentPreset, in directory: String? = nil) {
-        if directory == nil, currentDirectory == NSHomeDirectory() {
+        if (directory == nil && currentDirectory == NSHomeDirectory()) || (preset.usesLocalModel && LocalModels.model.isEmpty) {
+            launchPresetID = preset.id
             presentedSheet = .launchAgent
         } else {
             launch(preset, in: directory, inCurrentSession: canRunInActiveSession)
@@ -242,17 +277,48 @@ final class SessionStore {
         }
     }
 
+    /// Starts an already prepared command line in a new session in `directory`.
+    @discardableResult
+    func launch(command: String, in directory: String) -> TerminalSession {
+        RecentProjects.add(directory)
+        return newSession(in: directory, command: command)
+    }
+
+    /// The live session a room agent runs in, when it was launched from ashTerm.
+    func session(for agent: RoomAgent) -> TerminalSession? {
+        guard let sessionID = agent.sessionID else { return nil }
+        return sessions.first { $0.id == sessionID }
+    }
+
+    /// What the agent of a room is doing; drives the dot and the label in the UI.
+    func activity(of agent: RoomAgent) -> RoomActivity {
+        guard let session = session(for: agent) else { return .closed }
+        guard !session.summary.jobs.isEmpty else { return .idle }
+        switch session.status {
+        case .needsAttention: return .needsAttention
+        case .waitingForInput: return .waitingForTask
+        case .working, nil: return .working
+        }
+    }
+
     // MARK: Projects
 
     /// Rescans the projects folder in the background; cheap enough to run on every activation.
+    /// Project rooms are read along the way, so the sidebar knows who lives in each project.
     func reloadProjects() {
         let root = URL(fileURLWithPath: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory())
         let claude = ClaudeCode.configDirectory(environment: nil).appendingPathComponent("projects")
         Task {
-            let nodes = await Task.detached(priority: .utility) {
-                ProjectScanner.scan(root: root, claudeProjects: claude)
+            let scan = await Task.detached(priority: .utility) {
+                let nodes = ProjectScanner.scan(root: root, claudeProjects: claude)
+                var rooms: [String: Room] = [:]
+                for project in nodes.flatMap(\.projectTree) where project.markers.contains(.room) {
+                    if let room = RoomStore.load(project: project.path) { rooms[project.path] = room }
+                }
+                return (nodes: nodes, rooms: rooms)
             }.value
-            if nodes != projects { projects = nodes }
+            if scan.nodes != projects { projects = scan.nodes }
+            if scan.rooms != rooms { rooms = scan.rooms }
         }
     }
 

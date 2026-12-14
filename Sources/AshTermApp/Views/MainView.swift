@@ -87,9 +87,11 @@ struct MainView: View {
         .background(CloseButtonQuitsApp())
         .sheet(item: $store.presentedSheet) { sheet in
             NavigationStack {
-                switch sheet {
+                switch sheet.kind {
                 case .launchAgent: AgentLaunchSheet()
                 case .newProject: NewProjectSheet()
+                case .projectRoom(let path): ProjectRoomSheet(projectPath: path)
+                case .roomTask(let project, let agentID): RoomTaskSheet(projectPath: project, agentID: agentID)
                 }
             }
             .environment(store)
@@ -166,9 +168,7 @@ private struct AgentMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(AgentCatalog.presets) { preset in
-                Button(preset.title) { store.quickLaunch(preset) }
-            }
+            AgentPresetMenuItems { store.quickLaunch($0) }
             Divider()
             Button("Новый проект…") { store.presentedSheet = .newProject }
             Button("Запустить агента…") { store.presentedSheet = .launchAgent }

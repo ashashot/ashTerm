@@ -6,6 +6,8 @@ import Foundation
 public enum ClaudeBilling: String, Sendable, Equatable {
     case api
     case subscription
+    /// A model on this machine (Ollama, LM Studio): nothing to pay.
+    case local
 
     /// Environment variables that make Claude Code bill per token even when a subscription login exists.
     static let apiEnvironmentKeys = [
@@ -18,12 +20,18 @@ public enum ClaudeBilling: String, Sendable, Equatable {
     ///   - configDirectory: what `ClaudeCode.configDirectory` returned for it.
     public static func detect(environment: [String: String]?, configDirectory: URL,
                               home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ClaudeBilling {
+        if let environment, let base = environment["ANTHROPIC_BASE_URL"], isLocal(base) { return .local }
         if let environment, apiEnvironmentKeys.contains(where: { !(environment[$0] ?? "").isEmpty }) { return .api }
         if hasKey("apiKeyHelper", in: configDirectory.appendingPathComponent("settings.json")) { return .api }
         // With a custom config directory the login state sits inside it, otherwise in ~/.claude.json.
         let custom = environment?["CLAUDE_CONFIG_DIR"].map { !$0.isEmpty } ?? false
         let state = custom ? configDirectory.appendingPathComponent(".claude.json") : home.appendingPathComponent(".claude.json")
         return hasKey("oauthAccount", in: state) ? .subscription : .api
+    }
+
+    static func isLocal(_ address: String) -> Bool {
+        guard let host = URL(string: address)?.host?.lowercased() else { return false }
+        return ["localhost", "127.0.0.1", "::1", "0.0.0.0"].contains(host) || host.hasSuffix(".local")
     }
 
     private static func hasKey(_ key: String, in url: URL) -> Bool {

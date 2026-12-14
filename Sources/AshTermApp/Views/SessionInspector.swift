@@ -400,6 +400,10 @@ private struct AgentCard: View {
                     Text("≈ " + Format.dollars(agent.costUSD))
                         .fontWeight(.medium)
                         .help("Стоимость по ценам Claude API")
+                } else if agent.billing == .local {
+                    Text("локально")
+                        .foregroundStyle(.secondary)
+                        .help("Модель работает на этом компьютере: оплаты за токены нет")
                 } else {
                     Text("подписка")
                         .foregroundStyle(.secondary)

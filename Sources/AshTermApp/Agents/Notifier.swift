@@ -65,6 +65,11 @@ enum Preferences {
     static let historyRetentionDays = "historyRetentionDays"
     /// Standing instructions passed to every agent started from the app.
     static let agentInstructions = "agentInstructions"
+    /// Claude Code with a local model: server address and model name.
+    static let localModelServer = "localModelServer"
+    static let localModelName = "localModelName"
+    /// Agent picked last time in the new project sheet.
+    static let newProjectPresetID = "newProjectPresetID"
     static let inspectorDock = "inspectorDock"
     static let inspectorBottomHeight = "inspectorBottomHeight"
 

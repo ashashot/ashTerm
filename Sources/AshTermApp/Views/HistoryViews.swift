@@ -26,15 +26,20 @@ struct HistoryDetails {
 
 // MARK: - Sidebar
 
-/// "Сегодня", "Вчера", then dated sections, newest first.
+/// "Сегодня", "Вчера", then dated sections, newest first. Each day folds away; by default only
+/// today is open, so a long history doesn't push everything else out of the sidebar.
 struct HistorySections: View {
     @Environment(SessionStore.self) private var store
+    /// Days whose state differs from the default, as `yyyy-MM-dd`, prefixed with `+` (opened) or `-` (folded).
+    @AppStorage("historyFoldedDays") private var overrides = ""
 
     var body: some View {
         let groups = Dictionary(grouping: store.history) { Calendar.current.startOfDay(for: $0.startedAt) }
-        ForEach(groups.keys.sorted(by: >), id: \.self) { day in
-            Section(Self.title(for: day)) {
-                ForEach(groups[day] ?? []) { session in
+        let days = groups.keys.sorted(by: >)
+        ForEach(days, id: \.self) { day in
+            let sessions = groups[day] ?? []
+            Section(isExpanded: expanded(day)) {
+                ForEach(sessions) { session in
                     HistoryRow(session: session)
                         .tag(session.id)
                         .contextMenu {
@@ -44,8 +49,51 @@ struct HistorySections: View {
                             Button("Стереть всю историю…", role: .destructive) { store.isConfirmingClearHistory = true }
                         }
                 }
+            } header: {
+                HStack {
+                    Text(Self.title(for: day))
+                    Spacer()
+                    Text(String(sessions.count)).foregroundStyle(.tertiary).monospacedDigit()
+                }
+                .contextMenu {
+                    Button("Свернуть всю историю") { setAll(days, expanded: false) }
+                    Button("Развернуть всю историю") { setAll(days, expanded: true) }
+                }
             }
         }
+    }
+
+    private static func key(_ day: Date) -> String {
+        day.formatted(.iso8601.year().month().day())
+    }
+
+    private func isExpandedByDefault(_ day: Date) -> Bool { Calendar.current.isDateInToday(day) }
+
+    private var overrideList: [String] { overrides.split(separator: ",").map(String.init) }
+
+    private func expanded(_ day: Date) -> Binding<Bool> {
+        let key = Self.key(day)
+        return Binding {
+            if overrideList.contains("+" + key) { return true }
+            if overrideList.contains("-" + key) { return false }
+            return isExpandedByDefault(day)
+        } set: { value in
+            set([day], expanded: value)
+        }
+    }
+
+    private func setAll(_ days: [Date], expanded: Bool) { set(days, expanded: expanded) }
+
+    /// Stores only departures from the default, and forgets days no longer in the history.
+    private func set(_ days: [Date], expanded value: Bool) {
+        let present = Set(store.history.map { Self.key(Calendar.current.startOfDay(for: $0.startedAt)) })
+        var list = overrideList.filter { present.contains(String($0.dropFirst())) }
+        for day in days {
+            let key = Self.key(day)
+            list.removeAll { $0.dropFirst() == key }
+            if value != isExpandedByDefault(day) { list.append((value ? "+" : "-") + key) }
+        }
+        overrides = list.joined(separator: ",")
     }
 
     static func title(for day: Date) -> String {

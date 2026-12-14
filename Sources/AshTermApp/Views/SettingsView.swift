@@ -158,6 +158,7 @@ private struct AgentSettings: View {
 
 private struct HistorySettings: View {
     @Environment(SessionStore.self) private var store
+    @AppStorage(Preferences.showHistoryInSidebar) private var showHistory = false
     @AppStorage(Preferences.recordCommands) private var recordCommands = true
     @AppStorage(Preferences.saveOutput) private var saveOutput = true
     @AppStorage(Preferences.outputLimitMB) private var outputLimitMB = 5
@@ -165,6 +166,11 @@ private struct HistorySettings: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Show history in the sidebar", isOn: $showHistory)
+            } footer: {
+                Text("History keeps being recorded while it is hidden.")
+            }
             Section {
                 Toggle("Записывать команды", isOn: $recordCommands)
                 Toggle("Сохранять вывод терминала при закрытии", isOn: $saveOutput)

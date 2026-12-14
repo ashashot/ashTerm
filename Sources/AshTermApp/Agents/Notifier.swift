@@ -59,6 +59,7 @@ enum Preferences {
     static let projectsDirectory = "projectsDirectory"
     static let dailyBudgetUSD = "dailyBudgetUSD"
     static let recordCommands = "recordCommands"
+    static let showHistoryInSidebar = "showHistoryInSidebar"
     static let saveOutput = "saveOutput"
     static let outputLimitMB = "outputLimitMB"
     /// 0 keeps history forever.

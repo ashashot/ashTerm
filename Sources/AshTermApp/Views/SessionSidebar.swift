@@ -5,6 +5,7 @@ import SwiftUI
 struct SessionSidebar: View {
     @Environment(SessionStore.self) private var store
     @AppStorage("activeSectionExpanded") private var activeExpanded = true
+    @AppStorage(Preferences.showHistoryInSidebar) private var showHistory = false
 
     var body: some View {
         @Bindable var store = store
@@ -26,10 +27,10 @@ struct SessionSidebar: View {
                 }
             }
             ProjectsSection()
-            HistorySections()
+            if showHistory { HistorySections() }
         }
         .listStyle(.sidebar)
-        .searchable(text: $store.historySearch, placement: .sidebar, prompt: "Поиск в истории")
+        .searchable(text: $store.historySearch, placement: .sidebar, prompt: showHistory ? "Search history" : "Search projects")
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Button {
@@ -38,12 +39,14 @@ struct SessionSidebar: View {
                     Label("Новая сессия", systemImage: "plus")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button("Стереть историю", systemImage: "trash") {
-                    store.isConfirmingClearHistory = true
+                if showHistory {
+                    Button("Стереть историю", systemImage: "trash") {
+                        store.isConfirmingClearHistory = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Стереть историю сессий")
+                    .disabled(store.history.isEmpty)
                 }
-                .labelStyle(.iconOnly)
-                .help("Стереть историю сессий")
-                .disabled(store.history.isEmpty)
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 12)

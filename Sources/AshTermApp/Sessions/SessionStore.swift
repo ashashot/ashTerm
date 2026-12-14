@@ -433,7 +433,7 @@ final class SessionStore {
             guard !isVisible, defaults.bool(forKey: Preferences.notifyAttention) else { return }
             let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "Процесс"
             Notifier.shared.post(
-                title: "\(agent) в «\(session.displayName)» ждёт вас",
+                title: "\(label(for: session).detail == nil ? "\(agent) в «\(session.displayName)»" : label(for: session).title) ждёт вас",
                 body: message ?? "Нужен ваш ответ или подтверждение.",
                 sessionID: session.id
             )
@@ -447,7 +447,7 @@ final class SessionStore {
             recorder.addEvent(session, kind: "agent-finished", detail: agent.name ?? agent.label)
             guard !isVisible, defaults.bool(forKey: Preferences.notifyAgentFinished) else { return }
             Notifier.shared.post(
-                title: "\(agent.label) в «\(session.displayName)» закончил",
+                title: "\(label(for: session).title) закончил",
                 body: agent.name.map { "\($0) — ждёт следующего задания." } ?? "Ждёт следующего задания.",
                 sessionID: session.id
             )

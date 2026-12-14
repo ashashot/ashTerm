@@ -237,3 +237,44 @@ extension SessionStore {
         return lines.joined(separator: "\n")
     }
 }
+
+/// How a session is named in lists: who works there and on which project.
+struct SessionLabel: Equatable {
+    /// "Developer · my-app" for a room agent, "Claude Code · my-app" for another agent,
+    /// the folder name for a plain shell.
+    let title: String
+    /// The program and model, then the task or what the role is for. `nil` for a plain shell.
+    let detail: String?
+    let icon: String?
+}
+
+extension SessionStore {
+    func label(for session: TerminalSession) -> SessionLabel {
+        if let (project, agent) = roomAgent(in: session) {
+            let role = role(id: agent.roleID)
+            let projectName = session.customName ?? URL(fileURLWithPath: project).lastPathComponent
+            let tool = AgentCatalog.preset(id: agent.presetID)?.toolName ?? agent.presetID
+            let model = agent.model ?? session.summary.agentInfos.first?.model
+            let purpose = [agent.task, role?.summary].lazy.compactMap(\.self).first { !$0.isEmpty }
+            return SessionLabel(
+                title: "\(role?.title ?? agent.roleID) · \(projectName)",
+                detail: [[tool, model].compactMap(\.self).joined(separator: " · "), purpose].compactMap(\.self)
+                    .joined(separator: " — "),
+                icon: role?.icon
+            )
+        }
+        if let agent = session.summary.agents.first {
+            return SessionLabel(title: "\(agent.title) · \(session.displayName)",
+                                detail: session.summary.agentInfos.first.flatMap { $0.name ?? $0.model }, icon: nil)
+        }
+        return SessionLabel(title: session.displayName, detail: nil, icon: nil)
+    }
+
+    /// The room agent living in the session, with the project of its room.
+    private func roomAgent(in session: TerminalSession) -> (String, RoomAgent)? {
+        for (project, roster) in rooms {
+            if let agent = roster.agents.first(where: { $0.sessionID == session.id }) { return (project, agent) }
+        }
+        return nil
+    }
+}

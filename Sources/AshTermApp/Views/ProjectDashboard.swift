@@ -335,8 +335,9 @@ struct ProjectDashboard: View {
                         store.sidebarSelection = session.id
                     } label: {
                         HStack {
-                            Text(session.displayName)
-                            Text(session.summary.activity ?? "").foregroundStyle(.secondary).lineLimit(1)
+                            let label = store.label(for: session)
+                            Text(label.title)
+                            Text(label.detail ?? session.summary.activity ?? "").foregroundStyle(.secondary).lineLimit(1)
                             Spacer()
                             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                         }

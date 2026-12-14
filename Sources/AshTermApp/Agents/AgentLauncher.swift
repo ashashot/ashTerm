@@ -66,6 +66,16 @@ struct AgentPreset: Identifiable, Hashable {
         return "--settings=" + Shell.quote(String(decoding: data, as: UTF8.self))
     }
 
+    /// Short name of the program, for lists of running agents.
+    var toolName: String {
+        let name = switch executable {
+        case "codex": "Codex"
+        case "gemini": "Gemini CLI"
+        default: "Claude Code"
+        }
+        return usesLocalModel ? name + " (Ollama)" : name
+    }
+
     /// What stops this preset from working right now, if anything.
     var problem: String? {
         if !AgentCatalog.isInstalled(executable) {

@@ -29,9 +29,8 @@ struct MainView: View {
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
-        .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? store.selectedHistory?.name
-                         ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "ashTerm")
-        .navigationSubtitle(store.selected?.summary.activity ?? "")
+        .navigationTitle(windowTitle)
+        .navigationSubtitle(windowSubtitle)
         .toolbar {
             ToolbarItem {
                 Button("Новый проект", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
@@ -137,6 +136,22 @@ struct MainView: View {
                 }
             }
         }
+    }
+
+    /// An agent is named by its role and project; its own terminal title goes below.
+    private var windowTitle: String {
+        if let session = store.selected {
+            let label = store.label(for: session)
+            return label.detail == nil ? session.terminalTitle ?? label.title : label.title
+        }
+        return store.selectedHistory?.name
+            ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "ashTerm"
+    }
+
+    private var windowSubtitle: String {
+        guard let session = store.selected else { return "" }
+        let label = store.label(for: session)
+        return (label.detail == nil ? session.summary.activity : session.terminalTitle ?? label.detail) ?? ""
     }
 
     private var alertTitle: String {

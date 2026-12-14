@@ -56,16 +56,19 @@ private struct SessionRow: View {
     let session: TerminalSession
     /// All panes of the tab, the row sums them up.
     let panes: [TerminalSession]
+    @Environment(SessionStore.self) private var store
 
     var body: some View {
+        // A tab is named after its first agent, wherever the pane is.
+        let label = panes.lazy.map { store.label(for: $0) }.first { $0.detail != nil } ?? store.label(for: session)
         let summaries = panes.map(\.summary)
         let hasAgents = summaries.contains { !$0.agents.isEmpty }
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Image(systemName: hasAgents ? "sparkles" : "terminal")
+                Image(systemName: label.icon ?? (hasAgents ? "sparkles" : "terminal"))
                     .foregroundStyle(hasAgents ? Color.purple : Color.secondary)
                     .frame(width: 16)
-                Text(session.displayName)
+                Text(label.title)
                     .fontWeight(.medium)
                     .lineLimit(1)
                 if panes.count > 1 {
@@ -76,6 +79,13 @@ private struct SessionRow: View {
                         .help(Format.count(panes.count, "панель", "панели", "панелей"))
                 }
             }
+            if let detail = label.detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .help(detail)
+            }
             if let git = session.summary.git {
                 Label(git.branch ?? "detached", systemImage: "arrow.triangle.branch")
                     .labelStyle(.titleAndIcon)
@@ -84,7 +94,7 @@ private struct SessionRow: View {
             }
             if let (status, message) = mostUrgentStatus {
                 StatusBadge(status: status, message: message)
-            } else if let activity = summaries.lazy.compactMap(\.activity).first {
+            } else if label.detail == nil, let activity = summaries.lazy.compactMap(\.activity).first {
                 Text(activity)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

@@ -37,7 +37,7 @@ struct MenuBarContent: View {
 
     private func title(for tab: TerminalSession) -> String {
         let panes = store.panes(ofTab: tab.id)
-        var parts = [tab.displayName]
+        var parts = [panes.lazy.map { store.label(for: $0) }.first { $0.detail != nil }?.title ?? tab.displayName]
         let order: [(SessionStatus, String)] = [(.needsAttention, "ждёт вас"), (.waitingForInput, "ждёт задания"), (.working, "работает")]
         if let status = order.first(where: { item in panes.contains { $0.status == item.0 } }) {
             parts.append(status.1)

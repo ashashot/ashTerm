@@ -13,6 +13,17 @@ struct SessionInspector: View {
         let summary = session.summary
         Form {
             Section("Сессия") {
+                let label = store.label(for: session)
+                if let detail = label.detail {
+                    LabeledContent("Agent") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(label.title).fontWeight(.medium)
+                            Text(detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
+                    }
+                }
                 LabeledContent("Папка") {
                     Button(Format.abbreviatePath(summary.workingDirectory ?? session.workingDirectory)) {
                         revealInFinder(summary.workingDirectory ?? session.workingDirectory)

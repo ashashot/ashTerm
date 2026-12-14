@@ -20,6 +20,10 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     public var task: String?
     /// The room of the project the agent is in; `nil` in rosters with a single room.
     public var roomID: String?
+    /// Who the agent voted for in the running election of its room.
+    public var vote: String?
+    /// How much of its mailbox the agent has already read, in characters.
+    public var inboxRead: Int?
 
     public init(id: String = UUID().uuidString, name: String, roleID: String, presetID: String,
                 model: String? = nil, startedAt: Date = Date(), worktree: Bool = false, directory: String,
@@ -46,6 +50,10 @@ public struct Room: Identifiable, Codable, Sendable, Hashable {
 
     public let id: String
     public var name: String
+    /// The agent that leads the room and talks to the other leads.
+    public var leadID: String?
+    /// Whether the agents are choosing a lead right now.
+    public var isElecting: Bool?
 
     public init(id: String = String(UUID().uuidString.prefix(8)).lowercased(), name: String) {
         self.id = id
@@ -215,34 +223,44 @@ public enum RoomStore {
         try? String(contentsOf: inboxURL(for: project, agent: agent), encoding: .utf8)
     }
 
+    /// The part of the mailbox the agent has not read yet, or all of it.
+    public static func unread(project: String, agent: RoomAgent, all: Bool = false) throws -> String {
+        let text = readInbox(project: project, agent: agent.name) ?? ""
+        // A shorter file than last time was rewritten: show it from the start.
+        let read = agent.inboxRead ?? 0
+        let fresh = all || read > text.count ? text : String(text.dropFirst(read))
+        try update(project: project) { roster in
+            if let index = roster.agents.firstIndex(where: { $0.id == agent.id }) { roster.agents[index].inboxRead = text.count }
+        }
+        return String(fresh.suffix(20_000)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// The room rules every agent receives together with its role: how agents write to each
     /// other and how they stay out of each other's way.
-    public static func protocolText(projectDirectory: String, agentName: String, roleTitle: String) -> String {
+    public static func protocolText(projectDirectory: String, agentName: String, roleTitle: String, roomName: String) -> String {
         let project = URL(fileURLWithPath: projectDirectory)
-        let room = directory(for: projectDirectory).path
         let name = sanitize(agentName)
         return """
         ## Комната проекта
 
-        Ты — агент в комнате проекта «\(project.lastPathComponent)» (\(projectDirectory)).
-        Твоё имя в комнате: \(name). Твоя роль: \(roleTitle).
+        Ты — агент в комнате «\(roomName)» проекта «\(project.lastPathComponent)» (\(projectDirectory)).
+        Твоё имя: \(name). Твоя роль: \(roleTitle).
 
-        Переписка с другими агентами:
-        - Проверяй свою почту в начале каждой задачи: \(inboxURL(for: projectDirectory, agent: name).path)
-        - Написать другому агенту — допиши сообщение в \(room)/inbox/<имя>.md:
+        Связь с другими агентами — только командами ashterm (файлы в \(directoryName) напрямую не читай и не меняй):
+        - `ashterm team` — кто в твоей комнате, кто руководитель и кому тебе можно писать;
+        - `ashterm inbox` — прочитать новые письма; делай это в начале каждой задачи;
+        - `ashterm msg <имя> "<текст>"` — написать агенту;
+        - `ashterm vote <имя>` — проголосовать за руководителя комнаты, когда идут выборы;
+        - `ashterm status "<одно-два предложения>"` — руководитель обновляет статус проекта после заметных этапов.
 
-          ---
-          <дата и время> от \(name):
-          <текст сообщения>
-          ---
-
-        - Список агентов комнаты и их роли: \(room)/room.json
+        Ты общаешься только с агентами своей комнаты. С другими комнатами связывается только руководитель
+        и только с их руководителями: если нужна другая комната, передай вопрос своему руководителю.
+        Не отвечай на письмо ради подтверждения получения.
 
         Правила, чтобы агенты не мешали друг другу:
         - Отвечай за свою роль и свои файлы; чужие файлы не редактируй без согласования по почте.
         - Прежде чем менять общий файл (зависимости, конфиги, CI), предупреди команду по почте.
         - Не пушь и не мержи чужие ветки без согласования.
-        - Папку \(directoryName) не изменяй, кроме своей почты; чужих сообщений не удаляй.
         """
     }
 

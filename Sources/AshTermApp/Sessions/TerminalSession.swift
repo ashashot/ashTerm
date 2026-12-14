@@ -99,6 +99,16 @@ final class TerminalSession: Identifiable {
         terminalView.send(txt: command + "\r")
     }
 
+    /// Types a line into the program in the session and presses Return separately: a text ending
+    /// in a newline that arrives at once is taken for a paste and not sent.
+    func submit(_ text: String) {
+        terminalView.send(txt: text)
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            terminalView.send(txt: "\r")
+        }
+    }
+
     private func handle(_ event: ShellEvent) {
         if case .ready(let date) = event {
             promptReadyAt = date

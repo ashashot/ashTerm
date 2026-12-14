@@ -35,9 +35,13 @@ struct AgentPreset: Identifiable, Hashable {
     /// - Parameters:
     ///   - model: the Claude Code model ("sonnet", …); ignored for local-model presets.
     ///   - instructions: what to append to the system prompt; the global wishes by default.
-    func command(prompt: String?, model: String? = nil, instructions: AgentInstructions.Content? = nil) -> String {
+    func command(prompt: String?, model: String? = nil, instructions: AgentInstructions.Content? = nil,
+                 arguments: String? = nil) -> String {
         var base = AgentInstructions.apply(to: command, executable: executable,
                                            instructions: instructions ?? AgentInstructions.global)
+        if let arguments, base.hasPrefix(executable) {
+            base = executable + " " + arguments + base.dropFirst(executable.count)
+        }
         if usesLocalModel {
             base = LocalModels.environmentPrefix + base
             if !LocalModels.model.isEmpty { base += " --model " + Shell.quote(LocalModels.model) }

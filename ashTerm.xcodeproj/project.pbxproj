@@ -21,6 +21,7 @@
 		961FD7F1B18CF986FA753E48 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = DD53A87208443C618A68F82F /* SwiftTerm */; };
 		9AAA53420A2DCF54D65692F1 /* SessionInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6638D0B86EF100AE90BF8968 /* SessionInspector.swift */; };
 		A407A361191045BAA20A3188 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8967645A5E71D303FD144007 /* SessionStore.swift */; };
+		E099E3F512A4B10348CEEFA8 /* SessionStore+Rooms.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9012C71388A36C749A05D7C8 /* SessionStore+Rooms.swift */; };
 		AE455AA0A540FC6AC8E58EE1 /* HistoryRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66100C99959126BD496E340B /* HistoryRecorder.swift */; };
 		B00C1E0000000000000000A2 /* ProjectRoomSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */; };
 		0A2A555914C6DCBB20DA7041 /* ProjectDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */; };
@@ -73,6 +74,7 @@
 		6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionMonitor.swift; sourceTree = "<group>"; };
 		7B1D1CB4CDF7DCD70296BE1D /* SessionStatusBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStatusBar.swift; sourceTree = "<group>"; };
 		8967645A5E71D303FD144007 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		9012C71388A36C749A05D7C8 /* SessionStore+Rooms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionStore+Rooms.swift"; sourceTree = "<group>"; };
 		97CEE9EE95CAD0C9A4C0827D /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
 		A9E3173B54B5C32EC41DABD3 /* ProjectsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsSection.swift; sourceTree = "<group>"; };
 		B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRoomSheet.swift; sourceTree = "<group>"; };
@@ -212,6 +214,7 @@
 				66100C99959126BD496E340B /* HistoryRecorder.swift */,
 				6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */,
 				8967645A5E71D303FD144007 /* SessionStore.swift */,
+				9012C71388A36C749A05D7C8 /* SessionStore+Rooms.swift */,
 				3BF6DC757424F3B48BC2C01D /* SplitLayout.swift */,
 				CF86BE4719C06AA488AA8D0E /* TerminalSession.swift */,
 			);
@@ -375,6 +378,7 @@
 				FF8BB36CFD60E73C65B97532 /* SessionSidebar.swift in Sources */,
 				D9F4D0470B1554E1A6CCC47F /* SessionStatusBar.swift in Sources */,
 				A407A361191045BAA20A3188 /* SessionStore.swift in Sources */,
+				E099E3F512A4B10348CEEFA8 /* SessionStore+Rooms.swift in Sources */,
 				02256658C36E4FA4A813EA19 /* SettingsView.swift in Sources */,
 				EADB95E391F8A5630274F4EF /* ShellIntegration.swift in Sources */,
 				5297807FAC3E3EE16B435F7F /* SplitLayout.swift in Sources */,

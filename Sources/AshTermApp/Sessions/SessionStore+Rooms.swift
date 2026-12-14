@@ -1,0 +1,164 @@
+import AshCore
+import Foundation
+
+/// Mail between room agents and the election of room leads. Everything goes through the app,
+/// which knows which agent sits in which session and so who may write to whom.
+extension SessionStore {
+    // MARK: Leads
+
+    func appoint(_ agent: RoomAgent, project: String) {
+        changeRoster(project) { try RoomStore.update(project: project) { $0.appoint(agent) } }
+        tell(agent, "Тебя назначили руководителем комнаты. Подробности: ashterm team")
+    }
+
+    /// Starts elections where a room has lost its lead, and finishes the ones ready to be counted.
+    func arrangeLeads(_ project: String) {
+        guard let roster = rooms[project] else { return }
+        for room in roster.rooms where roster.needsElection(in: room.id) {
+            startElection(in: room.id, project: project)
+        }
+        settleElections(project)
+    }
+
+    func startElection(in roomID: String, project: String) {
+        guard let roster = rooms[project] else { return }
+        let voters = roster.agents(in: roomID).filter(canVote)
+        // With nobody to vote, the election would never end.
+        guard voters.count > 1 else { return }
+        do {
+            try RoomStore.update(project: project) { $0.startElection(in: roomID) }
+            rooms[project] = RoomStore.load(project: project)
+        } catch {
+            roomError = error.localizedDescription
+            return
+        }
+        for agent in voters {
+            tell(agent, "Идут выборы руководителя комнаты. Посмотри команду: ashterm team — и проголосуй: ashterm vote <имя>.")
+        }
+    }
+
+    private func canVote(_ agent: RoomAgent) -> Bool {
+        guard let session = session(for: agent) else { return false }
+        // A session whose agent has quit stays open; a fresh one has not started the agent yet.
+        return !session.summary.jobs.isEmpty || Date().timeIntervalSince(session.startedAt) < 60
+    }
+
+    func settleElections(_ project: String) {
+        guard var roster = rooms[project] else { return }
+        for room in roster.rooms where room.isElecting == true {
+            let voters = Set(roster.agents(in: room.id).filter(canVote).map(\.id))
+            guard let lead = roster.settleElection(in: room.id, voters: voters) else { continue }
+            do {
+                try RoomStore.update(project: project) { $0.appoint(lead) }
+                rooms[project] = RoomStore.load(project: project)
+                tell(lead, "Команда выбрала тебя руководителем комнаты «\(room.name)». Подробности: ashterm team")
+            } catch {
+                roomError = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Mail
+
+    /// Queues a line for the agent; it is typed into its session once the agent waits for input.
+    func tell(_ agent: RoomAgent, _ text: String) {
+        var notes = pendingNotes[agent.id] ?? []
+        if !notes.contains(text) { notes.append(text) }
+        pendingNotes[agent.id] = notes
+    }
+
+    /// Called on every monitor tick.
+    func deliverNotes() {
+        for (project, roster) in rooms {
+            if roster.rooms.contains(where: { $0.isElecting == true }) { settleElections(project) }
+            for agent in roster.agents {
+                // Only a waiting agent: otherwise the text would land in the middle of its work.
+                guard let notes = pendingNotes[agent.id], activity(of: agent) == .waitingForTask,
+                      let session = session(for: agent) else { continue }
+                pendingNotes[agent.id] = nil
+                session.submit(notes.joined(separator: " "))
+            }
+        }
+    }
+
+    // MARK: Requests from agents
+
+    func handleRoom(_ request: ControlRequest) -> ControlResponse {
+        func refuse(_ message: String) -> ControlResponse { ControlResponse(ok: false, message: message) }
+        let found = rooms.lazy.compactMap { project, roster in
+            roster.agents.first { $0.sessionID == request.sessionID }.map { (project, $0.id) }
+        }.first
+        guard let (project, agentID) = found, let roster = RoomStore.load(project: project),
+              let caller = roster.agents.first(where: { $0.id == agentID })
+        else { return refuse("эта сессия — не агент комнаты") }
+
+        func agent(named name: String?) -> RoomAgent? {
+            roster.agents.first { $0.name == RoomStore.sanitize(name ?? "") }
+        }
+
+        do {
+            switch request.command {
+            case .team:
+                return ControlResponse(ok: true, message: team(roster, caller: caller))
+            case .inbox:
+                pendingNotes[caller.id]?.removeAll { $0.hasPrefix(Self.mailNote) }
+                let mail = try RoomStore.unread(project: project, agent: caller, all: request.text == "--all")
+                rooms[project] = RoomStore.load(project: project)
+                return ControlResponse(ok: true, message: mail.isEmpty ? "Новых писем нет." : mail)
+            case .msg:
+                guard let recipient = agent(named: request.target) else { return refuse("нет агента «\(request.target ?? "")»") }
+                guard roster.canSend(from: caller, to: recipient) else {
+                    return refuse("«\(recipient.name)» в другой комнате: между комнатами пишет только руководитель руководителю")
+                }
+                try RoomStore.postMessage(project: project, from: caller.name, to: recipient.name, text: request.text)
+                tell(recipient, "\(Self.mailNote) от \(caller.name): прочитай командой ashterm inbox.")
+                return ControlResponse(ok: true, message: "Отправлено: \(recipient.name).")
+            case .vote:
+                guard roster.room(of: caller)?.isElecting == true else { return refuse("выборы сейчас не идут") }
+                guard let candidate = agent(named: request.target),
+                      roster.roomID(of: candidate) == roster.roomID(of: caller)
+                else { return refuse("голосовать можно за агента своей комнаты") }
+                try RoomStore.update(project: project) { $0.vote(by: caller.id, for: candidate.id) }
+                rooms[project] = RoomStore.load(project: project)
+                settleElections(project)
+                return ControlResponse(ok: true, message: "Голос принят: \(candidate.name).")
+            case .status:
+                let lead = roster.lead(of: roster.roomID(of: caller))
+                guard lead == nil || lead?.id == caller.id else { return refuse("статус проекта пишет руководитель: \(lead?.name ?? "")") }
+                var state = ProjectState.load(project: project)
+                state.note = .init(text: String(request.text.prefix(500)), author: caller.name)
+                try state.save(project: project)
+                return ControlResponse(ok: true, message: "Статус проекта обновлён.")
+            case .notify, .name, .run:
+                return refuse("неизвестная команда")
+            }
+        } catch {
+            return refuse(error.localizedDescription)
+        }
+    }
+
+    private static let mailNote = "Тебе письмо"
+
+    private func team(_ roster: Roster, caller: RoomAgent) -> String {
+        let own = roster.roomID(of: caller)
+        func line(_ agent: RoomAgent) -> String {
+            var parts = [role(id: agent.roleID)?.title ?? agent.roleID]
+            if roster.isLead(agent) { parts.append("руководитель") }
+            if agent.id == caller.id { parts.append("это ты") }
+            return "- \(agent.name) — \(parts.joined(separator: ", "))"
+        }
+        var lines = ["Твоя комната «\(roster.room(of: caller)?.name ?? "")»:"]
+        lines += roster.agents(in: own).map(line)
+        if roster.room(of: caller)?.isElecting == true {
+            lines.append("Идут выборы руководителя: ashterm vote <имя>.")
+        }
+        let others = roster.rooms.filter { $0.id != own }.compactMap { room in
+            roster.lead(of: room.id).map { "- \($0.name) — руководитель комнаты «\(room.name)»" }
+        }
+        if roster.isLead(caller), !others.isEmpty {
+            lines.append("Тебе как руководителю можно писать:")
+            lines += others
+        }
+        return lines.joined(separator: "\n")
+    }
+}

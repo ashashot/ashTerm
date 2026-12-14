@@ -24,6 +24,13 @@ Inside an ashTerm session:
   ashterm notify MESSAGE        macOS notification, session marked as waiting for you
   ashterm name [NAME]           name this session in the sidebar (empty: back to folder name)
   ashterm run [--split] COMMAND run COMMAND in a new tab (or a pane next to this one)
+
+For agents of a project room:
+  ashterm team                  who is in your room, its lead, and whom you may write to
+  ashterm msg NAME TEXT         message another agent (other rooms: lead to lead only)
+  ashterm inbox [--all]         read new mail, or all of it
+  ashterm vote NAME             vote for the room lead during an election
+  ashterm status TEXT           the lead sets the project status shown on the dashboard
 """
 
 // MARK: - Output helpers
@@ -295,6 +302,29 @@ func control(_ command: ControlRequest.Command, _ arguments: [String]) {
     }
 }
 
+/// Commands of a room agent; the app checks who is asking and answers with text.
+func room(_ command: ControlRequest.Command, _ arguments: [String]) {
+    guard let sid = ProcessInfo.processInfo.environment[SessionResolver.environmentKey], !sid.isEmpty else {
+        fail("run this inside an ashTerm session")
+    }
+    var arguments = arguments
+    var target: String?
+    if command == .msg || command == .vote {
+        guard !arguments.isEmpty else { fail("missing agent name\n\n\(help)") }
+        target = arguments.removeFirst()
+    }
+    let text = arguments.joined(separator: " ")
+    if command == .msg || command == .status, text.isEmpty { fail("missing text\n\n\(help)") }
+    let request = ControlRequest(sessionID: sid, command: command, text: text, directory: nil, target: target)
+    do {
+        let response = try ControlSocket.send(request)
+        guard response.ok else { fail(response.message ?? "ashTerm refused the request") }
+        if let message = response.message { print(message) }
+    } catch {
+        fail(String(describing: error))
+    }
+}
+
 func projectsCommand(_ arguments: [String]) {
     let root = URL(fileURLWithPath: ((arguments.first ?? "~/Sites") as NSString).expandingTildeInPath)
     let claude = ClaudeCode.configDirectory(environment: ProcessInfo.processInfo.environment).appendingPathComponent("projects")
@@ -337,6 +367,11 @@ enum AshtermCLI {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
         switch arguments.first {
+        case "msg": room(.msg, Array(arguments.dropFirst()))
+        case "team": room(.team, [])
+        case "inbox": room(.inbox, Array(arguments.dropFirst()))
+        case "vote": room(.vote, Array(arguments.dropFirst()))
+        case "status": room(.status, Array(arguments.dropFirst()))
         case "ps": ps(Array(arguments.dropFirst()))
         case "tree": treeCommand(Array(arguments.dropFirst()))
         case "git": gitCommand(Array(arguments.dropFirst()))

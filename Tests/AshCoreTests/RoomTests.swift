@@ -127,11 +127,11 @@ private func tempProject() throws -> String {
     @Test func protocolTextNamesTheAgentAndItsPaths() throws {
         let project = try tempProject()
         defer { try? FileManager.default.removeItem(atPath: project) }
-        let text = RoomStore.protocolText(projectDirectory: project, agentName: "reviewer", roleTitle: "Код-ревьюер")
+        let text = RoomStore.protocolText(projectDirectory: project, agentName: "reviewer", roleTitle: "Код-ревьюер", roomName: "Основная")
         #expect(text.contains("reviewer"))
         #expect(text.contains("Код-ревьюер"))
-        #expect(text.contains(RoomStore.inboxURL(for: project, agent: "reviewer").path))
-        #expect(text.contains(RoomStore.roomURL(for: project).path))
+        #expect(text.contains("ashterm inbox"))
+        #expect(text.contains("Основная"))
         #expect(text.contains("не мешали"))
     }
 
@@ -185,9 +185,9 @@ private func tempProject() throws -> String {
         let room = try #require(RoomStore.load(project: project))
         #expect(room.agents.map(\.name) == ["architect", "backend"])
         let protocolText = RoomStore.protocolText(projectDirectory: project, agentName: backend.name,
-                                                  roleTitle: "Бэкенд-разработчик")
+                                                  roleTitle: "Бэкенд-разработчик", roomName: "Основная")
         #expect(FileManager.default.fileExists(atPath: RoomStore.inboxURL(for: project, agent: "backend").path))
-        #expect(protocolText.contains(RoomStore.inboxURL(for: project, agent: "backend").path))
+        #expect(protocolText.contains("ashterm msg"))
         let inbox = try #require(RoomStore.readInbox(project: project, agent: "backend"))
         #expect(inbox.contains("от architect:"))
 
@@ -272,5 +272,72 @@ private func tempProject() throws -> String {
         let roster = try #require(RoomStore.load(project: project))
         #expect(roster.rooms.map(\.id) == [Room.mainID])
         #expect(roster.agents.map(\.name) == ["a"])
+    }
+}
+
+// MARK: - Leads and mail
+
+@Suite struct LeadershipTests {
+    private func agent(_ name: String, room: String) -> RoomAgent {
+        RoomAgent(id: name, name: name, roleID: "qa", presetID: "claude", directory: "/p", roomID: room)
+    }
+
+    private var roster: Roster {
+        Roster(rooms: [Room(id: "a", name: "A"), Room(id: "b", name: "B")],
+               agents: [agent("a1", room: "a"), agent("a2", room: "a"), agent("a3", room: "a"), agent("b1", room: "b")])
+    }
+
+    @Test func onlyLeadsTalkAcrossRooms() {
+        var roster = roster
+        let agents = roster.agents
+        #expect(roster.canSend(from: agents[0], to: agents[1]))
+        #expect(!roster.canSend(from: agents[0], to: agents[3]))
+        #expect(roster.isLead(agents[3]))  // alone in its room
+        #expect(!roster.canSend(from: agents[3], to: agents[0]))
+        roster.appoint(agents[0])
+        #expect(roster.canSend(from: agents[0], to: agents[3]))
+        #expect(roster.canSend(from: agents[3], to: agents[0]))
+        #expect(!roster.canSend(from: agents[3], to: agents[1]))
+        #expect(!roster.canSend(from: agents[1], to: agents[3]))
+        #expect(!roster.canSend(from: agents[0], to: agents[0]))
+    }
+
+    @Test func electionWaitsForEveryVoterAndATieGoesToTheFirst() {
+        var roster = roster
+        #expect(roster.needsElection(in: "a"))
+        #expect(!roster.needsElection(in: "b"))
+        roster.startElection(in: "a")
+        #expect(!roster.needsElection(in: "a"))
+        let voters: Set = ["a1", "a2"]
+        roster.vote(by: "a1", for: "a2")
+        #expect(roster.settleElection(in: "a", voters: voters) == nil)
+        roster.vote(by: "a2", for: "a1")
+        #expect(roster.settleElection(in: "a", voters: voters)?.id == "a1")
+        #expect(roster.lead(of: "a")?.id == "a1")
+        #expect(roster.rooms[0].isElecting == nil)
+    }
+
+    @Test func aDepartedLeadCallsForANewElection() {
+        var roster = roster
+        roster.appoint(roster.agents[0])
+        roster.agents.removeFirst()
+        #expect(roster.lead(of: "a") == nil)
+        #expect(roster.needsElection(in: "a"))
+    }
+
+    @Test func mailIsReadOnce() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let agent = try RoomStore.addAgent(project: project, name: "qa", roleID: "qa", presetID: "claude",
+                                           model: nil, worktree: false, directory: project)
+        func current() throws -> RoomAgent { try #require(RoomStore.load(project: project)?.agents.first) }
+        try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: "первое")
+        #expect(try RoomStore.unread(project: project, agent: current()).contains("первое"))
+        #expect(try RoomStore.unread(project: project, agent: current()).isEmpty)
+        try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: "второе")
+        let fresh = try RoomStore.unread(project: project, agent: current())
+        #expect(fresh.contains("второе"))
+        #expect(!fresh.contains("первое"))
+        #expect(try RoomStore.unread(project: project, agent: current(), all: true).contains("первое"))
     }
 }

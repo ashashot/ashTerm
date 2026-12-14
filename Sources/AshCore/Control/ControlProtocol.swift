@@ -9,6 +9,9 @@ public struct ControlRequest: Codable, Sendable, Equatable {
         case name
         /// Run a command in a new tab, or a new pane with `split`.
         case run
+        /// Room agents: a message to another agent, the team, the mailbox, a vote for the lead
+        /// and the project status.
+        case msg, team, inbox, vote, status
     }
 
     /// The caller's `ASHTERM_SID`.
@@ -17,8 +20,12 @@ public struct ControlRequest: Codable, Sendable, Equatable {
     public let text: String
     public let directory: String?
     public var split = false
+    /// The agent a message or a vote is for.
+    public var target: String?
 
-    public init(sessionID: String, command: Command, text: String, directory: String?, split: Bool = false) {
+    public init(sessionID: String, command: Command, text: String, directory: String?, split: Bool = false,
+                target: String? = nil) {
+        self.target = target
         self.sessionID = sessionID
         self.command = command
         self.text = text

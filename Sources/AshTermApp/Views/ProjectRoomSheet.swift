@@ -127,12 +127,14 @@ struct AddAgentSheet: View {
         let base = RoomStore.sanitize(agentName.trimmingCharacters(in: .whitespaces).isEmpty ? role.id : agentName)
         let name = RoomStore.uniqueName(project: projectPath, base: base)
         do {
-            let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name)
+            let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name,
+                                                          roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name)
             var target = projectPath
             if useWorktree {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)
             }
-            let command = preset.command(prompt: prompt, model: model, instructions: instructions)
+            let command = preset.command(prompt: prompt, model: model, instructions: instructions,
+                                         arguments: RoleLauncher.roomArguments)
             let session = store.launch(command: command, in: target)
             _ = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: preset.id,
                                        model: preset.usesLocalModel ? nil : (model.isEmpty ? nil : model),
@@ -163,6 +165,11 @@ struct RoomAgentRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(agent.name)
+                    if store.rooms[projectPath]?.isLead(agent) == true {
+                        Image(systemName: "star.fill")
+                            .foregroundStyle(.yellow)
+                            .help("Руководитель комнаты: связывается с другими комнатами")
+                    }
                     if agent.worktree {
                         Image(systemName: "arrow.triangle.branch")
                             .foregroundStyle(.secondary)
@@ -188,6 +195,11 @@ struct RoomAgentRow: View {
                 .buttonStyle(.borderless)
                 .disabled(store.session(for: agent) == nil)
                 .help(store.session(for: agent) == nil ? "Сессия агента закрыта" : "Перейти к сессии агента")
+            Button("Назначить руководителем", systemImage: "star") { store.appoint(agent, project: projectPath) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .disabled(store.rooms[projectPath]?.isLead(agent) == true)
+                .help("Назначить руководителем комнаты")
             Button("Задание", systemImage: "text.badge.plus") {
                 store.presentedSheet = .roomTask(projectPath, agent.id)
             }

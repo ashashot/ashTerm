@@ -97,7 +97,7 @@ final class SessionStore {
     /// Projects and grouping folders under the projects folder.
     private(set) var projects: [ProjectNode] = []
     /// Rooms of the projects that have one, by folder; refreshed with the scan.
-    private(set) var rooms: [String: Roster] = [:]
+    var rooms: [String: Roster] = [:]
     @ObservationIgnored let roleStore = RoleStore(url: HistoryRecorder.supportDirectory.appendingPathComponent("roles.json"))
     /// Built-in roles with the user's edits, and the user's own.
     private(set) var roles: [AgentRole] = []
@@ -315,6 +315,8 @@ final class SessionStore {
 
     // MARK: Rooms
 
+    /// Lines waiting to be typed into agents' sessions, by agent ID.
+    @ObservationIgnored var pendingNotes: [String: [String]] = [:]
     /// The last failure of a room operation, shown on the dashboard.
     var roomError: String?
 
@@ -324,6 +326,7 @@ final class SessionStore {
             try change()
             rooms[project] = RoomStore.load(project: project)
             roomError = nil
+            arrangeLeads(project)
             reloadProjects()
         } catch {
             roomError = error.localizedDescription
@@ -612,6 +615,8 @@ final class SessionStore {
             return ControlResponse(ok: false, message: "сессия \(request.sessionID) не найдена")
         }
         switch request.command {
+        case .msg, .team, .inbox, .vote, .status:
+            return handleRoom(request)
         case .notify:
             session.notify(request.text)
             return ControlResponse(ok: true)
@@ -744,6 +749,7 @@ final class SessionStore {
                     }
                 }
                 await refreshTodaySpend()
+                deliverNotes()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

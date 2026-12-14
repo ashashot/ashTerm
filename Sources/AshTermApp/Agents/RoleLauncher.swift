@@ -17,11 +17,19 @@ enum RoleLauncher {
         return instructionsDirectory.appendingPathComponent("\(hash)-\(agentName).md")
     }
 
+    /// Lets room agents use the mail without asking, and closes Claude Code's own session
+    /// messaging, which would go around the room rules.
+    static var roomArguments: String {
+        let allowed = ["msg", "team", "inbox", "vote", "status"].map { "Bash(ashterm \($0):*)" }.joined(separator: ",")
+        // `=` keeps these list options from swallowing the first prompt that follows.
+        return "--allowedTools=\(Shell.quote(allowed)) --disallowedTools=SendMessage,ListAgents"
+    }
+
     /// Writes the instructions and returns them for `AgentPreset.command(prompt:model:instructions:)`.
     @discardableResult
-    static func prepare(project: String, role: AgentRole, agentName: String) throws -> AgentInstructions.Content {
+    static func prepare(project: String, role: AgentRole, agentName: String, roomName: String) throws -> AgentInstructions.Content {
         var parts = [role.instructions,
-                     RoomStore.protocolText(projectDirectory: project, agentName: agentName, roleTitle: role.title)]
+                     RoomStore.protocolText(projectDirectory: project, agentName: agentName, roleTitle: role.title, roomName: roomName)]
         let global = AgentInstructions.text
         if !global.isEmpty { parts.append(global) }
         let text = parts.joined(separator: "\n\n")

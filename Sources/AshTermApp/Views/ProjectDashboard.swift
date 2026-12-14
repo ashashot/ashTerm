@@ -195,7 +195,7 @@ struct ProjectDashboard: View {
     private func roomCard(_ room: Room) -> some View {
         let agents = roster.agents(in: room.id)
         let working = agents.filter { store.activity(of: $0) == .working }.count
-        let title = working > 0 ? "\(room.name) · работают: \(working)" : room.name
+        let title = room.isElecting == true ? "\(room.name) · выбирают руководителя" : working > 0 ? "\(room.name) · работают: \(working)" : room.name
         return DashboardCard(title: title, icon: "person.2") {
             if agents.isEmpty {
                 Text("В комнате пока никого.").foregroundStyle(.secondary)
@@ -207,6 +207,10 @@ struct ProjectDashboard: View {
             HStack {
                 Button("Добавить агента…", systemImage: "plus") {
                     store.presentedSheet = .addAgent(projectPath, room: room.id)
+                }
+                if agents.count > 1 {
+                    Button("Выбрать руководителя") { store.startElection(in: room.id, project: projectPath) }
+                        .help("Агенты комнаты проголосуют; это расходует немного токенов")
                 }
                 Spacer()
                 Button("Переименовать", systemImage: "pencil") {

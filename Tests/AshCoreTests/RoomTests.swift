@@ -366,3 +366,31 @@ private func tempProject() throws -> String {
         #expect(roster.lead(of: "a")?.id == "a3")
     }
 }
+
+@Suite struct RoleGenerationTests {
+    @Test func readsADraftOutOfTheAnswer() throws {
+        let answer = """
+        Вот роль:
+        ```json
+        {"summary": "Макеты", "instructions": "Ты — дизайнер.\\nДелай:\\n- макеты", "icon": "paintbrush", "model": "gpt"}
+        ```
+        """
+        let draft = try #require(RoleGeneration.parse(answer, icons: ["paintbrush"]))
+        #expect(draft.summary == "Макеты")
+        #expect(draft.instructions == "Ты — дизайнер.\nДелай:\n- макеты")
+        #expect(draft.icon == "paintbrush")
+        #expect(draft.model == nil)
+    }
+
+    @Test func refusesAnAnswerWithoutInstructions() {
+        #expect(RoleGeneration.parse("Не могу", icons: []) == nil)
+        #expect(RoleGeneration.parse(#"{"summary":"x","instructions":" "}"#, icons: []) == nil)
+    }
+
+    @Test func promptCarriesTheTitleAndTheHint() {
+        let text = RoleGeneration.prompt(title: "Дизайнер", hint: "только мобильные", icons: ["person"])
+        #expect(text.contains("«Дизайнер»"))
+        #expect(text.contains("только мобильные"))
+        #expect(!RoleGeneration.prompt(title: "Дизайнер", hint: "", icons: []).contains("пожелание"))
+    }
+}

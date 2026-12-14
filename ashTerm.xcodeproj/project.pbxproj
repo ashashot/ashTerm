@@ -27,6 +27,7 @@
 		0A2A555914C6DCBB20DA7041 /* ProjectDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */; };
 		3E70A3DA1E558929FB99C31B /* RolesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B85195446C50643F7B365E /* RolesView.swift */; };
 		B00C1E0000000000000000A4 /* RoleLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000A3 /* RoleLauncher.swift */; };
+		690B0F3E567F88601739DD0B /* RoleGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B3581B2CD5980DCF04EA4E /* RoleGenerator.swift */; };
 		B500B4A5E593D0EC6874AAF1 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33B1426FC47CF49075C87A99 /* Appearance.swift */; };
 		B71854E4233CAE3D3C1295F1 /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183A31652B8CF365DCBD1E61 /* MenuBarContent.swift */; };
 		B88B2F36227BD4EAC34059AC /* SessionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */; };
@@ -81,6 +82,7 @@
 		1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDashboard.swift; sourceTree = "<group>"; };
 		03B85195446C50643F7B365E /* RolesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolesView.swift; sourceTree = "<group>"; };
 		B00C1E0000000000000000A3 /* RoleLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleLauncher.swift; sourceTree = "<group>"; };
+		80B3581B2CD5980DCF04EA4E /* RoleGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleGenerator.swift; sourceTree = "<group>"; };
 		B1B82748EC5D6D83422AD510 /* HistoryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryViews.swift; sourceTree = "<group>"; };
 		BD7513E30ADE7108C7C3C2AE /* ashterm */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = ashterm; sourceTree = BUILT_PRODUCTS_DIR; };
 		C831195C464F4F74877CDE37 /* ShellIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellIntegration.swift; sourceTree = "<group>"; };
@@ -138,6 +140,7 @@
 				28801F42E4218D6788586A1E /* AgentLauncher.swift */,
 				97CEE9EE95CAD0C9A4C0827D /* Notifier.swift */,
 				B00C1E0000000000000000A3 /* RoleLauncher.swift */,
+				80B3581B2CD5980DCF04EA4E /* RoleGenerator.swift */,
 			);
 			path = Agents;
 			sourceTree = "<group>";
@@ -373,6 +376,7 @@
 				91AE48EF00576ED2282583EF /* ProjectsSection.swift in Sources */,
 				F1174A3AF206BEEE51271D61 /* ReportView.swift in Sources */,
 				B00C1E0000000000000000A4 /* RoleLauncher.swift in Sources */,
+				690B0F3E567F88601739DD0B /* RoleGenerator.swift in Sources */,
 				9AAA53420A2DCF54D65692F1 /* SessionInspector.swift in Sources */,
 				B88B2F36227BD4EAC34059AC /* SessionMonitor.swift in Sources */,
 				FF8BB36CFD60E73C65B97532 /* SessionSidebar.swift in Sources */,

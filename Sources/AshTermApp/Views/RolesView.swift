@@ -110,6 +110,10 @@ private struct RoleEditor: View {
     @State private var model = ""
     @State private var instructions = Self.template
     @State private var error: String?
+    @State private var generation: Task<Void, Never>?
+    /// The last generated draft: replacing it again needs no confirmation.
+    @State private var generated: RoleGeneration.Draft?
+    @State private var confirmingReplace = false
 
     private static let template = """
     Ты — …. Твоя зона ответственности:
@@ -138,6 +142,20 @@ private struct RoleEditor: View {
     var body: some View {
         Form {
             TextField("Название", text: $title, prompt: Text("Например: Дизайнер"))
+            HStack {
+                if generation != nil {
+                    ProgressView().controlSize(.small)
+                    Text("Claude пишет роль…").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Отменить") { stopGeneration() }
+                } else {
+                    Button("Сгенерировать по названию", systemImage: "sparkles") {
+                        if hasOwnInstructions { confirmingReplace = true } else { generate() }
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .help("Claude Code (haiku) заполнит описание, инструкции, значок и модель. Расходует немного лимитов.")
+                }
+            }
             TextField("Описание", text: $summary, prompt: Text("Одна строка под выбором роли"))
             Picker("Значок", selection: $icon) {
                 ForEach(Self.icons, id: \.self) { name in
@@ -166,10 +184,49 @@ private struct RoleEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить") { save() }.disabled(!canSave)
+                Button("Сохранить") { save() }.disabled(!canSave || generation != nil)
             }
         }
         .onAppear(perform: fill)
+        .onDisappear { generation?.cancel() }
+        .confirmationDialog("Заменить ваши инструкции сгенерированными?", isPresented: $confirmingReplace) {
+            Button("Заменить", role: .destructive) { generate() }
+            Button("Отмена", role: .cancel) {}
+        }
+    }
+
+    private var hasOwnInstructions: Bool {
+        let text = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty && instructions != Self.template && instructions != generated?.instructions
+    }
+
+    private func generate() {
+        error = nil
+        let name = title.trimmingCharacters(in: .whitespaces)
+        // A description typed by the user steers the draft; a generated one does not.
+        let hint = summary == generated?.summary ? "" : summary.trimmingCharacters(in: .whitespaces)
+        generation = Task {
+            do {
+                let draft = try await RoleGenerator.generate(title: name, hint: hint, icons: Self.icons)
+                try Task.checkCancellation()
+                generated = draft
+                if !draft.summary.isEmpty { summary = draft.summary }
+                instructions = draft.instructions
+                if let value = draft.icon { icon = value }
+                if let value = draft.model { model = value }
+                generation = nil
+            } catch is CancellationError {
+                // The user pressed cancel; `stopGeneration` has already reset the state.
+            } catch {
+                self.error = error.localizedDescription
+                generation = nil
+            }
+        }
+    }
+
+    private func stopGeneration() {
+        generation?.cancel()
+        generation = nil
     }
 
     private var heading: String {

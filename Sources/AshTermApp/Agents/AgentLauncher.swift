@@ -210,11 +210,15 @@ enum AgentCatalog {
     /// An app started from Finder gets a minimal PATH, so also look where CLI installers put
     /// things. The login shell in each session has the real PATH, this is only for the UI hint.
     static func isInstalled(_ executable: String) -> Bool {
+        path(of: executable) != nil
+    }
+
+    static func path(of executable: String) -> String? {
         let home = NSHomeDirectory()
         var directories = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
         directories += ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
                         "\(home)/.bun/bin", "\(home)/.volta/bin"]
-        return directories.contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(executable)") }
+        return directories.map { "\($0)/\(executable)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 }
 

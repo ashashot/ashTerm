@@ -97,6 +97,22 @@ public enum GitInspector {
         return status
     }
 
+    public struct Commit: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let date: Date
+        public let subject: String
+    }
+
+    /// The latest commits of the checked-out branch, newest first.
+    public static func recentCommits(at directory: String, limit: Int = 5) -> [Commit] {
+        let output = run(["log", "-n", String(limit), "--format=%h%x09%ct%x09%s"], in: directory) ?? ""
+        return output.split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3, let time = TimeInterval(fields[1]) else { return nil }
+            return Commit(id: String(fields[0]), date: Date(timeIntervalSince1970: time), subject: String(fields[2]))
+        }
+    }
+
     public struct WorktreeError: Error, CustomStringConvertible {
         public let description: String
     }

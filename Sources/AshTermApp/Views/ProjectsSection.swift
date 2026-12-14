@@ -72,35 +72,21 @@ private struct ProjectTreeRow: View {
             }
         case .project(let markers):
             let room = store.rooms[node.path]
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 0) {
-                    if let room, !room.agents.isEmpty {
-                        Button {
-                            isExpanded.toggle()
-                        } label: {
-                            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                                .frame(width: 14, height: 14)
-                        }
-                        .buttonStyle(.borderless)
-                        .help(isExpanded ? "Свернуть агентов комнаты" : "Показать агентов комнаты")
-                    }
-                    Button {
-                        store.quickLaunch(AgentCatalog.defaultPreset, in: node.path)
-                    } label: {
-                        ProjectLabel(node: node, markers: markers, isOpen: store.hasOpenSession(in: node.path),
+            let label = ProjectLabel(node: node, markers: markers, isOpen: store.hasOpenSession(in: node.path),
                                      roomCount: room?.agents.count ?? 0)
-                    }
-                    .buttonStyle(.plain)
-                    .help("\(node.path)\nНажмите, чтобы запустить Claude Code")
-                }
+                .help("\(node.path)\nНажмите, чтобы открыть обзор проекта")
                 .contextMenu { projectMenu }
-                if isExpanded, let room {
+                .tag(node.path)
+            if let room, !room.agents.isEmpty {
+                DisclosureGroup(isExpanded: $isExpanded) {
                     ForEach(room.agents) { agent in
                         RoomAgentSidebarRow(agent: agent, projectPath: node.path)
                     }
+                } label: {
+                    label
                 }
+            } else {
+                label
             }
         }
     }
@@ -162,7 +148,6 @@ private struct RoomAgentSidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.leading, 18)
         .help(session == nil ? "Сессия агента закрыта — удалите агента из комнаты или запустите снова"
               : "Показать сессию агента")
         .contextMenu { agentMenu }

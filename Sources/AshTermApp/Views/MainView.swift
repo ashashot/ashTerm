@@ -16,20 +16,21 @@ struct MainView: View {
         VStack(spacing: 0) {
             splitView
                 .inspector(isPresented: Binding(
-                    get: { store.isInspectorPresented && !dockedAtBottom },
+                    get: { store.isInspectorPresented && !dockedAtBottom && store.selectedProject == nil },
                     set: { store.isInspectorPresented = $0 }
                 )) {
                     inspectorContent
                         .inspectorColumnWidth(min: 280, ideal: 360, max: 560)
                 }
-            if store.isInspectorPresented && dockedAtBottom {
+            if store.isInspectorPresented && dockedAtBottom && store.selectedProject == nil {
                 InspectorResizeHandle(height: $bottomHeight)
                 inspectorContent
                     .frame(height: bottomHeight)
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
-        .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? store.selectedHistory?.name ?? "ashTerm")
+        .navigationTitle(store.selected?.terminalTitle ?? store.selected?.displayName ?? store.selectedHistory?.name
+                         ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "ashTerm")
         .navigationSubtitle(store.selected?.summary.activity ?? "")
         .toolbar {
             ToolbarItem {
@@ -122,6 +123,9 @@ struct MainView: View {
                     SessionStatusBar(session: session)
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
+            } else if let project = store.selectedProject {
+                ProjectDashboard(projectPath: project)
+                    .id(project)
             } else if let past = store.selectedHistory {
                 HistoryDetailView(session: past)
             } else {

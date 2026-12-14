@@ -48,6 +48,19 @@ public struct ModelPrice: Sendable, Equatable {
     }
 }
 
+extension ModelPrice {
+    /// Rough price of many requests added together: the long-prompt tariff is per request,
+    /// so a total must not trigger it.
+    public func estimate(of usage: TokenUsage) -> Double {
+        let dollars = Double(usage.input) * input
+            + Double(usage.output) * output
+            + Double(usage.cacheRead) * cacheRead
+            + Double(usage.cacheWrite5m) * input * 1.25
+            + Double(usage.cacheWrite1h) * input * 2
+        return dollars / 1_000_000
+    }
+}
+
 public enum ModelPricing {
     /// Longest prefix wins, so dated or suffixed IDs (`claude-opus-5-5[1m]`) still match.
     private static let table: [(prefix: String, price: ModelPrice)] = [

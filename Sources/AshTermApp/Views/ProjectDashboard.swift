@@ -1,0 +1,290 @@
+import AppKit
+import AshCore
+import SwiftUI
+
+/// The overview of one project: where it stands, its repository, spending and agents.
+struct ProjectDashboard: View {
+    let projectPath: String
+    @Environment(SessionStore.self) private var store
+    @State private var state = ProjectState()
+    @State private var git: GitStatus?
+    @State private var commits: [GitInspector.Commit] = []
+    @State private var month = ProjectSpend()
+    @State private var allTime = ProjectSpend()
+    @State private var loaded = false
+    @State private var error: String?
+
+    private var name: String { URL(fileURLWithPath: projectPath).lastPathComponent }
+    private var room: Room? { store.rooms[projectPath] }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14, alignment: .top)],
+                          alignment: .leading, spacing: 14) {
+                    statusCard
+                    gitCard
+                    budgetCard
+                }
+                roomCard
+                sessionsCard
+            }
+            .padding(20)
+            .frame(maxWidth: 1100)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .task { await refreshLoop() }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.largeTitle.weight(.semibold))
+                Text(Format.abbreviatePath(projectPath))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            Menu {
+                if let resume = AgentCatalog.preset(id: "claude-continue") {
+                    Button("Продолжить последний разговор") { store.quickLaunch(resume, in: projectPath) }
+                }
+                AgentPresetMenuItems { store.quickLaunch($0, in: projectPath) }
+                Divider()
+                Button("Открыть сессию в папке") { store.newSession(in: projectPath) }
+                Button("Показать в Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: projectPath)])
+                }
+            } label: {
+                Label("Claude Code", systemImage: "sparkles")
+            } primaryAction: {
+                store.quickLaunch(AgentCatalog.defaultPreset, in: projectPath)
+            }
+            .fixedSize()
+        }
+    }
+
+    // MARK: Cards
+
+    private var statusCard: some View {
+        DashboardCard(title: "Стадия", icon: "flag") {
+            Picker("Стадия", selection: stageBinding) {
+                Text("Не выбрана").tag(ProjectStage?.none)
+                ForEach(ProjectStage.allCases) { Text($0.title).tag(Optional($0)) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            HStack(spacing: 4) {
+                let position = state.stage.flatMap { ProjectStage.allCases.firstIndex(of: $0) } ?? -1
+                ForEach(Array(ProjectStage.allCases.enumerated()), id: \.element) { index, stage in
+                    Capsule()
+                        .fill(index <= position ? Color.purple : Color.secondary.opacity(0.2))
+                        .frame(height: 5)
+                        .help(stage.title)
+                }
+            }
+            if let note = state.note {
+                Text(note.text).textSelection(.enabled)
+                Text("\(note.author) · \(Format.relative(note.date))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Агенты пока не оставляли статус.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var gitCard: some View {
+        DashboardCard(title: "Git", icon: "arrow.triangle.branch") {
+            if let git {
+                HStack(spacing: 8) {
+                    Text(git.branch ?? "detached").font(.headline).lineLimit(1)
+                    if git.ahead > 0 { Text("↑\(git.ahead)") }
+                    if git.behind > 0 { Text("↓\(git.behind)") }
+                }
+                Text(changes(git))
+                    .font(.callout)
+                    .foregroundStyle(git.isDirty ? Color.orange : Color.secondary)
+                ForEach(commits) { commit in
+                    HStack(spacing: 6) {
+                        Text(commit.subject).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(Format.relative(commit.date))
+                            .foregroundStyle(.secondary)
+                            .layoutPriority(1)
+                    }
+                    .font(.caption)
+                    .help(commit.id)
+                }
+            } else {
+                Text(loaded ? "Не git-репозиторий" : "Читаю репозиторий…").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var budgetCard: some View {
+        DashboardCard(title: "Бюджет и расход", icon: "dollarsign.circle") {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(Format.dollars(month.totalUSD)).font(.title2.weight(.semibold)).monospacedDigit()
+                Text("за этот месяц").foregroundStyle(.secondary)
+            }
+            if let budget = state.monthlyBudgetUSD, budget > 0 {
+                ProgressView(value: min(month.totalUSD / budget, 1))
+                    .tint(month.totalUSD >= budget ? .red : month.totalUSD >= budget * 0.8 ? .orange : .green)
+                if month.totalUSD >= budget {
+                    Label("Бюджет превышен", systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+            if month.subscriptionUSD > 0 {
+                Text(month.apiUSD > 0
+                     ? "Из них по API \(Format.dollars(month.apiUSD)); остальное — по подписке, это оценка по API-ценам."
+                     : "Всё по подписке: это оценка по API-ценам, а не счёт.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            TextField("Бюджет на месяц, $", value: budgetBinding, format: .number.precision(.fractionLength(0...2)),
+                      prompt: Text("без бюджета"))
+            Text("Всего за время проекта: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) токенов")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var roomCard: some View {
+        DashboardCard(title: "Агенты", icon: "person.2") {
+            if let room, !room.agents.isEmpty {
+                ForEach(room.agents) { agent in
+                    RoomAgentRow(agent: agent, projectPath: projectPath) { remove(agent) }
+                    if agent.id != room.agents.last?.id { Divider() }
+                }
+            } else {
+                Text("Агентов с ролями пока нет.").foregroundStyle(.secondary)
+            }
+            Button("Добавить агента…", systemImage: "plus") { store.presentedSheet = .projectRoom(projectPath) }
+        }
+    }
+
+    @ViewBuilder
+    private var sessionsCard: some View {
+        let sessions = store.sessions.filter {
+            let directory = $0.summary.workingDirectory ?? $0.workingDirectory
+            return directory == projectPath || directory.hasPrefix(projectPath + "/")
+        }
+        if !sessions.isEmpty {
+            DashboardCard(title: "Открытые сессии", icon: "terminal") {
+                ForEach(sessions) { session in
+                    Button {
+                        store.sidebarSelection = session.id
+                    } label: {
+                        HStack {
+                            Text(session.displayName)
+                            Text(session.summary.activity ?? "").foregroundStyle(.secondary).lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func changes(_ git: GitStatus) -> String {
+        guard git.isDirty else { return "Изменений нет" }
+        var parts: [String] = []
+        if git.staged > 0 { parts.append("в индексе \(git.staged)") }
+        if git.modified > 0 { parts.append("изменено \(git.modified)") }
+        if git.untracked > 0 { parts.append("новых \(git.untracked)") }
+        if git.conflicted > 0 { parts.append("конфликтов \(git.conflicted)") }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Data
+
+    private var stageBinding: Binding<ProjectStage?> {
+        Binding(get: { state.stage }, set: { value in update { $0.stage = value } })
+    }
+
+    private var budgetBinding: Binding<Double?> {
+        Binding(get: { state.monthlyBudgetUSD },
+                set: { value in update { $0.monthlyBudgetUSD = (value ?? 0) > 0 ? value : nil } })
+    }
+
+    /// Reads the file again first, so a status an agent has just written is not lost.
+    private func update(_ change: (inout ProjectState) -> Void) {
+        var fresh = ProjectState.load(project: projectPath)
+        change(&fresh)
+        do {
+            try fresh.save(project: projectPath)
+            state = fresh
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func remove(_ agent: RoomAgent) {
+        do {
+            try RoomStore.removeAgent(project: projectPath, id: agent.id)
+            store.reloadProjects()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func refreshLoop() async {
+        while !Task.isCancelled {
+            await refresh()
+            try? await Task.sleep(for: .seconds(5))
+        }
+    }
+
+    private func refresh() async {
+        let path = projectPath
+        let repository = await Task.detached(priority: .utility) {
+            (status: GitInspector.status(at: path), commits: GitInspector.recentCommits(at: path, limit: 4),
+             state: ProjectState.load(project: path))
+        }.value
+        let records = await store.agentUsage()
+        let directories = [path] + (room?.agents.map(\.directory) ?? [])
+        let monthStart = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+        git = repository.status
+        commits = repository.commits
+        state = repository.state
+        month = ProjectSpend.of(records, directories: directories, since: monthStart)
+        allTime = ProjectSpend.of(records, directories: directories)
+        loaded = true
+    }
+}
+
+/// A titled block of the dashboard.
+struct DashboardCard<Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+}

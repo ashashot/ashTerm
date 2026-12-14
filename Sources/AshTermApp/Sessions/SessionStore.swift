@@ -150,6 +150,12 @@ final class SessionStore {
         if selectedID != session.id, sessions.contains(where: { $0.id == session.id }) { selectedID = session.id }
     }
 
+    /// The project whose dashboard is shown: its folder path stands in the selection.
+    var selectedProject: String? {
+        guard let selectedID, selectedID.hasPrefix("/") else { return nil }
+        return selectedID
+    }
+
     var selectedHistory: HistorySession? {
         guard selected == nil else { return nil }
         return history.first { $0.id == selectedID }
@@ -241,12 +247,12 @@ final class SessionStore {
 
     /// New session next to the current one, in its directory.
     func newSessionFromCurrent() {
-        let directory = selected.map { $0.summary.workingDirectory ?? $0.workingDirectory }
+        let directory = selected.map { $0.summary.workingDirectory ?? $0.workingDirectory } ?? selectedProject
         newSession(in: directory)
     }
 
     var currentDirectory: String {
-        selected.map { $0.summary.workingDirectory ?? $0.workingDirectory } ?? NSHomeDirectory()
+        selected.map { $0.summary.workingDirectory ?? $0.workingDirectory } ?? selectedProject ?? NSHomeDirectory()
     }
 
     /// Whether a command can be typed into the active session: only its shell is running.
@@ -319,6 +325,11 @@ final class SessionStore {
     func removeRole(id: String) throws {
         try roleStore.remove(id: id)
         roles = roleStore.all()
+    }
+
+    /// Everything agents have used, for the project dashboards.
+    func agentUsage() async -> [UsageRecord] {
+        (try? await recorder.store?.usage(from: .distantPast, to: .distantFuture)) ?? []
     }
 
     // MARK: Projects

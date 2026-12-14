@@ -179,7 +179,7 @@ public enum RoomStore {
     }
 
     /// The room folder is tooling noise, not part of the project: keep it out of git status.
-    private static func ignoreInGit(_ project: String) {
+    static func ignoreInGit(_ project: String) {
         let gitignore = URL(fileURLWithPath: project).appendingPathComponent(".gitignore")
         guard let text = try? String(contentsOf: gitignore, encoding: .utf8),
               !text.contains(directoryName)

@@ -23,6 +23,7 @@
 		A407A361191045BAA20A3188 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8967645A5E71D303FD144007 /* SessionStore.swift */; };
 		AE455AA0A540FC6AC8E58EE1 /* HistoryRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66100C99959126BD496E340B /* HistoryRecorder.swift */; };
 		B00C1E0000000000000000A2 /* ProjectRoomSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */; };
+		0A2A555914C6DCBB20DA7041 /* ProjectDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */; };
 		3E70A3DA1E558929FB99C31B /* RolesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03B85195446C50643F7B365E /* RolesView.swift */; };
 		B00C1E0000000000000000A4 /* RoleLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00C1E0000000000000000A3 /* RoleLauncher.swift */; };
 		B500B4A5E593D0EC6874AAF1 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33B1426FC47CF49075C87A99 /* Appearance.swift */; };
@@ -75,6 +76,7 @@
 		97CEE9EE95CAD0C9A4C0827D /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
 		A9E3173B54B5C32EC41DABD3 /* ProjectsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsSection.swift; sourceTree = "<group>"; };
 		B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRoomSheet.swift; sourceTree = "<group>"; };
+		1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDashboard.swift; sourceTree = "<group>"; };
 		03B85195446C50643F7B365E /* RolesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolesView.swift; sourceTree = "<group>"; };
 		B00C1E0000000000000000A3 /* RoleLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleLauncher.swift; sourceTree = "<group>"; };
 		B1B82748EC5D6D83422AD510 /* HistoryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryViews.swift; sourceTree = "<group>"; };
@@ -115,6 +117,7 @@
 				183A31652B8CF365DCBD1E61 /* MenuBarContent.swift */,
 				45E926AED909F2A2BE028C1F /* PaneLayoutView.swift */,
 				B00C1E0000000000000000A1 /* ProjectRoomSheet.swift */,
+				1040D730ED8C88F1A17F0C4D /* ProjectDashboard.swift */,
 				03B85195446C50643F7B365E /* RolesView.swift */,
 				A9E3173B54B5C32EC41DABD3 /* ProjectsSection.swift */,
 				1FA2C2381A651028E9D89A0E /* ReportView.swift */,
@@ -362,6 +365,7 @@
 				8C526DDD21D5DF9CD563A2F9 /* Notifier.swift in Sources */,
 				149D1DA9E2CE27DA4681B505 /* PaneLayoutView.swift in Sources */,
 				B00C1E0000000000000000A2 /* ProjectRoomSheet.swift in Sources */,
+				0A2A555914C6DCBB20DA7041 /* ProjectDashboard.swift in Sources */,
 				3E70A3DA1E558929FB99C31B /* RolesView.swift in Sources */,
 				91AE48EF00576ED2282583EF /* ProjectsSection.swift in Sources */,
 				F1174A3AF206BEEE51271D61 /* ReportView.swift in Sources */,

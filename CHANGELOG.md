@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Native macOS terminal with a three-column layout: sessions, terminal, and a live
+  session inspector.
+- AI agent awareness: tracks Claude Code, Codex CLI, and Gemini CLI — status, tokens,
+  cost, and context usage (exact token/cost accounting for Claude Code).
+- Project rooms: coordinate multiple agents with roles, inter-agent mail, and lead
+  elections; leads can see and reach other rooms.
+- Session history stored locally (SQLite) with a timeline of commands, agent runs, and
+  load peaks.
+- Resource monitoring per session: CPU, memory, open ports, and git status.
+- Process tree with kill actions and port visibility.
+- Spending reports (day / week / month) with CSV and JSON export.
+- `ashterm` CLI inside every session (`notify`, `name`, `run`, `agents`, `projects`,
+  `team`, `inbox`, `msg`, `vote`, `status`).
+- Open-source packaging: MIT license, README (EN/RU), CONTRIBUTING, Code of Conduct,
+  security policy, and issue / pull-request templates.
+
+### Notes
+
+- Requires macOS 27 or later.
+- A signed, notarized DMG release and auto-update are planned for a later step.
+
+<!-- Link references are added at the first tagged release, once the public
+     repository URL is known. -->

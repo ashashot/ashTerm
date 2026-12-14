@@ -24,6 +24,43 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 
 **Rules unchanged.** Inside a room everyone writes to everyone; across rooms only lead to lead. The new command must not weaken this: a non-lead calling `ashterm msg <project>/<agent>` is refused with the same message as today.
 
+## 2026-12-14 — Fallback to a local model when limits run out
+
+**Decision.** When an agent runs on a paid or cloud model and its limits run out, ashTerm switches it to a local model automatically, resuming the conversation, and tells the user what happened.
+
+**Why.** The user's agents should keep working when a subscription window closes or API tokens run out, without the user restarting anything by hand. A local server (Ollama, LM Studio) is already a first-class preset family (`claude-local`, `codex-local`), so the machinery exists.
+
+**Contract.**
+
+- Trigger: `UsageLimits` reports a reached limit (5-hour or 7-day window), or the agent reports a quota error. The existing status-line parsing is the source of truth; no new collector.
+- Action: relaunch the agent with its local preset, carrying the conversation (`relaunch(_:project:resume:)` already resumes Claude conversations by ID). The agent announces the switch in its session; a macOS notification goes to the user.
+- Setting: per project, "Fall back to a local model", on by default — the user asked for automatic behaviour — with a prominent off switch on the project dashboard.
+- Limits of the promise: a local model is not a drop-in replacement; the switch is announced, never silent, and the user can switch back with one click.
+
+**Alternatives considered.**
+
+1. *Notify only, switch by hand*: rejected — the user asked for automatic switching.
+2. *Switch silently*: rejected — a model change mid-task must stay visible; silent switches erode trust.
+3. *Switch for API-billed agents on "tokens running out"*: there is no local quota signal for API billing, so the trigger is the subscription limit and explicit quota errors only.
+
+## 2026-12-14 — Pending approvals on the project dashboard
+
+**Decision.** The project dashboard shows every agent of every room that is waiting for the user, with quick approve / reject / open actions.
+
+**Why.** With several rooms of agents, the user loses track of which agent is waiting for an answer; finding it means opening sessions one by one. The activity states already exist (`AgentActivity`, `guessedActivity`); only the aggregation is new.
+
+**Contract.**
+
+- Source: sessions of the project whose agent activity is `waitingForInput` or `needsAttention` (the same states the sidebar and notifications use). No new process scanning.
+- Dashboard section "Waiting for you": one row per waiting agent — role, room, project, how long it waits, the last line of its question.
+- Actions: *Open* selects the session; *Approve* and *Reject* type the corresponding short answer into the session (the same `submit` path mail notes use) and are only enabled while the session waits for input.
+- Scope: the rooms of one project. A global cross-project "waiting" view is a possible later step, not part of this decision.
+
+**Alternatives considered.**
+
+1. *Rely on notifications alone*: rejected — notifications are transient and the user asked for a place to act.
+2. *A separate approvals queue with its own storage*: rejected — the waiting state is derivable from live sessions; storing it would duplicate truth and go stale.
+
 ## 2026-12-14 — Open-source packaging
 
 **Decision.** The project goes open source under the MIT license, repository name `ashTerm`, public.

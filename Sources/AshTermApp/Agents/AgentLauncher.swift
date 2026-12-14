@@ -39,7 +39,9 @@ struct AgentPreset: Identifiable, Hashable {
                  arguments: String? = nil) -> String {
         var base = AgentInstructions.apply(to: command, executable: executable,
                                            instructions: instructions ?? AgentInstructions.global)
-        if let arguments, base.hasPrefix(executable) {
+        let arguments = [arguments, executable == "claude" ? Self.limitsArgument : nil]
+            .compactMap(\.self).joined(separator: " ")
+        if !arguments.isEmpty, base.hasPrefix(executable) {
             base = executable + " " + arguments + base.dropFirst(executable.count)
         }
         if usesLocalModel {
@@ -52,6 +54,16 @@ struct AgentPreset: Identifiable, Hashable {
             return base
         }
         return base + " " + (promptFlag.map { $0 + " " } ?? "") + Shell.quote(prompt)
+    }
+
+    /// Puts `ashterm statusline` in front of the user's status line, so the app learns the
+    /// subscription's rate limits.
+    private static var limitsArgument: String? {
+        guard let directory = TerminalSession.cliDirectory else { return nil }
+        let settings = ["statusLine": ["type": "command", "command": "\(Shell.quote(directory + "/ashterm")) statusline"]]
+        guard let data = try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        return "--settings=" + Shell.quote(String(decoding: data, as: UTF8.self))
     }
 
     /// What stops this preset from working right now, if anything.

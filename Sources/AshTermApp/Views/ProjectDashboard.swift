@@ -11,6 +11,7 @@ struct ProjectDashboard: View {
     @State private var commits: [GitInspector.Commit] = []
     @State private var month = ProjectSpend()
     @State private var allTime = ProjectSpend()
+    @State private var limits: UsageLimits?
     @State private var loaded = false
     @State private var error: String?
     @State private var removing: Removal?
@@ -44,6 +45,7 @@ struct ProjectDashboard: View {
                     statusCard
                     gitCard
                     budgetCard
+                    limitsCard
                 }
                 ForEach(roster.rooms) { roomCard($0) }
                 sessionsCard
@@ -195,6 +197,40 @@ struct ProjectDashboard: View {
             Text("Всего за время проекта: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) токенов")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var limitsCard: some View {
+        DashboardCard(title: "Лимиты подписки", icon: "gauge.with.needle") {
+            if let limits {
+                if let window = limits.fiveHour { limitRow("5 часов", window) }
+                if let window = limits.sevenDay { limitRow("7 дней", window) }
+                Text("Общие на аккаунт. Обновлено \(Format.relative(limits.updatedAt)).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Появятся после первого ответа Claude Code, запущенного из ashTerm по подписке Pro или Max.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func limitRow(_ title: String, _ window: UsageLimits.Window) -> some View {
+        // Once the window has reset, the last reported share says nothing.
+        let expired = window.resetsAt.map { $0 < Date() } ?? false
+        let used = expired ? 0 : min(window.usedPercent, 100)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(expired ? "окно обновилось" : "\(Int(used.rounded()))%").monospacedDigit()
+            }
+            ProgressView(value: used / 100)
+                .tint(used >= 90 ? .red : used >= 70 ? .orange : .green)
+            if let resets = window.resetsAt, !expired {
+                Text("Сброс \(Format.relative(resets))").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -358,6 +394,7 @@ struct ProjectDashboard: View {
         state = repository.state
         month = ProjectSpend.of(records, directories: directories, since: monthStart)
         allTime = ProjectSpend.of(records, directories: directories)
+        limits = UsageLimits.load()
         loaded = true
     }
 }

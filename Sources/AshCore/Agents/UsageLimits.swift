@@ -1,0 +1,66 @@
+import Foundation
+
+/// The subscription's rate limits, as Claude Code reports them to its status line.
+/// They belong to the account, not to a project or a session.
+public struct UsageLimits: Codable, Sendable, Equatable {
+    public struct Window: Codable, Sendable, Equatable {
+        public var usedPercent: Double
+        public var resetsAt: Date?
+    }
+
+    public var fiveHour: Window?
+    public var sevenDay: Window?
+    public var updatedAt: Date
+
+    /// Reads the JSON Claude Code feeds a status line; `nil` when it carries no limits.
+    public static func parse(statusInput: Data, at date: Date = Date()) -> UsageLimits? {
+        guard let object = try? JSONSerialization.jsonObject(with: statusInput) as? [String: Any],
+              let limits = object["rate_limits"] as? [String: Any]
+        else { return nil }
+        func window(_ key: String) -> Window? {
+            guard let value = limits[key] as? [String: Any],
+                  let used = (value["used_percentage"] as? NSNumber)?.doubleValue
+            else { return nil }
+            let resets = (value["resets_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+                ?? (value["resets_at"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
+            return Window(usedPercent: used, resetsAt: resets)
+        }
+        let result = UsageLimits(fiveHour: window("five_hour"), sevenDay: window("seven_day"), updatedAt: date)
+        return result.fiveHour == nil && result.sevenDay == nil ? nil : result
+    }
+
+    public static var fileURL: URL {
+        URL(fileURLWithPath: ControlSocket.path).deletingLastPathComponent().appendingPathComponent("limits.json")
+    }
+
+    public static func load(from url: URL = fileURL) -> UsageLimits? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(UsageLimits.self, from: data)
+    }
+
+    public func save(to url: URL = fileURL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+    }
+
+    /// The status line the user had set up, which ashTerm's one stands in front of:
+    /// the project's settings win over the user's, as in Claude Code.
+    public static func userStatusCommand(projectDirectory: String?, configDirectory: URL) -> String? {
+        var files: [URL] = []
+        if let projectDirectory {
+            let claude = URL(fileURLWithPath: projectDirectory).appendingPathComponent(".claude")
+            files = [claude.appendingPathComponent("settings.local.json"), claude.appendingPathComponent("settings.json")]
+        }
+        files.append(configDirectory.appendingPathComponent("settings.json"))
+        for file in files {
+            guard let data = try? Data(contentsOf: file),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let line = object["statusLine"] as? [String: Any],
+                  let command = line["command"] as? String, !command.isEmpty
+            else { continue }
+            // Never call ourselves.
+            return command.contains("ashterm") && command.hasSuffix(" statusline") ? nil : command
+        }
+        return nil
+    }
+}

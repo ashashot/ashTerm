@@ -325,6 +325,29 @@ func room(_ command: ControlRequest.Command, _ arguments: [String]) {
     }
 }
 
+/// Status line of agents started from ashTerm: keeps the rate limits for the dashboard and
+/// hands the same input to the user's own status line, whose output is shown as before.
+func statusLine() {
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    try? UsageLimits.parse(statusInput: input)?.save()
+    let object = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any]
+    let workspace = object?["workspace"] as? [String: Any]
+    let project = workspace?["project_dir"] as? String ?? object?["cwd"] as? String
+    let config = ClaudeCode.configDirectory(environment: ProcessInfo.processInfo.environment)
+    guard let command = UsageLimits.userStatusCommand(projectDirectory: project, configDirectory: config) else { return }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", command]
+    let pipe = Pipe()
+    process.standardInput = pipe
+    // Its output goes straight to ours.
+    guard (try? process.run()) != nil else { return }
+    signal(SIGPIPE, SIG_IGN)
+    try? pipe.fileHandleForWriting.write(contentsOf: input)
+    try? pipe.fileHandleForWriting.close()
+    process.waitUntilExit()
+}
+
 func projectsCommand(_ arguments: [String]) {
     let root = URL(fileURLWithPath: ((arguments.first ?? "~/Sites") as NSString).expandingTildeInPath)
     let claude = ClaudeCode.configDirectory(environment: ProcessInfo.processInfo.environment).appendingPathComponent("projects")
@@ -367,6 +390,7 @@ enum AshtermCLI {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
         switch arguments.first {
+        case "statusline": statusLine()
         case "msg": room(.msg, Array(arguments.dropFirst()))
         case "team": room(.team, [])
         case "inbox": room(.inbox, Array(arguments.dropFirst()))

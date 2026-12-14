@@ -35,3 +35,26 @@ import Testing
         #expect(spend.tokens == 3_000_000)
     }
 }
+
+@Suite struct UsageLimitsTests {
+    @Test func readsLimitsFromStatusInput() throws {
+        let input = #"{"rate_limits":{"five_hour":{"used_percentage":62.5,"resets_at":2000},"seven_day":{"used_percentage":18}}}"#
+        let limits = try #require(UsageLimits.parse(statusInput: Data(input.utf8)))
+        #expect(limits.fiveHour == .init(usedPercent: 62.5, resetsAt: Date(timeIntervalSince1970: 2000)))
+        #expect(limits.sevenDay == .init(usedPercent: 18, resetsAt: nil))
+        #expect(UsageLimits.parse(statusInput: Data(#"{"model":{}}"#.utf8)) == nil)
+    }
+
+    @Test func findsTheUsersStatusLineProjectFirst() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-limits-\(UUID().uuidString)")
+        let config = root.appendingPathComponent("config")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: project.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        #expect(UsageLimits.userStatusCommand(projectDirectory: project.path, configDirectory: config) == nil)
+        try #"{"statusLine":{"command":"user.sh"}}"#.write(to: config.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)
+        #expect(UsageLimits.userStatusCommand(projectDirectory: project.path, configDirectory: config) == "user.sh")
+        try #"{"statusLine":{"command":"project.sh"}}"#.write(to: project.appendingPathComponent(".claude/settings.json"), atomically: true, encoding: .utf8)
+        #expect(UsageLimits.userStatusCommand(projectDirectory: project.path, configDirectory: config) == "project.sh")
+    }
+}

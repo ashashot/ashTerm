@@ -281,7 +281,7 @@ final class TerminalSession: Identifiable {
     }
 
     /// Where the `ashterm` CLI lives: inside the app bundle, or next to a development build.
-    private static let cliDirectory: String? = {
+    nonisolated static let cliDirectory: String? = {
         let candidates = [
             Bundle.main.resourceURL?.appendingPathComponent("bin"),
             Bundle.main.executableURL?.deletingLastPathComponent(),

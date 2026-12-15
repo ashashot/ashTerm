@@ -277,6 +277,28 @@ struct ProjectDashboard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            Divider()
+            Toggle("Fall back to a local model", isOn: fallbackBinding)
+                .help("When an agent's paid limits run out, restart it on the local model from Settings → Agents, resuming its conversation")
+            ForEach(store.fallenBack(projectPath)) { agent in
+                HStack(spacing: 6) {
+                    Image(systemName: "desktopcomputer").foregroundStyle(DesignTokens.Status.attention)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(store.role(id: agent.roleID)?.title ?? agent.name) on \(agent.model ?? "a local model")")
+                            .lineLimit(1)
+                        if let origin = agent.fallback {
+                            Text("\(origin.reason) · \(Format.relative(origin.date))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Button("Switch Back") { store.switchBack(agent, project: projectPath) }
+                        .controlSize(.small)
+                        .help("Restart the agent on \(agent.fallback?.model ?? agent.fallback?.presetID ?? "its own model")")
+                }
+            }
         }
     }
 
@@ -425,6 +447,10 @@ struct ProjectDashboard: View {
 
     private var stageBinding: Binding<ProjectStage?> {
         Binding(get: { state.stage }, set: { value in update { $0.stage = value } })
+    }
+
+    private var fallbackBinding: Binding<Bool> {
+        Binding(get: { state.fallsBackToLocalModel }, set: { value in update { $0.fallsBackToLocalModel = value } })
     }
 
     private var budgetBinding: Binding<Double?> {

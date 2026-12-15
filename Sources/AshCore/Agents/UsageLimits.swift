@@ -33,7 +33,7 @@ public struct UsageLimits: Codable, Sendable, Equatable {
     /// stays small on purpose: a false positive would switch the agent to a local model
     /// mid-task, and the switch is announced, never silent.
     public static let quotaErrorMarkers: [String] = [
-        "quota", "rate limit", "rate_limit", "usage limit", "hit your limit",
+        "quota", "rate limit", "rate_limit", "usage limit", "hit your limit", "limit reached",
         "out of credits", "insufficient credits", "resource_exhausted", "resource exhausted",
     ]
 
@@ -41,6 +41,22 @@ public struct UsageLimits: Codable, Sendable, Equatable {
     public static func reportsQuotaError(in text: String) -> Bool {
         let lower = text.lowercased()
         return quotaErrorMarkers.contains { lower.contains($0) }
+    }
+
+    /// Whether the last lines of an agent's screen report a quota error. Only the bottom
+    /// counts: the message an agent stops with sits there, while words like "rate limit" in
+    /// code it wrote earlier have scrolled up.
+    public static func reportsQuotaError(onScreen screen: String, lastLines: Int = 12) -> Bool {
+        let tail = screen.split(separator: "\n", omittingEmptySubsequences: true).suffix(lastLines)
+        return reportsQuotaError(in: tail.joined(separator: "\n"))
+    }
+
+    /// Whether a subscription window has run out and has not reset yet.
+    public func isExhausted(at date: Date = Date()) -> Bool {
+        [fiveHour, sevenDay].contains { window in
+            guard let window, window.usedPercent >= 100 else { return false }
+            return window.resetsAt.map { $0 > date } ?? true
+        }
     }
 
     /// Reads the JSON Claude Code feeds a status line; `nil` when it carries no limits.

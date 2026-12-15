@@ -362,6 +362,99 @@ extension SessionStore {
         }
     }
 
+    // MARK: Local fallback
+
+    /// Moves agents whose paid limits ran out to a local model, in projects that allow it.
+    /// Two triggers: the subscription window reported by Claude Code's status line, and a
+    /// quota error at the bottom of the agent's screen. Only an agent that is not mid-turn
+    /// is switched, so no work in flight is cut.
+    func checkFallbacks() {
+        let now = Date()
+        guard now.timeIntervalSince(lastFallbackCheck) >= 5 else { return }
+        lastFallbackCheck = now
+        let limits = UsageLimits.load()
+        for (project, roster) in rooms where ProjectState.load(project: project).fallsBackToLocalModel {
+            for agent in roster.agents where agent.fallback == nil && !roster.isPaused(agent) {
+                if let back = switchedBackAt[agent.id], now.timeIntervalSince(back) < 3600 { continue }
+                guard let local = AgentCatalog.localFallback(for: agent.presetID),
+                      let session = session(for: agent), !session.isFrozen,
+                      activity(of: agent) != .working
+                else { continue }
+                let onSubscription = session.summary.agentInfos.contains { $0.billing == .subscription }
+                let reason: String
+                if onSubscription, let limits, limits.isExhausted(at: now) {
+                    reason = limits.reachedWindow == .sevenDay ? "the 7-day subscription limit ran out"
+                                                               : "the 5-hour subscription limit ran out"
+                } else if UsageLimits.reportsQuotaError(onScreen: session.terminalView.screenText) {
+                    reason = "the agent reported a quota error"
+                } else {
+                    continue
+                }
+                fallBack(agent, to: local, project: project, reason: reason)
+            }
+        }
+    }
+
+    /// Restarts the agent on the local preset, resuming its Claude conversation when it can,
+    /// and announces the switch to the agent and to the user.
+    func fallBack(_ agent: RoomAgent, to local: AgentPreset, project: String, reason: String) {
+        let model = LocalModels.model
+        let name = role(id: agent.roleID)?.title ?? agent.name
+        guard !model.isEmpty else {
+            if fallbackWarned.insert(agent.id).inserted {
+                relaunchNotice = "\(name): \(reason), but no local model is chosen — set one in Settings → Agents."
+                postFallback(title: "\(name) cannot fall back", body: "Choose a local model in Settings → Agents.",
+                             agent: agent, project: project)
+            }
+            return
+        }
+        let resumes = local.executable == "claude" && canResume(agent)
+        endSession(of: agent)
+        changeRoster(project) {
+            try RoomStore.update(project: project) { $0.fallBack(agent.id, toPreset: local.id, model: model, reason: reason) }
+        }
+        guard let moved = rooms[project]?.agents.first(where: { $0.id == agent.id }) else { return }
+        let shown = selectedID
+        guard let session = relaunch(moved, project: project, resume: resumes) else { return }
+        selectedID = shown
+        var note = "Your paid model is unavailable: \(reason). ashTerm moved you to the local model \(model)"
+        note += resumes ? " and resumed this conversation. Carry on." : "."
+        if !resumes, let task = agent.task { note += " Your task: \(task)" }
+        tell(moved, note)
+        relaunchNotice = "\(name) switched to the local model \(model): \(reason)."
+        postFallback(title: "\(name) switched to a local model", body: "\(model) — \(reason)",
+                     agent: moved, project: project, sessionID: session.id)
+    }
+
+    /// Puts an agent back on the model it had before the fallback, carrying the conversation.
+    func switchBack(_ agent: RoomAgent, project: String) {
+        guard let origin = agent.fallback else { return }
+        let resumes = canResume(agent) && AgentCatalog.preset(id: origin.presetID)?.executable == "claude"
+        endSession(of: agent)
+        changeRoster(project) { try RoomStore.update(project: project) { $0.switchBack(agent.id) } }
+        fallbackWarned.remove(agent.id)
+        switchedBackAt[agent.id] = Date()
+        guard let restored = rooms[project]?.agents.first(where: { $0.id == agent.id }) else { return }
+        let shown = selectedID
+        if relaunch(restored, project: project, resume: resumes) != nil {
+            selectedID = shown
+            let model = origin.model ?? AgentCatalog.preset(id: origin.presetID)?.toolName ?? origin.presetID
+            tell(restored, "You are back on \(model)." + (resumes ? " Carry on." : ""))
+            relaunchNotice = "\(role(id: agent.roleID)?.title ?? agent.name) is back on \(model)."
+        }
+    }
+
+    /// Room agents of the project running on a local model because their limits ran out.
+    func fallenBack(_ project: String) -> [RoomAgent] {
+        rooms[project]?.agents.filter { $0.fallback != nil } ?? []
+    }
+
+    private func postFallback(title: String, body: String, agent: RoomAgent, project: String, sessionID: String? = nil) {
+        let projectName = URL(fileURLWithPath: project).lastPathComponent
+        Notifier.shared.post(title: "\(title) · \(projectName)", body: body,
+                             sessionID: sessionID ?? agent.sessionID ?? project)
+    }
+
     // MARK: Approvals
 
     /// Finds every session that waits for the user. A permission menu on the screen can be

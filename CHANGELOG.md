@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starting a project (skippable).
 - "Waiting for you" on the project dashboard: every agent of every room that shows a
   permission menu or asks for attention, with Approve, Reject and Open.
+- Fallback to a local model: when an agent's subscription window or API quota runs out,
+  ashTerm restarts it on the local model (Ollama / LM Studio), resuming its Claude
+  conversation, and tells the agent and the user; per-project switch and "Switch Back"
+  on the dashboard.
 - Clean start after a restart: the sidebar opens with a single new session instead
   of reopening the previous run's sessions.
 - Bulk relaunch of room agents — "Launch all agents" for a whole project or one

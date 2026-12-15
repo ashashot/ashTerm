@@ -36,6 +36,7 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 - Action: relaunch the agent with its local preset, carrying the conversation (`relaunch(_:project:resume:)` already resumes Claude conversations by ID). The agent announces the switch in its session; a macOS notification goes to the user.
 - Setting: per project, "Fall back to a local model", on by default — the user asked for automatic behaviour — with a prominent off switch on the project dashboard.
 - Limits of the promise: a local model is not a drop-in replacement; the switch is announced, never silent, and the user can switch back with one click.
+- Implementation: `SessionStore.checkFallbacks` every 5 s; only an agent that is not mid-turn is switched. The agent's original preset and model are kept in `RoomAgent.fallback` (`Roster.fallBack` / `switchBack`), shown in the "Subscription Limits" card with *Switch Back*. Codex falls back to `codex-local`, everything else to `claude-local`. With no local model chosen, the user is told once instead. An agent the user switched back is left alone for an hour, so a window that has not reset does not bounce it straight back.
 
 **Alternatives considered.**
 

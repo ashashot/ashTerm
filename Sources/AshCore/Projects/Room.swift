@@ -7,7 +7,8 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     public var name: String
     public let roleID: String
     /// The preset the agent was launched with ("claude", "claude-local", …).
-    public let presetID: String
+    /// Changes only when the agent falls back to a local model and back again.
+    public var presetID: String
     public var model: String?
     public let startedAt: Date
     /// Whether the agent works in its own git worktree.
@@ -29,6 +30,24 @@ public struct RoomAgent: Identifiable, Codable, Sendable, Hashable {
     /// The agent's own conversation (for Claude Code, what `claude --resume` takes), remembered
     /// while its session runs so the conversation can be picked up after the session closes.
     public var conversationID: String?
+    /// Set while the agent runs on a local model because the limits of its own ran out:
+    /// the preset and model to switch back to.
+    public var fallback: FallbackOrigin?
+
+    /// What an agent ran on before it fell back to a local model.
+    public struct FallbackOrigin: Codable, Sendable, Hashable {
+        public let presetID: String
+        public let model: String?
+        public let reason: String
+        public let date: Date
+
+        public init(presetID: String, model: String?, reason: String, date: Date = Date()) {
+            self.presetID = presetID
+            self.model = model
+            self.reason = reason
+            self.date = date
+        }
+    }
 
     public init(id: String = UUID().uuidString, name: String, roleID: String, presetID: String,
                 model: String? = nil, startedAt: Date = Date(), worktree: Bool = false, directory: String,
@@ -105,6 +124,30 @@ public struct Roster: Codable, Sendable, Equatable {
         guard let index = agents.firstIndex(where: { $0.id == agentID }) else { return }
         agents[index].sessionID = sessionID
         if !keepingConversation { agents[index].conversationID = nil }
+    }
+
+    /// Moves the agent to a local preset, remembering what it ran on; detaches it from its
+    /// session, which the caller closes. `false` when it already runs on a fallback.
+    @discardableResult
+    public mutating func fallBack(_ agentID: String, toPreset preset: String, model: String?, reason: String) -> Bool {
+        guard let index = agents.firstIndex(where: { $0.id == agentID }), agents[index].fallback == nil else { return false }
+        let agent = agents[index]
+        agents[index].fallback = .init(presetID: agent.presetID, model: agent.model, reason: reason)
+        agents[index].presetID = preset
+        agents[index].model = model
+        agents[index].sessionID = nil
+        return true
+    }
+
+    /// Puts the agent back on the preset and model it had before the fallback.
+    @discardableResult
+    public mutating func switchBack(_ agentID: String) -> Bool {
+        guard let index = agents.firstIndex(where: { $0.id == agentID }), let origin = agents[index].fallback else { return false }
+        agents[index].presetID = origin.presetID
+        agents[index].model = origin.model
+        agents[index].fallback = nil
+        agents[index].sessionID = nil
+        return true
     }
 
     /// Remembers the conversation the agent is in; `false` when it was already known.

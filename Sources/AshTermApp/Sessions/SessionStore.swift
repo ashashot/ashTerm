@@ -319,6 +319,13 @@ final class SessionStore {
     var approvals: [PendingApproval] = []
     /// When each session was first seen waiting, so the dashboard shows how long it waits.
     @ObservationIgnored var waitingSince: [String: Date] = [:]
+    /// The fallback to a local model is checked every few seconds, not on every tick.
+    @ObservationIgnored var lastFallbackCheck = Date.distantPast
+    /// Agents the user was told cannot fall back (no local model chosen), so they are told once.
+    @ObservationIgnored var fallbackWarned: Set<String> = []
+    /// Agents the user put back on their paid model, by when: left alone for an hour, so a
+    /// limit that has not reset yet does not bounce them straight back to the local model.
+    @ObservationIgnored var switchedBackAt: [String: Date] = [:]
 
     /// Changes the roster on disk and in memory at once, so the UI does not wait for a rescan.
     func changeRoster(_ project: String, _ change: () throws -> Void) {
@@ -345,7 +352,7 @@ final class SessionStore {
         changeRoster(project) { try RoomStore.removeRoom(project: project, id: room.id) }
     }
 
-    private func endSession(of agent: RoomAgent) {
+    func endSession(of agent: RoomAgent) {
         guard let session = session(for: agent) else { return }
         // Closing moves the selection; the user stays on the dashboard.
         let shown = selectedID
@@ -732,6 +739,7 @@ final class SessionStore {
                 deliverNotes()
                 rememberConversations()
                 refreshApprovals()
+                checkFallbacks()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

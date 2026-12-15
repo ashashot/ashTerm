@@ -247,6 +247,13 @@ enum AgentCatalog {
 
     static var defaultPreset: AgentPreset { presets[0] }
 
+    /// The local preset an agent falls back to when its paid limits run out: Codex stays
+    /// Codex, everything else goes to Claude Code on the local server.
+    static func localFallback(for presetID: String) -> AgentPreset? {
+        guard let current = preset(id: presetID), !current.usesLocalModel else { return nil }
+        return preset(id: current.executable == "codex" ? "codex-local" : "claude-local")
+    }
+
     static func preset(id: String) -> AgentPreset? {
         presets.first { $0.id == id }
     }

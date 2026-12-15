@@ -12,6 +12,20 @@ import Testing
         try state.save(project: url.path)
         #expect(ProjectState.load(project: url.path) == state)
     }
+
+    @Test func theLocalModelFallbackIsOnUnlessTurnedOff() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-state-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url.appendingPathComponent(".ashterm"), withIntermediateDirectories: true)
+        // A state written before the setting existed: on by default.
+        try #"{"stage":"idea"}"#.write(to: ProjectState.url(for: url.path), atomically: true, encoding: .utf8)
+        #expect(ProjectState.load(project: url.path).fallsBackToLocalModel)
+        let off = ProjectState(fallsBackToLocalModel: false)
+        try off.save(project: url.path)
+        #expect(!ProjectState.load(project: url.path).fallsBackToLocalModel)
+        let on = ProjectState(fallsBackToLocalModel: true)
+        try on.save(project: url.path)
+        #expect(ProjectState.load(project: url.path).fallsBackToLocalModel)
+    }
 }
 
 @Suite struct ProjectSpendTests {
@@ -43,6 +57,29 @@ import Testing
         #expect(limits.fiveHour == .init(usedPercent: 62.5, resetsAt: Date(timeIntervalSince1970: 2000)))
         #expect(limits.sevenDay == .init(usedPercent: 18, resetsAt: nil))
         #expect(UsageLimits.parse(statusInput: Data(#"{"model":{}}"#.utf8)) == nil)
+    }
+
+    @Test func theReachedWindowIsReported() throws {
+        let input = #"{"rate_limits":{"five_hour":{"used_percentage":100},"seven_day":{"used_percentage":18}}}"#
+        let limits = try #require(UsageLimits.parse(statusInput: Data(input.utf8)))
+        #expect(limits.reachedWindow == .fiveHour)
+        let calm = #"{"rate_limits":{"five_hour":{"used_percentage":99.9},"seven_day":{"used_percentage":18}}}"#
+        let calmLimits = try #require(UsageLimits.parse(statusInput: Data(calm.utf8)))
+        #expect(calmLimits.reachedWindow == nil)
+        let weekly = #"{"rate_limits":{"five_hour":{"used_percentage":10},"seven_day":{"used_percentage":100}}}"#
+        let weeklyLimits = try #require(UsageLimits.parse(statusInput: Data(weekly.utf8)))
+        #expect(weeklyLimits.reachedWindow == .sevenDay)
+        let empty = UsageLimits(fiveHour: nil, sevenDay: nil, updatedAt: Date(timeIntervalSince1970: 0))
+        #expect(empty.reachedWindow == nil)
+    }
+
+    @Test func quotaErrorsInTheOutputAreRecognized() {
+        #expect(UsageLimits.reportsQuotaError(in: "Error: quota exceeded"))
+        #expect(UsageLimits.reportsQuotaError(in: "You've hit your limit · resets 3pm"))
+        #expect(UsageLimits.reportsQuotaError(in: "429 RATE_LIMIT exceeded"))
+        #expect(UsageLimits.reportsQuotaError(in: "RESOURCE_EXHAUSTED: your quota has been depleted"))
+        #expect(!UsageLimits.reportsQuotaError(in: "All tests passed, the API is ready."))
+        #expect(!UsageLimits.reportsQuotaError(in: ""))
     }
 
     @Test func findsTheUsersStatusLineProjectFirst() throws {

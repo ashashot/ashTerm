@@ -36,11 +36,25 @@ public struct ProjectState: Codable, Sendable, Equatable {
     public var monthlyBudgetUSD: Double?
     /// The latest short status, written by an agent.
     public var note: Note?
+    /// Whether agents of the project switch to a local model when their limits run out;
+    /// on by default — the user asked for the automatic behaviour.
+    public var fallsBackToLocalModel: Bool = true
 
-    public init(stage: ProjectStage? = nil, monthlyBudgetUSD: Double? = nil, note: Note? = nil) {
+    public init(stage: ProjectStage? = nil, monthlyBudgetUSD: Double? = nil, note: Note? = nil,
+                fallsBackToLocalModel: Bool = true) {
         self.stage = stage
         self.monthlyBudgetUSD = monthlyBudgetUSD
         self.note = note
+        self.fallsBackToLocalModel = fallsBackToLocalModel
+    }
+
+    /// A state written before the setting existed still decodes: the fallback stays on.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stage = try container.decodeIfPresent(ProjectStage.self, forKey: .stage)
+        monthlyBudgetUSD = try container.decodeIfPresent(Double.self, forKey: .monthlyBudgetUSD)
+        note = try container.decodeIfPresent(Note.self, forKey: .note)
+        fallsBackToLocalModel = try container.decodeIfPresent(Bool.self, forKey: .fallsBackToLocalModel) ?? true
     }
 
     public static func url(for project: String) -> URL {

@@ -12,6 +12,37 @@ public struct UsageLimits: Codable, Sendable, Equatable {
     public var sevenDay: Window?
     public var updatedAt: Date
 
+    /// Which of the subscription windows has run out — the trigger for falling back to a
+    /// local model, when the project allows it.
+    public enum ReachedWindow: String, Sendable, CaseIterable, Identifiable {
+        case fiveHour
+        case sevenDay
+
+        public var id: String { rawValue }
+    }
+
+    /// The window that reached its limit, or nil while both have room.
+    public var reachedWindow: ReachedWindow? {
+        if (fiveHour?.usedPercent ?? 0) >= 100 { return .fiveHour }
+        if (sevenDay?.usedPercent ?? 0) >= 100 { return .sevenDay }
+        return nil
+    }
+
+    /// Signs an agent hit its quota in its own output — the second trigger for the fallback,
+    /// after the subscription windows. The app matches these in the session output; the list
+    /// stays small on purpose: a false positive would switch the agent to a local model
+    /// mid-task, and the switch is announced, never silent.
+    public static let quotaErrorMarkers: [String] = [
+        "quota", "rate limit", "rate_limit", "usage limit", "hit your limit",
+        "out of credits", "insufficient credits", "resource_exhausted", "resource exhausted",
+    ]
+
+    /// Whether the agent's output reports a quota or rate-limit error.
+    public static func reportsQuotaError(in text: String) -> Bool {
+        let lower = text.lowercased()
+        return quotaErrorMarkers.contains { lower.contains($0) }
+    }
+
     /// Reads the JSON Claude Code feeds a status line; `nil` when it carries no limits.
     public static func parse(statusInput: Data, at date: Date = Date()) -> UsageLimits? {
         guard let object = try? JSONSerialization.jsonObject(with: statusInput) as? [String: Any],

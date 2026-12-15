@@ -76,3 +76,28 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 - Releases: notarized DMG through GitHub Releases; auto-update (Sparkle) is a later step, not a blocker for the first public release.
 
 **Alternatives considered.** Apache-2.0 (patent grant, more text, slower to read) and GPL (keeps derivatives open, scares off some adopters). MIT chosen for reach; a patent grant can be added later without breaking anyone.
+
+## 2026-12-14 — Restart: clean sidebar and bulk agent relaunch
+
+**Decision.**
+
+1. ashTerm no longer reopens the sessions that were open when it quit. The `RestorableSession` save/restore path, the `restoreSessions` preference and the "Restore sessions after restart" toggle are removed. On relaunch the sidebar starts with a single new session and no leftovers of the previous run; this overrides the restore bullet of SPEC §3.1.
+2. Room agents get a bulk relaunch: `SessionStore.relaunchAll(in project: String, room: Room? = nil)` starts every closed, unpaused agent of the project (or of one room), each on its own preset and model. The project dashboard gets a "Launch all agents" button for the whole project, the room sheet the same button for one room; relaunching a single agent stays as it is (click on a closed agent, or its context menu).
+3. A relaunch — single or bulk — starts the agent on the model it was stopped on. For local-model presets the per-agent model (`RoomAgent.model`) wins over the global local model for that one command; when the agent has none recorded, the global one is used.
+
+**Why.** After a restart the user saw half-dead sessions in the sidebar — shells whose agents died with the previous run — and every room agent marked closed, revivable only one click at a time. The restore feature promised a continuity it could not keep: the agent process is gone with the app, so a restored shell is a stranger to the roster that still names it. The user asked for the dead entries to be gone from the sidebar and for one-click revival of the team instead. Bulk relaunch keeps the roster's promise — name, mailbox, room and model survive the restart — while the sidebar stays honest about what actually runs.
+
+**Contract.**
+
+- `relaunchAll(in:room:)` returns a summary: launched agent names, skipped because paused, skipped because already running, failed with a reason. Paused and live agents are never touched; one failure does not abort the rest.
+- The summary reaches the user on the dashboard and in the room sheet next to the buttons (a notice line, not an error dialog); `roomError` keeps its current meaning of a single operation's failure.
+- `AgentPreset.command(prompt:model:…)` honours a non-empty `model` for local presets too (`--model <name>` after the environment prefix); `relaunch` passes `agent.model` for every preset, local included.
+- `terminateAll` no longer writes `RestorableSession`; a stale `restorableSessions` key in UserDefaults is removed at launch.
+- History is untouched: closed sessions and their output stay in the history, and a past session can still be reopened from there by hand.
+- UI strings stay English: "Launch all agents" on the dashboard and in the room sheet; the per-agent "Start New Session" / "Resume Conversation" menu stays.
+
+**Alternatives considered.**
+
+1. *Full restore — relaunch every agent together with its session at startup*: continuity without a click, but it spends the user's quota without asking and fights the pause button and the approvals queue; rejected — the user asked for the dead entries to be gone, and the bulk buttons cover the need.
+2. *Keep restore but collapse closed agents in the sidebar*: hides the roster instead of fixing it; the room would vanish from the sidebar until revived, and the dead sessions would still be there.
+3. *Per-agent relaunch only, no bulk*: what exists today; the user called it inconvenient for a whole team after a restart.

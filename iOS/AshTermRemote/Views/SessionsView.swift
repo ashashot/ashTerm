@@ -102,6 +102,9 @@ struct SessionView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionDot() } }
         .task(id: sessionID) { await poll() }
         .onDisappear { voice.cancel() }
+        .onChange(of: screen?.canType) {
+            if screen?.canType != true { voice.cancel() }
+        }
         .voiceErrors(voice)
     }
 
@@ -121,13 +124,9 @@ struct SessionView: View {
                         }
                         .padding(.horizontal, 10)
                     }
-                    if voice.isRecording {
-                        RecordingPanel(voice: voice) { text in
-                            line = VoiceInput.join(line, text)
-                            lineFocused = true
-                        } onSend: { text in
-                            line = VoiceInput.join(line, text)
-                            Task { await submit() }
+                    if voice.showsPanel {
+                        RecordingPanel(voice: voice) { audio in
+                            await send(API.InputRequest(id: sessionID, text: nil, key: nil, audio: audio))
                         }
                         .padding(.horizontal, 10)
                     } else {

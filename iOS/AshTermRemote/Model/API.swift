@@ -82,6 +82,7 @@ enum API {
         /// Empty for everybody, `room:<id>` or `agent:<id>`.
         let to: String
         let text: String
+        var audio: Data? = nil
     }
 
     struct ApprovalRequest: Encodable, Sendable {
@@ -93,6 +94,7 @@ enum API {
         let id: String
         let text: String?
         let key: String?
+        var audio: Data? = nil
     }
 
     /// Named keys the session screen can press; the server maps them to terminal bytes.
@@ -165,7 +167,13 @@ struct APIClient: Sendable {
     }
 
     func input(_ request: API.InputRequest) async throws {
-        _ = try await perform(makeRequest("/api/session/input", query: [:], body: try JSONEncoder().encode(request)))
+        _ = try await perform(makeRequest("/api/session/input", query: [:], body: try Self.encoder.encode(request)))
+    }
+
+    static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return encoder
     }
 
     // MARK: Plumbing
@@ -176,7 +184,7 @@ struct APIClient: Sendable {
     }
 
     private func post<T: Decodable>(_ path: String, body: some Encodable) async throws -> T {
-        let data = try await perform(makeRequest(path, query: [:], body: try JSONEncoder().encode(body)))
+        let data = try await perform(makeRequest(path, query: [:], body: try Self.encoder.encode(body)))
         return try Self.decoder.decode(T.self, from: data)
     }
 

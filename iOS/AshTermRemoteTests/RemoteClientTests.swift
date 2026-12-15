@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import ashTerm_Remote
@@ -107,23 +108,6 @@ struct ViewHelperTests {
     }
 }
 
-@Suite("Dictation")
-@MainActor
-struct VoiceInputTests {
-    @Test func joinsPassesWithOneSpace() {
-        #expect(VoiceInput.join("", "привет") == "привет")
-        #expect(VoiceInput.join("Run the tests. ", " Then commit.") == "Run the tests. Then commit.")
-        #expect(VoiceInput.join("done", "") == "done")
-    }
-
-    @Test func picksThePhonesPreferredLanguage() {
-        let supported = ["en-US", "en-GB", "ru-RU", "de-DE"]
-        #expect(VoiceInput.defaultLocale(preferred: ["ru-RU", "en-US"], supported: supported) == "ru-RU")
-        #expect(VoiceInput.defaultLocale(preferred: ["ru"], supported: supported) == "ru-RU")
-        #expect(VoiceInput.defaultLocale(preferred: ["de_DE"], supported: supported) == "de-DE")
-        #expect(VoiceInput.defaultLocale(preferred: ["hy-AM"], supported: supported) == "en-US")
-    }
-}
 
 @Suite("Chat composer")
 @MainActor
@@ -133,5 +117,66 @@ struct ChatComposerTests {
         #expect(ChatView.remaining("  Run the tests \n", afterSending: "Run the tests") == "")
         #expect(ChatView.remaining("Run the tests and commit", afterSending: "Run the tests") == "and commit")
         #expect(ChatView.remaining("Something else", afterSending: "Run the tests") == "Something else")
+    }
+}
+
+@Suite("Voice messages")
+@MainActor
+struct VoiceInputTests {
+    @Test func sessionCarriesRawAudioWithoutTextOrKey() throws {
+        let audio = Data(repeating: 255, count: 700 * 1024)
+        let request = API.InputRequest(id: "session", text: nil, key: nil, audio: audio)
+        let body = try APIClient.encoder.encode(request)
+        #expect(body.count <= 1024 * 1024)
+        let fields = try JSONDecoder().decode([String: String].self, from: body)
+        #expect(fields == ["id": "session", "audio": audio.base64EncodedString()])
+    }
+
+    @Test func chatPreservesRecipientAndTextRequestsOmitAudio() throws {
+        let audio = Data([0, 1, 255])
+        var request = API.SendRequest(project: "/p", to: "agent:a", text: "")
+        let text = try APIClient.encoder.encode(request)
+        #expect(try JSONDecoder().decode([String: String].self, from: text)["audio"] == nil)
+        request.audio = audio
+        let body = try APIClient.encoder.encode(request)
+        let fields = try JSONDecoder().decode([String: String].self, from: body)
+        #expect(fields["to"] == "agent:a")
+        #expect(fields["audio"] == audio.base64EncodedString())
+    }
+
+    @Test func encodedRecordingSurvivesFailedSend() async throws {
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: VoiceInput.settings)
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 24_000))
+            buffer.frameLength = buffer.frameCapacity
+            let samples = try #require(buffer.floatChannelData?[0])
+            for i in 0..<24_000 { samples[i] = sin(Float(i) * 0.1) }
+            for _ in 0..<120 { try file.write(from: buffer) }
+        }
+        let expected = try Data(contentsOf: url)
+        #expect(expected[4..<12].elementsEqual("ftypM4A ".utf8))
+        let voice = VoiceInput()
+        voice.finishRecording(at: url)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(voice.phase == .ready)
+        await voice.send { _ in false }
+        #expect(voice.phase == .ready)
+        var received: Data?
+        await voice.send { received = $0; return true }
+        #expect(received == expected)
+        #expect(voice.phase == .idle)
+        #expect(voice.recording == nil)
+    }
+
+    @Test func cancelledRecordingCannotSend() async {
+        let voice = VoiceInput()
+        voice.cancel()
+        await voice.send { _ in
+            Issue.record("Unexpected upload")
+            return false
+        }
+        #expect(!voice.showsPanel)
     }
 }

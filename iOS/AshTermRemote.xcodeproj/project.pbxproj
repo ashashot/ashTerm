@@ -349,8 +349,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera scans the pairing QR code shown in ashTerm on your Mac.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ashTerm Remote connects to ashTerm on your Mac over the local network.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone lets you dictate messages and commands to your agents.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Your speech is turned into text, on the iPhone when possible, before it is sent to ashTerm.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages to send to ashTerm on your Mac.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -443,8 +442,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera scans the pairing QR code shown in ashTerm on your Mac.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ashTerm Remote connects to ashTerm on your Mac over the local network.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone lets you dictate messages and commands to your agents.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Your speech is turned into text, on the iPhone when possible, before it is sent to ashTerm.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record voice messages to send to ashTerm on your Mac.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

@@ -63,14 +63,10 @@ struct ChatView: View {
     private func composer(for project: API.Project) -> some View {
         VStack(spacing: 8) {
             RecipientMenu(project: project, selection: $recipient)
-            if voice.isRecording {
-                RecordingPanel(voice: voice) { text in
-                    draft = VoiceInput.join(draft, text)
-                    composerFocused = true
-                } onSend: { text in
-                    // Into the field first, so a failed send does not lose what was said.
-                    draft = VoiceInput.join(draft, text)
-                    Task { await send(draft) }
+                .disabled(voice.phase == .sending)
+            if voice.showsPanel {
+                RecordingPanel(voice: voice) { audio in
+                    await send("", audio: audio)
                 }
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -118,19 +114,22 @@ struct ChatView: View {
         }
     }
 
-    private func send(_ text: String) async {
-        guard let client = model.client else { return }
+    @discardableResult
+    private func send(_ text: String, audio: Data? = nil) async -> Bool {
+        guard let client = model.client else { return false }
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || audio != nil else { return false }
         sending = true
         defer { sending = false }
         do {
-            let chat = try await client.send(API.SendRequest(project: projectPath, to: recipient, text: text))
+            let chat = try await client.send(API.SendRequest(project: projectPath, to: recipient, text: text, audio: audio))
             // Only what was sent leaves the field: words typed while it was sending stay.
-            draft = Self.remaining(draft, afterSending: text)
+            if audio == nil { draft = Self.remaining(draft, afterSending: text) }
             messages = chat.messages
+            return true
         } catch {
             model.handle(error, announce: true)
+            return false
         }
     }
 }

@@ -1,0 +1,224 @@
+import Foundation
+
+/// The JSON ashTerm's remote API answers with (Sources/AshTermApp/Remote/RemoteAccess.swift).
+enum API {
+    struct State: Decodable, Sendable, Equatable {
+        let mac: String
+        let allowsTyping: Bool
+        let projects: [Project]
+        let approvals: [Approval]
+        let sessions: [Session]
+    }
+
+    struct Project: Decodable, Sendable, Equatable, Identifiable, Hashable {
+        var id: String { path }
+        let path: String
+        let name: String
+        let rooms: [Room]
+        let agents: [Agent]
+        let lastMessage: Message?
+        let waiting: Int
+
+        var workingCount: Int { agents.filter { $0.activity == "working" }.count }
+    }
+
+    struct Room: Decodable, Sendable, Equatable, Identifiable, Hashable {
+        let id: String
+        let name: String
+    }
+
+    struct Agent: Decodable, Sendable, Equatable, Identifiable, Hashable {
+        let id: String
+        let name: String
+        let title: String
+        let roomID: String
+        let activity: String
+        let sessionID: String?
+    }
+
+    struct Approval: Decodable, Sendable, Equatable, Identifiable {
+        var id: String { sessionID }
+        let sessionID: String
+        let title: String
+        let question: String?
+        let project: String?
+        let room: String?
+        let since: Date
+        let canAnswer: Bool
+    }
+
+    struct Session: Decodable, Sendable, Equatable, Identifiable, Hashable {
+        let id: String
+        let title: String
+        let detail: String?
+        let status: String?
+        let directory: String
+    }
+
+    struct Message: Decodable, Sendable, Equatable, Identifiable, Hashable {
+        let id: String
+        let date: Date
+        let from: String
+        let mine: Bool
+        let to: [String]
+        let text: String
+        let status: String?
+    }
+
+    struct Chat: Decodable, Sendable, Equatable {
+        let project: String
+        let messages: [Message]
+    }
+
+    struct Screen: Decodable, Sendable, Equatable {
+        let id: String
+        let title: String
+        let text: String
+        let canType: Bool
+    }
+
+    struct SendRequest: Encodable, Sendable {
+        let project: String
+        /// Empty for everybody, `room:<id>` or `agent:<id>`.
+        let to: String
+        let text: String
+    }
+
+    struct ApprovalRequest: Encodable, Sendable {
+        let sessionID: String
+        let approve: Bool
+    }
+
+    struct InputRequest: Encodable, Sendable {
+        let id: String
+        let text: String?
+        let key: String?
+    }
+
+    /// Named keys the session screen can press; the server maps them to terminal bytes.
+    static let keys: [(label: String, key: String)] = [
+        ("Esc", "esc"), ("↑", "up"), ("↓", "down"), ("←", "left"), ("→", "right"), ("⏎", "enter"),
+        ("Tab", "tab"), ("⇧Tab", "shift-tab"), ("^C", "ctrl-c"), ("1", "1"), ("2", "2"), ("3", "3"),
+        ("y", "y"), ("n", "n"),
+    ]
+}
+
+enum APIError: LocalizedError, Equatable {
+    /// The Mac no longer accepts the token: its token was regenerated.
+    case notPaired
+    /// Ten wrong tokens from this address: the Mac refuses it for a while.
+    case lockedOut
+    case offline(String)
+    case server(Int, String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notPaired: "This phone is no longer paired. Scan the QR code again."
+        case .lockedOut: "Too many wrong tokens. Try again in a few minutes."
+        case let .offline(reason): reason
+        case let .server(_, message): message
+        }
+    }
+}
+
+/// Talks to the paired Mac: every call carries the token as a bearer header.
+struct APIClient: Sendable {
+    let pairing: Pairing
+    /// Shown on the Mac in Settings → Remote → Devices: ashTerm looks for "iPhone" or "iPad" in it.
+    var device = "iPhone"
+    var session: URLSession = .shared
+
+    private static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let text = try decoder.singleValueContainer().decode(String.self)
+            if let date = APIClient.parseDate(text) { return date }
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Bad date \(text)"))
+        }
+        return decoder
+    }()
+
+    static func parseDate(_ text: String) -> Date? {
+        let plain = Date.ISO8601FormatStyle()
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        return (try? plain.parse(text)) ?? (try? fractional.parse(text))
+    }
+
+    func state() async throws -> API.State {
+        try await get("/api/state")
+    }
+
+    func chat(project: String) async throws -> API.Chat {
+        try await get("/api/chat", query: ["project": project])
+    }
+
+    func send(_ request: API.SendRequest) async throws -> API.Chat {
+        try await post("/api/chat", body: request)
+    }
+
+    func answer(_ request: API.ApprovalRequest) async throws -> API.State {
+        try await post("/api/approval", body: request)
+    }
+
+    func screen(id: String) async throws -> API.Screen {
+        try await get("/api/session", query: ["id": id])
+    }
+
+    func input(_ request: API.InputRequest) async throws {
+        _ = try await perform(makeRequest("/api/session/input", query: [:], body: try JSONEncoder().encode(request)))
+    }
+
+    // MARK: Plumbing
+
+    private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+        let data = try await perform(makeRequest(path, query: query, body: nil))
+        return try Self.decoder.decode(T.self, from: data)
+    }
+
+    private func post<T: Decodable>(_ path: String, body: some Encodable) async throws -> T {
+        let data = try await perform(makeRequest(path, query: [:], body: try JSONEncoder().encode(body)))
+        return try Self.decoder.decode(T.self, from: data)
+    }
+
+    func makeRequest(_ path: String, query: [String: String], body: Data?) -> URLRequest {
+        var components = URLComponents(url: pairing.baseURL, resolvingAgainstBaseURL: false)!
+        components.path = path
+        if !query.isEmpty {
+            components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        var request = URLRequest(url: components.url!, timeoutInterval: 8)
+        request.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("ashTerm Remote (\(device))", forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    private func perform(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.offline("Can't reach \(pairing.displayHost). Is ashTerm open and the phone on the same network?")
+        }
+        guard let http = response as? HTTPURLResponse else { throw APIError.offline("No answer from the Mac") }
+        switch http.statusCode {
+        case 200..<300: return data
+        case 401: throw APIError.notPaired
+        case 429: throw APIError.lockedOut
+        default: throw APIError.server(http.statusCode, Self.errorMessage(in: data) ?? "Error \(http.statusCode)")
+        }
+    }
+
+    static func errorMessage(in data: Data) -> String? {
+        struct Body: Decodable { let error: String }
+        return (try? JSONDecoder().decode(Body.self, from: data))?.error
+    }
+}

@@ -1,0 +1,484 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0C3D30C1BAAD2E91AFC48C3C /* MacView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4147D922834989EC2E26237D /* MacView.swift */; };
+		13E6C81841D7E1F9B865539B /* AshTermRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */; };
+		1A6B5BCE5734E4C2C77D1BA4 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB603E99139F0286D671E23 /* PairingView.swift */; };
+		400EB364D0B62AA351D2F859 /* RemoteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA6C6AB3DB7D2B086645CC4 /* RemoteModel.swift */; };
+		405B7D4668CDE2132A4B6D83 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D54B12E3AA7FF1616A902326 /* ProjectsView.swift */; };
+		57AC47ECA9A84DAF9A1D60A8 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22EA795C49B6E5E57107181A /* Pairing.swift */; };
+		6E6BF4AE978BFDC1934290F7 /* RemoteClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEDB040240038A21BEE058AD /* RemoteClientTests.swift */; };
+		A5361BEDA589C944D9A8C112 /* SessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */; };
+		A83FFA003F4A7DA06C6DBF84 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DCCB427D4D8D86868C3D690 /* ChatView.swift */; };
+		C74BD2536CB3EA7A9C355B85 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB91144A91BD35828510F489 /* API.swift */; };
+		CE81EA81C4C2A258A17D32A5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9E7A6734CF60435CEECCBA7C /* Assets.xcassets */; };
+		D96EEAF7824AF55D1F0BE8C9 /* ApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB4121A7AE0A88C94A146F8 /* ApprovalsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DBBB68F7FE2DFD006747B110 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F95CFDB947A291079D014983 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 998330306E9CE27D90A5374D;
+			remoteInfo = AshTermRemote;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		22EA795C49B6E5E57107181A /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		2EB4121A7AE0A88C94A146F8 /* ApprovalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalsView.swift; sourceTree = "<group>"; };
+		4147D922834989EC2E26237D /* MacView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacView.swift; sourceTree = "<group>"; };
+		5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AshTermRemoteApp.swift; sourceTree = "<group>"; };
+		6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AshTermRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6DCCB427D4D8D86868C3D690 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsView.swift; sourceTree = "<group>"; };
+		85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AshTermRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9E7A6734CF60435CEECCBA7C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AE39E78CEDF89F886E3AE3F6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		AEDB040240038A21BEE058AD /* RemoteClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteClientTests.swift; sourceTree = "<group>"; };
+		BB91144A91BD35828510F489 /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
+		D54B12E3AA7FF1616A902326 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
+		DAA6C6AB3DB7D2B086645CC4 /* RemoteModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteModel.swift; sourceTree = "<group>"; };
+		FDB603E99139F0286D671E23 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		188D240691890710D684C1C9 /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				BB91144A91BD35828510F489 /* API.swift */,
+				22EA795C49B6E5E57107181A /* Pairing.swift */,
+				DAA6C6AB3DB7D2B086645CC4 /* RemoteModel.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+		45A045061F4A9D847297D4CE /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */,
+				85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		78483173BB9F7BF8EA60C152 = {
+			isa = PBXGroup;
+			children = (
+				C583F226A27067443F007F8D /* AshTermRemote */,
+				FBCFFBC06C9403736422936F /* AshTermRemoteTests */,
+				45A045061F4A9D847297D4CE /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A167CBAF8F6334BC9C857E18 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				2EB4121A7AE0A88C94A146F8 /* ApprovalsView.swift */,
+				6DCCB427D4D8D86868C3D690 /* ChatView.swift */,
+				4147D922834989EC2E26237D /* MacView.swift */,
+				FDB603E99139F0286D671E23 /* PairingView.swift */,
+				D54B12E3AA7FF1616A902326 /* ProjectsView.swift */,
+				7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		C583F226A27067443F007F8D /* AshTermRemote */ = {
+			isa = PBXGroup;
+			children = (
+				5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */,
+				9E7A6734CF60435CEECCBA7C /* Assets.xcassets */,
+				AE39E78CEDF89F886E3AE3F6 /* Info.plist */,
+				188D240691890710D684C1C9 /* Model */,
+				A167CBAF8F6334BC9C857E18 /* Views */,
+			);
+			path = AshTermRemote;
+			sourceTree = "<group>";
+		};
+		FBCFFBC06C9403736422936F /* AshTermRemoteTests */ = {
+			isa = PBXGroup;
+			children = (
+				AEDB040240038A21BEE058AD /* RemoteClientTests.swift */,
+			);
+			path = AshTermRemoteTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		743F2D67B6C48D2C3FBFD6D7 /* AshTermRemoteTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 801399C2A2F80637B14BF796 /* Build configuration list for PBXNativeTarget "AshTermRemoteTests" */;
+			buildPhases = (
+				F24BDB6FDC4AD04D06D69BD2 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				249C6DEB9BCDC26BA827FA72 /* PBXTargetDependency */,
+			);
+			name = AshTermRemoteTests;
+			packageProductDependencies = (
+			);
+			productName = AshTermRemoteTests;
+			productReference = 85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		998330306E9CE27D90A5374D /* AshTermRemote */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6D686E796985EAE221AE24B2 /* Build configuration list for PBXNativeTarget "AshTermRemote" */;
+			buildPhases = (
+				67CA28133C0CFD9BBE7AC5DA /* Sources */,
+				37684C55370A383D43099C0E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AshTermRemote;
+			packageProductDependencies = (
+			);
+			productName = AshTermRemote;
+			productReference = 6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F95CFDB947A291079D014983 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					743F2D67B6C48D2C3FBFD6D7 = {
+						DevelopmentTeam = FK4KSS322U;
+						ProvisioningStyle = Automatic;
+					};
+					998330306E9CE27D90A5374D = {
+						DevelopmentTeam = FK4KSS322U;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 65045B68DD19B890B267C45F /* Build configuration list for PBXProject "AshTermRemote" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 78483173BB9F7BF8EA60C152;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 45A045061F4A9D847297D4CE /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				998330306E9CE27D90A5374D /* AshTermRemote */,
+				743F2D67B6C48D2C3FBFD6D7 /* AshTermRemoteTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		37684C55370A383D43099C0E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CE81EA81C4C2A258A17D32A5 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		67CA28133C0CFD9BBE7AC5DA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C74BD2536CB3EA7A9C355B85 /* API.swift in Sources */,
+				D96EEAF7824AF55D1F0BE8C9 /* ApprovalsView.swift in Sources */,
+				13E6C81841D7E1F9B865539B /* AshTermRemoteApp.swift in Sources */,
+				A83FFA003F4A7DA06C6DBF84 /* ChatView.swift in Sources */,
+				0C3D30C1BAAD2E91AFC48C3C /* MacView.swift in Sources */,
+				57AC47ECA9A84DAF9A1D60A8 /* Pairing.swift in Sources */,
+				1A6B5BCE5734E4C2C77D1BA4 /* PairingView.swift in Sources */,
+				405B7D4668CDE2132A4B6D83 /* ProjectsView.swift in Sources */,
+				400EB364D0B62AA351D2F859 /* RemoteModel.swift in Sources */,
+				A5361BEDA589C944D9A8C112 /* SessionsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F24BDB6FDC4AD04D06D69BD2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6E6BF4AE978BFDC1934290F7 /* RemoteClientTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		249C6DEB9BCDC26BA827FA72 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 998330306E9CE27D90A5374D /* AshTermRemote */;
+			targetProxy = DBBB68F7FE2DFD006747B110 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2FBE174701D57E4655A63071 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = FK4KSS322U;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.2.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		6E77EF25F7DF02F4F9A8A399 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm.remote.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ashTerm Remote.app/ashTerm Remote";
+			};
+			name = Release;
+		};
+		72D3FD1B0E3C57C952B8B00E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm.remote.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ashTerm Remote.app/ashTerm Remote";
+			};
+			name = Debug;
+		};
+		891457FA9BE69E31C20C8B50 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AshTermRemote/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
+				INFOPLIST_KEY_NSCameraUsageDescription = "The camera scans the pairing QR code shown in ashTerm on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ashTerm Remote connects to ashTerm on your Mac over the local network.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm.remote;
+				PRODUCT_NAME = "ashTerm Remote";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B4916D354594517380E2EB67 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = FK4KSS322U;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.2.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		BD1D59E16BC659BC8B960F40 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = AshTermRemote/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
+				INFOPLIST_KEY_NSCameraUsageDescription = "The camera scans the pairing QR code shown in ashTerm on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ashTerm Remote connects to ashTerm on your Mac over the local network.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm.remote;
+				PRODUCT_NAME = "ashTerm Remote";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		65045B68DD19B890B267C45F /* Build configuration list for PBXProject "AshTermRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B4916D354594517380E2EB67 /* Debug */,
+				2FBE174701D57E4655A63071 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6D686E796985EAE221AE24B2 /* Build configuration list for PBXNativeTarget "AshTermRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BD1D59E16BC659BC8B960F40 /* Debug */,
+				891457FA9BE69E31C20C8B50 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		801399C2A2F80637B14BF796 /* Build configuration list for PBXNativeTarget "AshTermRemoteTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				72D3FD1B0E3C57C952B8B00E /* Debug */,
+				6E77EF25F7DF02F4F9A8A399 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F95CFDB947A291079D014983 /* Project object */;
+}

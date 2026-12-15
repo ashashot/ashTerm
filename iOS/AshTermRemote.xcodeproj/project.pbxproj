@@ -10,12 +10,14 @@
 		0C3D30C1BAAD2E91AFC48C3C /* MacView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4147D922834989EC2E26237D /* MacView.swift */; };
 		13E6C81841D7E1F9B865539B /* AshTermRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */; };
 		1A6B5BCE5734E4C2C77D1BA4 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDB603E99139F0286D671E23 /* PairingView.swift */; };
+		34834C217349779DED5B449D /* VoiceInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C35C8E764F837F226FC26A7 /* VoiceInput.swift */; };
 		400EB364D0B62AA351D2F859 /* RemoteModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAA6C6AB3DB7D2B086645CC4 /* RemoteModel.swift */; };
 		405B7D4668CDE2132A4B6D83 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D54B12E3AA7FF1616A902326 /* ProjectsView.swift */; };
 		57AC47ECA9A84DAF9A1D60A8 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22EA795C49B6E5E57107181A /* Pairing.swift */; };
 		6E6BF4AE978BFDC1934290F7 /* RemoteClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEDB040240038A21BEE058AD /* RemoteClientTests.swift */; };
 		A5361BEDA589C944D9A8C112 /* SessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */; };
 		A83FFA003F4A7DA06C6DBF84 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DCCB427D4D8D86868C3D690 /* ChatView.swift */; };
+		B422D0380DA8885CACBC391D /* VoiceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95FCD57EC2E3962A53C3886 /* VoiceViews.swift */; };
 		C74BD2536CB3EA7A9C355B85 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB91144A91BD35828510F489 /* API.swift */; };
 		CE81EA81C4C2A258A17D32A5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9E7A6734CF60435CEECCBA7C /* Assets.xcassets */; };
 		D96EEAF7824AF55D1F0BE8C9 /* ApprovalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB4121A7AE0A88C94A146F8 /* ApprovalsView.swift */; };
@@ -34,6 +36,7 @@
 /* Begin PBXFileReference section */
 		22EA795C49B6E5E57107181A /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		2EB4121A7AE0A88C94A146F8 /* ApprovalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalsView.swift; sourceTree = "<group>"; };
+		3C35C8E764F837F226FC26A7 /* VoiceInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceInput.swift; sourceTree = "<group>"; };
 		4147D922834989EC2E26237D /* MacView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacView.swift; sourceTree = "<group>"; };
 		5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AshTermRemoteApp.swift; sourceTree = "<group>"; };
 		6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AshTermRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -41,6 +44,7 @@
 		7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsView.swift; sourceTree = "<group>"; };
 		85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AshTermRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E7A6734CF60435CEECCBA7C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A95FCD57EC2E3962A53C3886 /* VoiceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceViews.swift; sourceTree = "<group>"; };
 		AE39E78CEDF89F886E3AE3F6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AEDB040240038A21BEE058AD /* RemoteClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteClientTests.swift; sourceTree = "<group>"; };
 		BB91144A91BD35828510F489 /* API.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
@@ -56,6 +60,7 @@
 				BB91144A91BD35828510F489 /* API.swift */,
 				22EA795C49B6E5E57107181A /* Pairing.swift */,
 				DAA6C6AB3DB7D2B086645CC4 /* RemoteModel.swift */,
+				3C35C8E764F837F226FC26A7 /* VoiceInput.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -87,6 +92,7 @@
 				FDB603E99139F0286D671E23 /* PairingView.swift */,
 				D54B12E3AA7FF1616A902326 /* ProjectsView.swift */,
 				7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */,
+				A95FCD57EC2E3962A53C3886 /* VoiceViews.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -215,6 +221,8 @@
 				405B7D4668CDE2132A4B6D83 /* ProjectsView.swift in Sources */,
 				400EB364D0B62AA351D2F859 /* RemoteModel.swift in Sources */,
 				A5361BEDA589C944D9A8C112 /* SessionsView.swift in Sources */,
+				34834C217349779DED5B449D /* VoiceInput.swift in Sources */,
+				B422D0380DA8885CACBC391D /* VoiceViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,6 +349,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera scans the pairing QR code shown in ashTerm on your Mac.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ashTerm Remote connects to ashTerm on your Mac over the local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone lets you dictate messages and commands to your agents.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Your speech is turned into text, on the iPhone when possible, before it is sent to ashTerm.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -433,6 +443,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera scans the pairing QR code shown in ashTerm on your Mac.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ashTerm Remote connects to ashTerm on your Mac over the local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone lets you dictate messages and commands to your agents.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Your speech is turned into text, on the iPhone when possible, before it is sent to ashTerm.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

@@ -29,6 +29,8 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSCameraUsageDescription: "The camera scans the pairing QR code shown in ashTerm on your Mac."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "The microphone lets you dictate messages and commands to your agents."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "Your speech is turned into text, on the iPhone when possible, before it is sent to ashTerm."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "ashTerm Remote connects to ashTerm on your Mac over the local network."
     info:
       path: AshTermRemote/Info.plist

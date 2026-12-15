@@ -71,6 +71,7 @@ struct SessionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var screen: API.Screen?
     @State private var line = ""
+    @State private var voice = VoiceInput()
     @FocusState private var lineFocused: Bool
 
     var body: some View {
@@ -93,6 +94,8 @@ struct SessionView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionDot() } }
         .task(id: sessionID) { await poll() }
+        .onDisappear { voice.cancel() }
+        .voiceErrors(voice)
     }
 
     @ViewBuilder
@@ -111,19 +114,31 @@ struct SessionView: View {
                         }
                         .padding(.horizontal, 10)
                     }
-                    HStack(spacing: 8) {
-                        TextField("Type a line…", text: $line)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.send)
-                            .focused($lineFocused)
-                            .onSubmit { Task { await submit() } }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
-                        SendButton(disabled: false) { Task { await submit() } }
+                    if voice.isRecording {
+                        RecordingPanel(voice: voice) { text in
+                            line = VoiceInput.join(line, text)
+                            lineFocused = true
+                        } onSend: { text in
+                            line = VoiceInput.join(line, text)
+                            Task { await submit() }
+                        }
+                        .padding(.horizontal, 10)
+                    } else {
+                        HStack(spacing: 8) {
+                            TextField("Type a line…", text: $line)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.send)
+                                .focused($lineFocused)
+                                .onSubmit { Task { await submit() } }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
+                            MicButton(voice: voice)
+                            SendButton(disabled: false) { Task { await submit() } }
+                        }
+                        .padding(.horizontal, 10)
                     }
-                    .padding(.horizontal, 10)
                 }
                 .padding(.vertical, 8)
                 .background(.bar)

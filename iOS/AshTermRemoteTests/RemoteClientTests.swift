@@ -106,3 +106,21 @@ struct ViewHelperTests {
         #expect(RecipientMenu.label(for: "agent:gone", in: project) == "Everyone")
     }
 }
+
+@Suite("Dictation")
+@MainActor
+struct VoiceInputTests {
+    @Test func joinsPassesWithOneSpace() {
+        #expect(VoiceInput.join("", "привет") == "привет")
+        #expect(VoiceInput.join("Run the tests. ", " Then commit.") == "Run the tests. Then commit.")
+        #expect(VoiceInput.join("done", "") == "done")
+    }
+
+    @Test func picksThePhonesPreferredLanguage() {
+        let supported = ["en-US", "en-GB", "ru-RU", "de-DE"]
+        #expect(VoiceInput.defaultLocale(preferred: ["ru-RU", "en-US"], supported: supported) == "ru-RU")
+        #expect(VoiceInput.defaultLocale(preferred: ["ru"], supported: supported) == "ru-RU")
+        #expect(VoiceInput.defaultLocale(preferred: ["de_DE"], supported: supported) == "de-DE")
+        #expect(VoiceInput.defaultLocale(preferred: ["hy-AM"], supported: supported) == "en-US")
+    }
+}

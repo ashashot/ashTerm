@@ -9,6 +9,7 @@ struct ChatView: View {
     @State private var recipient = ""
     @State private var draft = ""
     @State private var sending = false
+    @State private var voice = VoiceInput()
     @FocusState private var composerFocused: Bool
 
     private var project: API.Project? {
@@ -43,6 +44,8 @@ struct ChatView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionDot() } }
         .task(id: projectPath) { await poll() }
+        .onDisappear { voice.cancel() }
+        .voiceErrors(voice)
     }
 
     // MARK: Composer
@@ -50,15 +53,30 @@ struct ChatView: View {
     private func composer(for project: API.Project) -> some View {
         VStack(spacing: 8) {
             RecipientMenu(project: project, selection: $recipient)
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Message the agents…", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($composerFocused)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
-                SendButton(disabled: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending) {
-                    Task { await send() }
+            if voice.isRecording {
+                RecordingPanel(voice: voice) { text in
+                    draft = VoiceInput.join(draft, text)
+                    composerFocused = true
+                } onSend: { text in
+                    // Into the field first, so a failed send does not lose what was said.
+                    draft = VoiceInput.join(draft, text)
+                    Task { await send(draft) }
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("Message the agents…", text: $draft, axis: .vertical)
+                        .lineLimit(1...6)
+                        .focused($composerFocused)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
+                    if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending {
+                        MicButton(voice: voice)
+                    } else {
+                        SendButton(disabled: sending) {
+                            Task { await send(draft) }
+                        }
+                    }
                 }
             }
         }
@@ -88,9 +106,9 @@ struct ChatView: View {
         }
     }
 
-    private func send() async {
+    private func send(_ text: String) async {
         guard let client = model.client else { return }
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         sending = true
         defer { sending = false }

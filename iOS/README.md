@@ -8,6 +8,13 @@ It talks to the same JSON API as the web remote (`Sources/AshTermApp/Remote/Remo
 On the Mac: ashTerm → Settings → Remote, turn on phone access. In the app tap **Scan QR Code**, or paste the pairing link.
 The token is kept in the Keychain (this device only). If the Mac's token is regenerated, the app asks to pair again.
 
+## Dictation
+
+The microphone button sits in place of Send while the field is empty (in chats and in sessions).
+Speech is turned into text as you talk, on the iPhone when the language model is installed; only the text goes to the Mac.
+While recording: ✕ cancels, ■ puts the text into the field to edit, ↑ sends it at once.
+Touch and hold the microphone to choose the language; the choice is remembered.
+
 ## Build
 
 ```sh

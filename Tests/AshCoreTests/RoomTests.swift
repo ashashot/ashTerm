@@ -593,3 +593,98 @@ private func tempProject() throws -> String {
         #expect(!IdleHeuristic.isWaiting(screen: "Allow once", sinceOutput: 60, sinceInput: 60))
     }
 }
+
+// MARK: - Bulk relaunch targets
+
+/// The pure selection behind `relaunchAll`: who gets started, who is skipped as paused and
+/// who already runs in a live session. The caller supplies the live session IDs, so no app
+/// state is needed here.
+@Suite struct RelaunchTargetsTests {
+    /// An agent for the selection tests; `paused` sets the agent's own pause flag.
+    private func agent(_ name: String, room: String? = nil, session: String? = nil,
+                       paused: Bool? = nil) -> RoomAgent {
+        var agent = RoomAgent(name: name, roleID: "qa", presetID: "claude", model: nil,
+                              worktree: false, directory: "/tmp", sessionID: session, roomID: room)
+        agent.isPaused = paused
+        return agent
+    }
+
+    @Test func closedUnpausedAgentsAreLaunched() {
+        let roster = Roster(agents: [agent("backend"), agent("frontend")])
+        let targets = roster.relaunchTargets(liveSessionIDs: [])
+        #expect(targets.launch.map(\.name) == ["backend", "frontend"])
+        #expect(targets.paused.isEmpty)
+        #expect(targets.running.isEmpty)
+    }
+
+    @Test func anAgentWhoseSessionIsAliveIsRunning() {
+        let roster = Roster(agents: [agent("backend", session: "s1"), agent("frontend", session: "s2")])
+        let targets = roster.relaunchTargets(liveSessionIDs: ["s1"])
+        #expect(targets.running.map(\.name) == ["backend"])
+        #expect(targets.launch.map(\.name) == ["frontend"])
+        #expect(targets.paused.isEmpty)
+    }
+
+    @Test func anAgentWithoutASessionIsNotRunning() {
+        // A recorded session that is not in the live set means the session closed.
+        let roster = Roster(agents: [agent("backend", session: "gone")])
+        let targets = roster.relaunchTargets(liveSessionIDs: ["s1"])
+        #expect(targets.launch.map(\.name) == ["backend"])
+        #expect(targets.running.isEmpty)
+    }
+
+    @Test func aPausedAgentIsSkipped() {
+        let roster = Roster(agents: [agent("backend", paused: true), agent("frontend")])
+        let targets = roster.relaunchTargets(liveSessionIDs: [])
+        #expect(targets.paused.map(\.name) == ["backend"])
+        #expect(targets.launch.map(\.name) == ["frontend"])
+        #expect(targets.running.isEmpty)
+    }
+
+    @Test func anAgentOfAPausedRoomIsSkipped() {
+        var web = Room(id: "web", name: "Web")
+        web.isPaused = true
+        let roster = Roster(rooms: [.main, web],
+                            agents: [agent("backend", room: "web"), agent("frontend")])
+        let targets = roster.relaunchTargets(liveSessionIDs: [])
+        #expect(targets.paused.map(\.name) == ["backend"])
+        #expect(targets.launch.map(\.name) == ["frontend"])
+    }
+
+    @Test func aLiveSessionWinsOverAPause() {
+        // Paused yet its session is alive: it runs, it is not paused, and it stays untouched.
+        let roster = Roster(agents: [agent("backend", session: "s1", paused: true)])
+        let targets = roster.relaunchTargets(liveSessionIDs: ["s1"])
+        #expect(targets.running.map(\.name) == ["backend"])
+        #expect(targets.paused.isEmpty)
+        #expect(targets.launch.isEmpty)
+    }
+
+    @Test func aRoomSelectsOnlyItsOwnAgents() {
+        let web = Room(id: "web", name: "Web")
+        let roster = Roster(rooms: [.main, web],
+                            agents: [agent("backend", room: "web"), agent("frontend"), agent("qa", room: "web")])
+        let room = roster.relaunchTargets(in: "web", liveSessionIDs: [])
+        #expect(room.launch.map(\.name) == ["backend", "qa"])
+        #expect(room.paused.isEmpty)
+        #expect(room.running.isEmpty)
+        let all = roster.relaunchTargets(liveSessionIDs: [])
+        #expect(all.launch.map(\.name) == ["backend", "frontend", "qa"])
+    }
+
+    @Test func mixedStatesAreSortedIntoTheRightBuckets() {
+        var web = Room(id: "web", name: "Web")
+        web.isPaused = true
+        let roster = Roster(rooms: [.main, web], agents: [
+            agent("alive", session: "s1"),        // live session → running
+            agent("closed", session: "s2"),       // session not alive → launch
+            agent("fresh"),                       // no session → launch
+            agent("alone-paused", paused: true),  // paused agent → paused
+            agent("in-paused-room", room: "web"), // paused room → paused
+        ])
+        let targets = roster.relaunchTargets(liveSessionIDs: ["s1"])
+        #expect(targets.running.map(\.name) == ["alive"])
+        #expect(targets.launch.map(\.name) == ["closed", "fresh"])
+        #expect(targets.paused.map(\.name) == ["alone-paused", "in-paused-room"])
+    }
+}

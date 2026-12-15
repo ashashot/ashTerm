@@ -1,18 +1,14 @@
 import AshCore
 import SwiftUI
 
-/// One-line summary under the terminal (docs/mockups/31-session.png): status, branch and changed
-/// files on the left; the shell and the grid size on the right. CPU, memory and processes live in
-/// the inspector.
+/// Git and token usage on the left, shell and grid size on the right.
+/// See docs/mockups/31-session.png.
 struct SessionStatusBar: View {
     let session: TerminalSession
     private var summary: SessionSummary { session.summary }
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            if let status = session.status {
-                StatusBadge(status: status, message: session.attention?.message)
-            }
             if let git = summary.git {
                 Text(Self.gitText(git))
                     .help(Format.git(git))
@@ -22,10 +18,6 @@ struct SessionStatusBar: View {
                      + (session.billsByAPI ? " · ≈ " + Format.dollars(session.agentCostUSD) : ""))
                     .help(session.billsByAPI ? "Tokens of this session's agents and their cost at API prices"
                                              : "Tokens of this session's agents (subscription: no cost counted)")
-            }
-            if !summary.ports.isEmpty {
-                Text(summary.ports.map { ":" + String($0) }.joined(separator: " "))
-                    .help("Open ports")
             }
             Spacer(minLength: DesignTokens.Spacing.xs)
             if let right = Self.shellText(shell: summary.rows.first?.name, size: session.gridSize) {

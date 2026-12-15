@@ -40,7 +40,6 @@ struct MainView: View {
         .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
         .onGeometryChange(for: Bool.self) { $0.size.width < 980 } action: { isNarrow = $0 }
         .navigationTitle(windowTitle)
-        .navigationSubtitle(windowSubtitle)
         .toolbar {
             // One group as in docs/mockups/31-session.png: find, split, and the rest under More.
             ToolbarItemGroup {
@@ -154,28 +153,21 @@ struct MainView: View {
     }
 
     /// The path to what is shown, as in docs/mockups/31-session.png: `ashTerm › Main › Frontend`
-    /// for a room agent, `project › session` otherwise. Static text, not navigation.
+    /// for a room agent. Other sessions keep their terminal title or session label.
     private var windowTitle: String {
         if let session = store.selected {
-            let label = store.label(for: session)
-            let name = label.detail == nil ? session.terminalTitle ?? label.title : label.title
-            for (project, roster) in store.rooms {
-                if let agent = roster.agents.first(where: { $0.sessionID == session.id }) {
-                    let room = roster.room(of: agent)?.name
-                    return ([URL(fileURLWithPath: project).lastPathComponent, room, name].compactMap(\.self))
-                        .joined(separator: " › ")
-                }
+            if let (agent, project) = store.roomAgent(of: session) {
+                let room = store.rooms[project]?.room(of: agent)?.name
+                let role = store.role(id: agent.roleID)?.title ?? agent.roleID
+                return [URL(fileURLWithPath: project).lastPathComponent, room, role]
+                    .compactMap(\.self)
+                    .joined(separator: " › ")
             }
-            return name
+            let label = store.label(for: session)
+            return label.detail == nil ? session.terminalTitle ?? label.title : label.title
         }
         return store.selectedHistory?.name
             ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "ashTerm"
-    }
-
-    private var windowSubtitle: String {
-        guard let session = store.selected else { return "" }
-        let label = store.label(for: session)
-        return (label.detail == nil ? session.summary.activity : session.terminalTitle ?? label.detail) ?? ""
     }
 
     private var alertTitle: String {

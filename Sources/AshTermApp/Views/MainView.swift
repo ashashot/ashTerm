@@ -7,10 +7,17 @@ struct MainView: View {
     @AppStorage(Preferences.inspectorBottomHeight) private var bottomHeight = 320.0
     @AppStorage(Preferences.onboardingCompleted) private var onboardingCompleted = false
     @State private var isPortrait = false
+    @State private var isNarrow = false
     @State private var showOnboarding = false
 
     private var dockedAtBottom: Bool {
         dock == .bottom || (dock == .auto && isPortrait)
+    }
+
+    /// Under 980 pt the right inspector gives way first in Auto, so the terminal keeps its room
+    /// (docs/mockups/SPEC-2.0.md); the user's choice to show it is kept for when the window grows.
+    private var inspectorFits: Bool {
+        dock != .auto || !isNarrow
     }
 
     var body: some View {
@@ -18,11 +25,11 @@ struct MainView: View {
         VStack(spacing: 0) {
             splitView
                 .inspector(isPresented: Binding(
-                    get: { store.isInspectorPresented && !dockedAtBottom && store.selectedProject == nil },
+                    get: { store.isInspectorPresented && !dockedAtBottom && inspectorFits && store.selectedProject == nil },
                     set: { store.isInspectorPresented = $0 }
                 )) {
                     inspectorContent
-                        .inspectorColumnWidth(min: 280, ideal: 360, max: 560)
+                        .inspectorColumnWidth(min: 280, ideal: 300, max: 560)
                 }
             if store.isInspectorPresented && dockedAtBottom && store.selectedProject == nil {
                 InspectorResizeHandle(height: $bottomHeight)
@@ -31,29 +38,28 @@ struct MainView: View {
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isPortrait = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 980 } action: { isNarrow = $0 }
         .navigationTitle(windowTitle)
         .navigationSubtitle(windowSubtitle)
         .toolbar {
-            ToolbarItem {
-                Button("New Project", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
-                    .help("New project: folder, git, template and agent (⌘⇧N)")
-            }
-            ToolbarItem {
-                AgentMenu()
-            }
-            ToolbarItem {
-                Button("New Session", systemImage: "plus") { store.newSessionFromCurrent() }
-            }
-            ToolbarItem {
-                Menu {
-                    Picker("Panel Position", selection: $dock) {
-                        ForEach(InspectorDock.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label("Panel Position", systemImage: dockedAtBottom ? "rectangle.bottomthird.inset.filled" : "rectangle.trailingthird.inset.filled")
+            // One group as in docs/mockups/31-session.png: find, split, and the rest under More.
+            ToolbarItemGroup {
+                Button("Find", systemImage: "magnifyingglass") {
+                    store.selected?.terminalView.find(.showFindPanel)
                 }
-                .help("Where to show the info panel: right or bottom")
+                .help("Find in the terminal (⌘F)")
+                .disabled(store.selected == nil)
+                Menu {
+                    Button("Split Vertically") { store.split(.sideBySide) }
+                    Button("Split Horizontally") { store.split(.stacked) }
+                } label: {
+                    Label("Split", systemImage: "rectangle.split.2x1")
+                } primaryAction: {
+                    store.split(.sideBySide)
+                }
+                .help("Split the pane: side by side (⌘D) or stacked (⇧⌘D)")
+                .disabled(store.selected == nil)
+                MoreMenu(dock: $dock)
             }
             ToolbarItem {
                 Button("Session Info", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
@@ -122,7 +128,7 @@ struct MainView: View {
     private var splitView: some View {
         NavigationSplitView {
             SessionSidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 380)
+                .navigationSplitViewColumnWidth(min: 216, ideal: 248, max: 380)
         } detail: {
             if let session = store.selected {
                 VStack(spacing: 0) {
@@ -147,11 +153,20 @@ struct MainView: View {
         }
     }
 
-    /// An agent is named by its role and project; its own terminal title goes below.
+    /// The path to what is shown, as in docs/mockups/31-session.png: `ashTerm › Main › Frontend`
+    /// for a room agent, `project › session` otherwise. Static text, not navigation.
     private var windowTitle: String {
         if let session = store.selected {
             let label = store.label(for: session)
-            return label.detail == nil ? session.terminalTitle ?? label.title : label.title
+            let name = label.detail == nil ? session.terminalTitle ?? label.title : label.title
+            for (project, roster) in store.rooms {
+                if let agent = roster.agents.first(where: { $0.sessionID == session.id }) {
+                    let room = roster.room(of: agent)?.name
+                    return ([URL(fileURLWithPath: project).lastPathComponent, room, name].compactMap(\.self))
+                        .joined(separator: " › ")
+                }
+            }
+            return name
         }
         return store.selectedHistory?.name
             ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "ashTerm"
@@ -190,19 +205,23 @@ private struct CloseButtonQuitsApp: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
-/// Toolbar button: one click starts Claude Code in the current folder; the menu has the rest.
-private struct AgentMenu: View {
+/// Toolbar overflow: what used to be separate toolbar buttons — sessions, projects, agents
+/// and the panel position — so every entry point stays one click away.
+private struct MoreMenu: View {
+    @Binding var dock: InspectorDock
     @Environment(SessionStore.self) private var store
 
     var body: some View {
         Menu {
-            AgentPresetMenuItems { store.quickLaunch($0) }
-            Divider()
+            Button("New Session") { store.newSessionFromCurrent() }
             Button("New Project…") { store.presentedSheet = .newProject }
-            Button("Launch Agent…") { store.presentedSheet = .launchAgent }
+            Divider()
+            Section("Launch") {
+                AgentPresetMenuItems { store.quickLaunch($0) }
+                Button("Launch Agent…") { store.presentedSheet = .launchAgent }
+            }
             let recent = RecentProjects.all
             if !recent.isEmpty {
-                Divider()
                 Menu("Recent Projects") {
                     ForEach(recent, id: \.self) { path in
                         Button(Format.abbreviatePath(path)) {
@@ -211,12 +230,14 @@ private struct AgentMenu: View {
                     }
                 }
             }
+            Divider()
+            Picker("Panel Position", selection: $dock) {
+                ForEach(InspectorDock.allCases) { Text($0.title).tag($0) }
+            }
         } label: {
-            Label("Claude Code", systemImage: "sparkles")
-        } primaryAction: {
-            store.quickLaunch(AgentCatalog.defaultPreset)
+            Label("More", systemImage: "ellipsis")
         }
-        .help("Launch Claude Code in the active session (asks where in the home folder; opens a new one if busy)")
+        .help("New session, new project, launch an agent, panel position")
     }
 }
 

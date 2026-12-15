@@ -48,18 +48,49 @@ private struct SplitNodeView: View {
     }
 }
 
+/// A paused session (docs/mockups/27-paused.png): the terminal dims and a card offers Resume.
+/// The dimming lets clicks through, so the output can still be selected and copied.
 private struct PausedBanner: View {
     let session: TerminalSession
+    @Environment(SessionStore.self) private var store
 
     var body: some View {
         if session.isFrozen {
-            Label("The agent is paused: input is off. Resume it on the project overview.", systemImage: "pause.circle.fill")
-                .font(.callout)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.orange.opacity(0.9), in: Capsule())
-                .foregroundStyle(.black)
-                .padding(.top, 8)
+            ZStack {
+                Color.black.opacity(0.45)
+                    .allowsHitTesting(false)
+                card
+                    .padding(DesignTokens.Spacing.lg)
+            }
+            .transition(.opacity)
         }
+    }
+
+    private var card: some View {
+        let name = store.roomAgent(of: session)?.agent.name ?? store.label(for: session).title
+        return VStack(alignment: .trailing, spacing: DesignTokens.Spacing.md) {
+            HStack(alignment: .top, spacing: DesignTokens.Spacing.md) {
+                StatusTile(style: .paused, size: 32)
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                    Text("\(name) is paused")
+                        .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Input is off. Resume the agent to continue this session.")
+                        .font(.system(size: DesignTokens.TextSize.body))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            Button("Resume") { store.resume(session) }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                // No Return shortcut: it would take Return from a terminal in another pane.
+        }
+        .padding(DesignTokens.Spacing.lg)
+        .frame(maxWidth: 480)
+        .background(.regularMaterial, in: .rect(cornerRadius: DesignTokens.Radius.card + 6))
+        .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card + 6).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.25), radius: 20, y: 8)
     }
 }

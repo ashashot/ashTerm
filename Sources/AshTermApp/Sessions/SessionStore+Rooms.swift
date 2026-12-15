@@ -59,6 +59,24 @@ extension SessionStore {
         applyPause(project)
     }
 
+    /// The room agent running in a session, with its project.
+    func roomAgent(of session: TerminalSession) -> (agent: RoomAgent, project: String)? {
+        for (project, roster) in rooms {
+            if let agent = roster.agents.first(where: { $0.sessionID == session.id }) { return (agent, project) }
+        }
+        return nil
+    }
+
+    /// Resumes a paused session the way it was paused: its room when the whole room is paused,
+    /// otherwise the agent alone. A session outside any room is simply woken.
+    func resume(_ session: TerminalSession) {
+        guard let (agent, project) = roomAgent(of: session) else { return thaw(session) }
+        if let room = rooms[project]?.room(of: agent), room.isPaused == true {
+            setPaused(false, room: room, project: project)
+        }
+        setPaused(false, agent: agent, project: project)
+    }
+
     /// Pauses or resumes whole rooms; with no room given, every room of the project.
     func setPaused(_ paused: Bool, room: Room? = nil, project: String) {
         changeRoster(project) {

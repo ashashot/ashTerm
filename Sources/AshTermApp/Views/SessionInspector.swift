@@ -167,10 +167,7 @@ struct SessionInspector: View {
 
     /// The room agent running in this session, with its project, if it is one.
     private var roomAgent: (agent: RoomAgent, project: String)? {
-        for (project, roster) in store.rooms {
-            if let agent = roster.agents.first(where: { $0.sessionID == session.id }) { return (agent, project) }
-        }
-        return nil
+        store.roomAgent(of: session)
     }
 
     /// "Bash 12 · Read 8 · Edit 3"
@@ -650,7 +647,11 @@ private struct InspectorHeader: View {
                 let paused = session.isFrozen
                 HStack(spacing: DesignTokens.Spacing.sm) {
                     Button {
-                        store.setPaused(!paused, agent: roomAgent.agent, project: roomAgent.project)
+                        if paused {
+                            store.resume(session)
+                        } else {
+                            store.setPaused(true, agent: roomAgent.agent, project: roomAgent.project)
+                        }
                     } label: {
                         Label(paused ? "Resume" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
                             .frame(maxWidth: .infinity)

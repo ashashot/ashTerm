@@ -32,7 +32,7 @@ struct TerminalHost: NSViewRepresentable {
 }
 
 final class TerminalContainerView: NSView {
-    private static let padding: CGFloat = 8
+    private static let padding = DesignTokens.Spacing.terminalInset
     let terminal: AshTerminalView
 
     init(terminal: AshTerminalView) {

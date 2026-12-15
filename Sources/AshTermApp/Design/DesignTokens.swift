@@ -23,14 +23,61 @@ enum DesignTokens {
 
     /// The color of a room activity.
     static func color(of activity: RoomActivity) -> Color {
-        switch activity {
-        case .working: Status.working
-        case .waitingForTask: Status.waiting
-        case .needsAttention: Status.attention
-        case .paused: Status.paused
-        case .idle: textSecondary
-        case .closed: Status.closed
+        StatusStyle(activity).color
+    }
+
+    /// Word, symbol and color of a status (docs/mockups/34-states.png). The six states of 2.0:
+    /// Working, Needs you, Waiting for input, Paused, Exited, Not running.
+    struct StatusStyle: Equatable {
+        let title: String
+        let symbol: String
+        let color: Color
+
+        static let working = StatusStyle(title: "Working", symbol: "waveform", color: Status.working)
+        static let needsYou = StatusStyle(title: "Needs you", symbol: "exclamationmark.circle.fill", color: Status.attention)
+        static let waiting = StatusStyle(title: "Waiting for input", symbol: "clock", color: Status.waiting)
+        static let paused = StatusStyle(title: "Paused", symbol: "pause.fill", color: Status.paused)
+        static let exited = StatusStyle(title: "Exited", symbol: "stop.circle", color: Status.closed)
+        static let notRunning = StatusStyle(title: "Not running", symbol: "circle.dashed", color: Status.closed)
+
+        init(title: String, symbol: String, color: Color) {
+            self.title = title
+            self.symbol = symbol
+            self.color = color
         }
+
+        init(_ activity: RoomActivity) {
+            self = switch activity {
+            case .working: .working
+            case .waitingForTask: .waiting
+            case .needsAttention: .needsYou
+            case .paused: .paused
+            case .idle: .exited
+            case .closed: .notRunning
+            }
+        }
+
+        init(_ status: SessionStatus) {
+            self = switch status {
+            case .working: .working
+            case .waitingForInput: .waiting
+            case .needsAttention: .needsYou
+            }
+        }
+    }
+
+    // MARK: - Typography
+
+    /// SF Pro sizes of 2.0 (docs/mockups/SPEC-2.0.md): regular text, medium labels, semibold headings.
+    enum TextSize {
+        static let caption: CGFloat = 12
+        static let metadata: CGFloat = 13
+        static let control: CGFloat = 14
+        static let body: CGFloat = 15
+        static let emphasizedRow: CGFloat = 16
+        static let section: CGFloat = 18
+        static let page: CGFloat = 24
+        static let display: CGFloat = 26
     }
 
     // MARK: - Spacing
@@ -50,6 +97,11 @@ enum DesignTokens {
         static let cardGap: CGFloat = 12
         /// One nesting level in lists.
         static let nesting: CGFloat = 8
+        /// Around the terminal grid, on every side.
+        static let terminalInset: CGFloat = 16
+        /// Sidebar rows: one line, or a title with a status line under it.
+        static let sidebarRow: CGFloat = 36
+        static let sidebarRowWithSubtitle: CGFloat = 56
     }
 
     // MARK: - Corner radii

@@ -280,37 +280,42 @@ struct RoomStatusBadge: View {
     let activity: RoomActivity
 
     var body: some View {
-        Label(title, systemImage: symbol)
+        StatusLabel(style: DesignTokens.StatusStyle(activity), emphasized: activity == .needsAttention)
             .font(.caption)
-            .foregroundStyle(color)
-            .fontWeight(activity == .needsAttention ? .semibold : .regular)
-            .lineLimit(1)
     }
+}
 
-    private var title: String {
-        switch activity {
-        case .working: "working"
-        case .waitingForTask: "waiting for a task"
-        case .needsAttention: "waiting for you"
-        case .paused: "paused"
-        case .idle: "idle"
-        case .closed: "session closed"
+/// A status as 2.0 shows it: the colored symbol and the word in the primary text color,
+/// so the meaning never rides on color alone.
+struct StatusLabel: View {
+    let style: DesignTokens.StatusStyle
+    var emphasized = false
+
+    var body: some View {
+        Label {
+            Text(style.title)
+                .foregroundStyle(.primary)
+                .fontWeight(emphasized ? .medium : .regular)
+        } icon: {
+            Image(systemName: style.symbol)
+                .foregroundStyle(style.color)
         }
+        .lineLimit(1)
     }
+}
 
-    private var symbol: String {
-        switch activity {
-        case .working: "circle.dotted.circle"
-        case .waitingForTask: "checkmark.circle"
-        case .needsAttention: "bell.badge.fill"
-        case .paused: "pause.circle.fill"
-        case .idle: "pause.circle"
-        case .closed: "xmark.circle"
-        }
-    }
+/// The status symbol on a tinted square, as in the session inspector and docs/mockups/34-states.png.
+struct StatusTile: View {
+    let style: DesignTokens.StatusStyle
+    var size: CGFloat = 24
 
-    private var color: Color {
-        DesignTokens.color(of: activity)
+    var body: some View {
+        Image(systemName: style.symbol)
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(style.color)
+            .frame(width: size, height: size)
+            .background(style.color.opacity(0.16), in: .rect(cornerRadius: DesignTokens.Radius.badge))
+            .accessibilityLabel(style.title)
     }
 }
 

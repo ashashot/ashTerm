@@ -43,35 +43,9 @@ struct StatusBadge: View {
     var message: String?
 
     var body: some View {
-        Label(title, systemImage: symbol)
-            .foregroundStyle(color)
-            .fontWeight(status == .needsAttention ? .semibold : .regular)
-            .lineLimit(1)
-            .help(message ?? title)
-    }
-
-    private var title: String {
-        switch status {
-        case .working: "working"
-        case .waitingForInput: "waiting for a task"
-        case .needsAttention: "waiting for you"
-        }
-    }
-
-    private var symbol: String {
-        switch status {
-        case .working: "circle.dotted.circle"
-        case .waitingForInput: "checkmark.circle"
-        case .needsAttention: "bell.badge.fill"
-        }
-    }
-
-    private var color: Color {
-        switch status {
-        case .working: .green
-        case .waitingForInput: .purple
-        case .needsAttention: .orange
-        }
+        let style = DesignTokens.StatusStyle(status)
+        StatusLabel(style: style, emphasized: status == .needsAttention)
+            .help(message ?? style.title)
     }
 }
 

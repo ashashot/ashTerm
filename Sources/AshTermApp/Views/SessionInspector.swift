@@ -12,6 +12,9 @@ struct SessionInspector: View {
     var body: some View {
         let summary = session.summary
         Form {
+            Section {
+                InspectorHeader(session: session, roomAgent: roomAgent)
+            }
             Section("Session") {
                 let label = store.label(for: session)
                 if let detail = label.detail {
@@ -24,7 +27,7 @@ struct SessionInspector: View {
                         .textSelection(.enabled)
                     }
                 }
-                LabeledContent("Folder") {
+                LabeledContent("Directory") {
                     Button(Format.abbreviatePath(summary.workingDirectory ?? session.workingDirectory)) {
                         revealInFinder(summary.workingDirectory ?? session.workingDirectory)
                     }
@@ -160,6 +163,14 @@ struct SessionInspector: View {
         }
         .formStyle(.grouped)
         .monospacedDigit()
+    }
+
+    /// The room agent running in this session, with its project, if it is one.
+    private var roomAgent: (agent: RoomAgent, project: String)? {
+        for (project, roster) in store.rooms {
+            if let agent = roster.agents.first(where: { $0.sessionID == session.id }) { return (agent, project) }
+        }
+        return nil
     }
 
     /// "Bash 12 · Read 8 · Edit 3"
@@ -608,5 +619,66 @@ private struct SpawnedProcessRow: View {
             parts.append(duration < 1 ? String(format: "%.0f ms", duration * 1000) : Format.duration(duration))
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Top of the inspector (docs/mockups/31-session.png): the session's mark, title and status,
+/// and for a room agent its Pause / Resume and Message actions.
+private struct InspectorHeader: View {
+    let session: TerminalSession
+    let roomAgent: (agent: RoomAgent, project: String)?
+    @Environment(SessionStore.self) private var store
+
+    var body: some View {
+        let label = store.label(for: session)
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                RoleTile(symbol: symbol, size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label.title)
+                        .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(label.title)
+                    if let style {
+                        StatusLabel(style: style, emphasized: style == .needsYou)
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                    }
+                }
+            }
+            if let roomAgent {
+                let paused = session.isFrozen
+                HStack(spacing: DesignTokens.Spacing.sm) {
+                    Button {
+                        store.setPaused(!paused, agent: roomAgent.agent, project: roomAgent.project)
+                    } label: {
+                        Label(paused ? "Resume" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .help(paused ? "Let the agent carry on" : "Stop the agent's processes until you resume it")
+                    Button {
+                        store.presentedSheet = .roomTask(roomAgent.project, roomAgent.agent.id)
+                    } label: {
+                        Label("Message", systemImage: "bubble.left")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .help("Give the agent a task")
+                    .disabled(paused)
+                }
+                .controlSize(.large)
+            }
+        }
+        .padding(.vertical, DesignTokens.Spacing.xxs)
+    }
+
+    private var symbol: String {
+        if let roomAgent { return store.role(id: roomAgent.agent.roleID)?.icon ?? "cpu" }
+        return session.summary.agents.isEmpty ? "terminal" : "sparkles"
+    }
+
+    private var style: DesignTokens.StatusStyle? {
+        if let roomAgent { return DesignTokens.StatusStyle(store.activity(of: roomAgent.agent)) }
+        if session.isFrozen { return .paused }
+        return session.status.map(DesignTokens.StatusStyle.init)
     }
 }

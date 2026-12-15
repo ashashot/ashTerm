@@ -6,6 +6,8 @@ struct ChatView: View {
     @Environment(RemoteModel.self) private var model
     @State private var messages: [API.Message] = []
     @State private var loaded = false
+    /// Why the first load failed; polling keeps trying, and Try Again tries at once.
+    @State private var loadError: String?
     @State private var recipient = ""
     @State private var draft = ""
     @State private var sending = false
@@ -35,7 +37,15 @@ struct ChatView: View {
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
-        .overlay { if !loaded { ProgressView() } }
+        .overlay {
+            if !loaded {
+                if let loadError {
+                    LoadFailedView(message: loadError) { Task { await load() } }
+                } else {
+                    ProgressView()
+                }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             if let project { composer(for: project) }
         }
@@ -101,7 +111,9 @@ struct ChatView: View {
             let chat = try await client.chat(project: projectPath)
             if chat.messages != messages { messages = chat.messages }
             loaded = true
+            loadError = nil
         } catch {
+            if !(error is CancellationError) { loadError = error.localizedDescription }
             model.handle(error)
         }
     }
@@ -114,10 +126,36 @@ struct ChatView: View {
         defer { sending = false }
         do {
             let chat = try await client.send(API.SendRequest(project: projectPath, to: recipient, text: text))
-            draft = ""
+            // Only what was sent leaves the field: words typed while it was sending stay.
+            draft = Self.remaining(draft, afterSending: text)
             messages = chat.messages
         } catch {
             model.handle(error, announce: true)
+        }
+    }
+}
+
+extension ChatView {
+    /// The field after `sent` went out: empty if it still holds just that, the rest if more was typed after it.
+    static func remaining(_ draft: String, afterSending sent: String) -> String {
+        let current = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard current.hasPrefix(sent) else { return draft }
+        return String(current.dropFirst(sent.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// The first load failed: says why, with Try Again.
+struct LoadFailedView: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Not loaded", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Try Again", action: retry)
         }
     }
 }

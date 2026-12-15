@@ -124,3 +124,14 @@ struct VoiceInputTests {
         #expect(VoiceInput.defaultLocale(preferred: ["hy-AM"], supported: supported) == "en-US")
     }
 }
+
+@Suite("Chat composer")
+@MainActor
+struct ChatComposerTests {
+    @Test func clearsOnlyWhatWasSent() {
+        #expect(ChatView.remaining("Run the tests", afterSending: "Run the tests") == "")
+        #expect(ChatView.remaining("  Run the tests \n", afterSending: "Run the tests") == "")
+        #expect(ChatView.remaining("Run the tests and commit", afterSending: "Run the tests") == "and commit")
+        #expect(ChatView.remaining("Something else", afterSending: "Run the tests") == "Something else")
+    }
+}

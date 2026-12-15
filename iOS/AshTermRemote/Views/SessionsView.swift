@@ -71,6 +71,7 @@ struct SessionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var screen: API.Screen?
     @State private var line = ""
+    @State private var loadError: String?
     @State private var voice = VoiceInput()
     @FocusState private var lineFocused: Bool
 
@@ -86,6 +87,12 @@ struct SessionView: View {
         }
         .defaultScrollAnchor(.bottomLeading)
         .defaultScrollAnchor(.bottomLeading, for: .sizeChanges)
+        .overlay {
+            if screen == nil, let loadError {
+                LoadFailedView(message: loadError) { Task { await refresh() } }
+                    .background(Color(.systemBackground))
+            }
+        }
         .background(Color(white: 0.07))
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { composer }
@@ -167,10 +174,12 @@ struct SessionView: View {
         do {
             let screen = try await client.screen(id: sessionID)
             if screen != self.screen { self.screen = screen }
+            loadError = nil
         } catch APIError.server(404, _) {
             model.show("The session was closed")
             dismiss()
         } catch {
+            if !(error is CancellationError) { loadError = error.localizedDescription }
             model.handle(error)
         }
     }
@@ -178,8 +187,9 @@ struct SessionView: View {
     private func submit() async {
         let text = line
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return await press("enter") }
-        await send(API.InputRequest(id: sessionID, text: text, key: nil))
-        line = ""
+        // The line stays in the field when it could not be sent.
+        guard await send(API.InputRequest(id: sessionID, text: text, key: nil)) else { return }
+        if line == text { line = "" }
         lineFocused = true
     }
 
@@ -187,14 +197,17 @@ struct SessionView: View {
         await send(API.InputRequest(id: sessionID, text: nil, key: key))
     }
 
-    private func send(_ request: API.InputRequest) async {
-        guard let client = model.client else { return }
+    @discardableResult
+    private func send(_ request: API.InputRequest) async -> Bool {
+        guard let client = model.client else { return false }
         do {
             try await client.input(request)
             try? await Task.sleep(for: .milliseconds(250))
             await refresh()
+            return true
         } catch {
             model.handle(error, announce: true)
+            return false
         }
     }
 }

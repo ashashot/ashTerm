@@ -15,6 +15,13 @@ final class TerminalSession: Identifiable {
 
     /// Title set by the running program through OSC 0/2, if any.
     var terminalTitle: String?
+    /// Columns × rows of the terminal grid, for the status bar; nil until the first layout.
+    var gridSize: GridSize?
+
+    struct GridSize: Equatable {
+        let columns: Int
+        let rows: Int
+    }
     /// Set with `ashterm name`; replaces the folder name in the UI.
     var customName: String?
     /// Last known working directory of the shell.
@@ -345,7 +352,10 @@ private final class DelegateProxy: NSObject, @preconcurrency LocalProcessTermina
         self.session = session
     }
 
-    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {
+        let size = TerminalSession.GridSize(columns: newCols, rows: newRows)
+        if session?.gridSize != size { session?.gridSize = size }
+    }
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
         session?.terminalTitle = title.isEmpty ? nil : title

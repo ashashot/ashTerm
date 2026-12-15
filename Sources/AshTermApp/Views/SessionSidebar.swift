@@ -4,28 +4,11 @@ import SwiftUI
 
 struct SessionSidebar: View {
     @Environment(SessionStore.self) private var store
-    @AppStorage("activeSectionExpanded") private var activeExpanded = true
     @AppStorage(Preferences.showHistoryInSidebar) private var showHistory = false
 
     var body: some View {
         @Bindable var store = store
         List(selection: $store.sidebarSelection) {
-            if !store.sessions.isEmpty {
-                Section("Active · \(store.tabs.count)", isExpanded: $activeExpanded) {
-                    ForEach(store.tabs) { session in
-                        SessionRow(session: session, panes: store.panes(ofTab: session.id))
-                            .tag(session.id)
-                            .contextMenu {
-                                Button("New Session in This Folder") {
-                                    store.newSession(in: session.summary.workingDirectory ?? session.workingDirectory)
-                                }
-                                Button("Terminate All Processes…") { store.requestStopJobs(inTab: session) }
-                                Divider()
-                                Button("Close Session") { store.requestCloseTab(session) }
-                            }
-                    }
-                }
-            }
             ProjectsSection()
             if showHistory { HistorySections() }
         }
@@ -52,90 +35,6 @@ struct SessionSidebar: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
         }
-    }
-}
-
-private struct SessionRow: View {
-    let session: TerminalSession
-    /// All panes of the tab, the row sums them up.
-    let panes: [TerminalSession]
-    @Environment(SessionStore.self) private var store
-
-    var body: some View {
-        // A tab is named after its first agent, wherever the pane is.
-        let label = panes.lazy.map { store.label(for: $0) }.first { $0.detail != nil } ?? store.label(for: session)
-        let summaries = panes.map(\.summary)
-        let hasAgents = summaries.contains { !$0.agents.isEmpty }
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Image(systemName: label.icon ?? (hasAgents ? "sparkles" : "terminal"))
-                    .foregroundStyle(hasAgents ? Color.purple : Color.secondary)
-                    .frame(width: 16)
-                Text(label.title)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                if panes.count > 1 {
-                    Text("\(panes.count)")
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 5)
-                        .background(.quaternary, in: Capsule())
-                        .help(Format.count(panes.count, "pane", "panes"))
-                }
-            }
-            if let detail = label.detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .help(detail)
-            }
-            if let git = session.summary.git {
-                Label(git.branch ?? "detached", systemImage: "arrow.triangle.branch")
-                    .labelStyle(.titleAndIcon)
-                    .foregroundStyle(git.isDirty ? Color.orange : Color.secondary)
-                    .lineLimit(1)
-            }
-            if let (status, message) = mostUrgentStatus {
-                StatusBadge(status: status, message: message)
-            } else if label.detail == nil, let activity = summaries.lazy.compactMap(\.activity).first {
-                Text(activity)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Text(metrics(summaries))
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
-                .lineLimit(1)
-        }
-        .font(.callout)
-        .padding(.vertical, 3)
-    }
-
-    private var mostUrgentStatus: (SessionStatus, String?)? {
-        let order: [SessionStatus] = [.needsAttention, .waitingForInput, .working]
-        for status in order {
-            if let pane = panes.first(where: { $0.status == status }) { return (status, pane.attention?.message) }
-        }
-        return nil
-    }
-
-    private func metrics(_ summaries: [SessionSummary]) -> String {
-        let cpu = summaries.reduce(0) { $0 + $1.cpuPercent }
-        let memory = summaries.reduce(UInt64(0)) { $0 + $1.footprintBytes }
-        var parts = [Format.percent(cpu), Format.bytes(memory)]
-        let ports = Array(Set(summaries.flatMap(\.ports))).sorted()
-        if !ports.isEmpty { parts.append(ports.map { ":\($0)" }.joined(separator: " ")) }
-        let withAgents = panes.filter { !$0.agentHistory.isEmpty }
-        if !withAgents.isEmpty {
-            let tokens = withAgents.reduce(0) { $0 + $1.agentUsage.total }
-            let cost = withAgents.reduce(Double?(0)) { total, pane in
-                guard let total, let cost = pane.agentCostUSD else { return nil }
-                return total + cost
-            }
-            parts.append(Format.tokens(tokens) + " tok")
-            if withAgents.contains(where: \.billsByAPI) { parts.append(Format.dollars(cost)) }
-        }
-        return parts.joined(separator: " · ")
     }
 }
 

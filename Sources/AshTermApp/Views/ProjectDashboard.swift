@@ -48,6 +48,11 @@ struct ProjectDashboard: View {
                 if let error = error ?? store.roomError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
+                if let notice = store.relaunchNotice {
+                    Label(notice, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding([.horizontal, .top], 20)
             .padding(.bottom, 10)
@@ -114,8 +119,8 @@ struct ProjectDashboard: View {
             Spacer()
             let closed = store.closedAgents(projectPath)
             if !closed.isEmpty {
-                Button("Launch All Agents", systemImage: "play.circle") {
-                    store.relaunchAll(projectPath)
+                Button("Launch all agents", systemImage: "play.circle") {
+                    store.relaunchAll(in: projectPath)
                 }
                 .help("Start every closed agent of the project, each on its own role and model")
             }
@@ -293,8 +298,8 @@ struct ProjectDashboard: View {
             HStack {
                 let closed = store.closedAgents(projectPath, room: room)
                 if !closed.isEmpty {
-                    Button("Launch All", systemImage: "play.circle") {
-                        store.relaunchAll(projectPath, room: room)
+                    Button("Launch all agents", systemImage: "play.circle") {
+                        store.relaunchAll(in: projectPath, room: room)
                     }
                     .help("Start every closed agent of the room, each on its own role and model")
                 }

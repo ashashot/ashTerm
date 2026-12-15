@@ -33,7 +33,8 @@ struct AgentPreset: Identifiable, Hashable {
     var installHint: String = "npm i -g @anthropic-ai/claude-code"
 
     /// - Parameters:
-    ///   - model: the Claude Code model ("sonnet", …); ignored for local-model presets.
+    ///   - model: the model to run on ("sonnet", …); for local-model presets it wins over the
+    ///     global local model for this one command when non-empty.
     ///   - instructions: what to append to the system prompt; the global wishes by default.
     func command(prompt: String?, model: String? = nil, instructions: AgentInstructions.Content? = nil,
                  arguments: String? = nil) -> String {
@@ -60,12 +61,16 @@ struct AgentPreset: Identifiable, Hashable {
             base = executable + " " + arguments + base.dropFirst(executable.count)
         }
         if usesLocalModel {
+            // The model the agent was stopped on wins for this one command; the global
+            // local model is the fallback when the agent has none recorded.
+            let own = model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let effective = own.isEmpty ? LocalModels.model : own
             if executable == "codex" {
                 base += " --oss --local-provider " + LocalModels.codexProvider
             } else {
-                base = LocalModels.environmentPrefix + base
+                base = LocalModels.environmentPrefix(model: own.isEmpty ? nil : own) + base
             }
-            if !LocalModels.model.isEmpty { base += " --model " + Shell.quote(LocalModels.model) }
+            if !effective.isEmpty { base += " --model " + Shell.quote(effective) }
         } else if let model, !model.trimmingCharacters(in: .whitespaces).isEmpty {
             base += " --model " + Shell.quote(model)
         }
@@ -129,16 +134,19 @@ enum LocalModels {
 
     /// Variables for this one command, so the user's own `claude` keeps its login.
     /// Every model alias points at the local model: Claude Code also calls "haiku" for titles and
-    /// summaries, and a local server has no such model.
-    static var environmentPrefix: String {
+    /// summaries, and a local server has no such model. `override` is the model the agent was
+    /// stopped on, when one is recorded; the global setting is used otherwise.
+    static func environmentPrefix(model override: String? = nil) -> String {
+        let own = override?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let effective = own.isEmpty ? model : own
         var variables = [
             "ANTHROPIC_BASE_URL": server,
             "ANTHROPIC_AUTH_TOKEN": "local",
             "ANTHROPIC_API_KEY": "",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         ]
-        if !model.isEmpty {
-            for alias in ["HAIKU", "SONNET", "OPUS"] { variables["ANTHROPIC_DEFAULT_\(alias)_MODEL"] = model }
+        if !effective.isEmpty {
+            for alias in ["HAIKU", "SONNET", "OPUS"] { variables["ANTHROPIC_DEFAULT_\(alias)_MODEL"] = effective }
         }
         return variables.keys.sorted().map { "\($0)=\(Shell.quote(variables[$0]!))" }.joined(separator: " ") + " "
     }

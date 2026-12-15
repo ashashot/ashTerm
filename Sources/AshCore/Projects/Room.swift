@@ -115,6 +115,27 @@ public struct Roster: Codable, Sendable, Equatable {
         agents[index].conversationID = conversation
         return true
     }
+
+    /// Splits the agents a bulk relaunch would act on into those to start, those skipped
+    /// as paused and those already running in a live session. With no room given, the whole
+    /// project. Pure: the caller supplies which session IDs are alive, so this stays testable.
+    public func relaunchTargets(in roomID: String? = nil, liveSessionIDs: Set<String>)
+        -> (launch: [RoomAgent], paused: [RoomAgent], running: [RoomAgent]) {
+        let members = roomID.map { agents(in: $0) } ?? agents
+        var launch: [RoomAgent] = []
+        var paused: [RoomAgent] = []
+        var running: [RoomAgent] = []
+        for agent in members {
+            if let sessionID = agent.sessionID, liveSessionIDs.contains(sessionID) {
+                running.append(agent)
+            } else if isPaused(agent) {
+                paused.append(agent)
+            } else {
+                launch.append(agent)
+            }
+        }
+        return (launch, paused, running)
+    }
 }
 
 /// The room of a project: `.ashterm/room.json` with the agent roster and `.ashterm/inbox/`

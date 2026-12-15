@@ -163,6 +163,8 @@ final class SessionStore {
 
     init() {
         Preferences.register()
+        // Sessions used to be saved for restore; the key is stale now that they are not.
+        UserDefaults.standard.removeObject(forKey: "restorableSessions")
         ShellIntegration.install()
         Notifier.shared.setUp()
         Notifier.shared.onOpenSession = { [weak self] id in
@@ -310,6 +312,8 @@ final class SessionStore {
     var chats: [String: [ChatMessage]] = [:]
     /// The last failure of a room operation, shown on the dashboard.
     var roomError: String?
+    /// The result of the last bulk relaunch, as one line next to the buttons.
+    var relaunchNotice: String?
 
     /// Changes the roster on disk and in memory at once, so the UI does not wait for a rescan.
     func changeRoster(_ project: String, _ change: () throws -> Void) {

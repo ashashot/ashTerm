@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   security policy, and issue / pull-request templates.
 - First-run onboarding: three screens that introduce sessions, agent rooms, and
   starting a project (skippable).
+- Clean start after a restart: the sidebar opens with a single new session instead
+  of reopening the previous run's sessions.
+- Bulk relaunch of room agents — "Launch all agents" for a whole project or one
+  room; every agent starts again on the role and model it was stopped on.
 
 ### Notes
 

@@ -2,6 +2,31 @@ import AppKit
 import AshCore
 import Foundation
 
+/// Who a bulk relaunch started, skipped and failed on, by agent name.
+struct RelaunchSummary {
+    /// Agents started in new sessions.
+    var launched: [String] = []
+    /// Agents skipped because the agent or its room is paused.
+    var paused: [String] = []
+    /// Agents skipped because their session is already alive.
+    var running: [String] = []
+    /// Agents that could not start, with the reason.
+    var failed: [(name: String, reason: String)] = []
+
+    /// One line for the dashboard and the room, next to the buttons.
+    var notice: String {
+        var parts: [String] = []
+        if !launched.isEmpty { parts.append("Launched \(launched.count)") }
+        if !paused.isEmpty { parts.append("paused: \(paused.count)") }
+        if !running.isEmpty { parts.append("already running: \(running.count)") }
+        if let first = failed.first {
+            parts.append(failed.count == 1 ? "failed: \(first.name) — \(first.reason)"
+                                           : "failed \(failed.count): \(first.name) — \(first.reason)")
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
 /// Mail between room agents and the election of room leads. Everything goes through the app,
 /// which knows which agent sits in which session and so who may write to whom.
 extension SessionStore {
@@ -116,8 +141,10 @@ extension SessionStore {
         do {
             let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: agent.name,
                                                           roomName: roster?.room(of: agent)?.name ?? Room.main.name)
+            // The model the agent was stopped on, local presets included: the command line
+            // honours it for local models too, falling back to the global one when empty.
             var command = preset.command(prompt: conversation == nil ? task : nil,
-                                         model: preset.usesLocalModel ? nil : agent.model,
+                                         model: agent.model,
                                          instructions: instructions,
                                          arguments: try RoleLauncher.roomArguments(for: preset))
             if let conversation {
@@ -144,17 +171,34 @@ extension SessionStore {
         }
     }
 
-    /// Starts every closed agent of the project again, each on its own role and model.
-    /// With a room given, only the agents of that room. Paused agents stay paused.
-    /// The selection is left where it was: the dashboard stays open while the team starts.
-    func relaunchAll(_ project: String, room: Room? = nil) {
-        guard let roster = rooms[project] else { return }
-        let agents = room.map { roster.agents(in: $0.id) } ?? roster.agents
+    /// Starts every closed, unpaused agent of the project (or of one room) again, each on
+    /// its own role and model. Paused and live agents are never touched; one failure does
+    /// not abort the rest. The selection and `roomError` are left as they were — the result
+    /// reaches the user as `relaunchNotice`, a line next to the buttons, not an error.
+    @discardableResult
+    func relaunchAll(in project: String, room: Room? = nil) -> RelaunchSummary {
+        guard let roster = rooms[project] else { return RelaunchSummary() }
+        let targets = roster.relaunchTargets(in: room?.id, liveSessionIDs: Set(sessions.map(\.id)))
+        var summary = RelaunchSummary(paused: targets.paused.map(\.name),
+                                      running: targets.running.map(\.name))
         let previous = selectedID
-        for agent in agents where session(for: agent) == nil && relaunchProblem(agent, project: project) == nil {
-            relaunch(agent, project: project)
+        let savedError = roomError
+        for agent in targets.launch {
+            if let problem = relaunchProblem(agent, project: project) {
+                summary.failed.append((agent.name, problem))
+                continue
+            }
+            if relaunch(agent, project: project) != nil {
+                summary.launched.append(agent.name)
+            } else {
+                summary.failed.append((agent.name, roomError ?? "The agent did not start"))
+            }
         }
         selectedID = previous
+        roomError = savedError
+        let notice = summary.notice
+        relaunchNotice = notice.isEmpty ? nil : notice
+        return summary
     }
 
     /// Agents of the project (or of one room) whose session is closed and can be started again.

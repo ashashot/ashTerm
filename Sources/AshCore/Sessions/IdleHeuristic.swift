@@ -1,7 +1,7 @@
 import Foundation
 
-/// Guesses whether a CLI agent that reports no status of its own (Codex, Gemini CLI) waits for
-/// input: its spinner keeps printing while it works, so a silent screen means it is done —
+/// Guesses whether a CLI agent that reports no status of its own (Codex, Gemini CLI, Antigravity
+/// CLI) waits for input: its spinner keeps printing while it works, so a silent screen means it is done —
 /// unless it is a question, where a typed line would answer it.
 public enum IdleHeuristic {
     public static let quietSeconds: TimeInterval = 5

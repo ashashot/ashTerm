@@ -191,6 +191,11 @@ private func process(
         #expect(ProcessClassifier.classify(npm).label == "Claude Code")
     }
 
+    @Test func recognizesAntigravityCLI() {
+        let agy = process(1, parent: 0, name: "agy", arguments: ["/Users/me/.local/bin/agy", "-i", "hi"])
+        #expect(ProcessClassifier.classify(agy) == ProcessClassification(kind: .agent, label: "Antigravity CLI"))
+    }
+
     @Test func recognizesShellsMCPAndDevServers() {
         #expect(ProcessClassifier.classify(process(1, parent: 0, arguments: ["-zsh"])).kind == .shell)
         #expect(ProcessClassifier.classify(

@@ -22,7 +22,7 @@ final class TerminalSession: Identifiable {
     private(set) var shellPID: Int32?
     private(set) var isRunning = false
     var summary = SessionSummary()
-    /// What an agent that reports no status (Codex, Gemini CLI) seems to be doing.
+    /// What an agent that reports no status (Codex, Gemini CLI, Antigravity CLI) seems to be doing.
     private(set) var guessedActivity: AgentActivity?
     /// Every process of the session is stopped: its room agent is paused.
     var isFrozen = false {
@@ -255,7 +255,7 @@ final class TerminalSession: Identifiable {
 
     private func guessActivity() -> AgentActivity? {
         guard summary.agentInfos.isEmpty,
-              summary.agents.contains(where: { ["Codex", "Gemini CLI"].contains($0.label) }) else { return nil }
+              summary.agents.contains(where: { ["Codex", "Gemini CLI", "Antigravity CLI"].contains($0.label) }) else { return nil }
         let now = Date()
         let waiting = IdleHeuristic.isWaiting(screen: terminalView.screenText,
                                               sinceOutput: now.timeIntervalSince(terminalView.lastOutputAt),

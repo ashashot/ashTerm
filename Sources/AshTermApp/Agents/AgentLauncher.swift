@@ -42,14 +42,15 @@ struct AgentPreset: Identifiable, Hashable {
                                            instructions: instructions ?? AgentInstructions.global)
         var prompt = prompt
         var promptPrefix = ""
-        // Codex and Gemini only get instructions written for them, i.e. a room role.
+        // Codex, Gemini and Antigravity only get instructions written for them, i.e. a room role.
         if let instructions, base.hasPrefix(executable) {
             let file = "\"$(cat \(Shell.quote(instructions.fileURL.path)))\""
             if executable == "codex" {
                 base = executable + " -c \"developer_instructions=$(cat \(Shell.quote(instructions.fileURL.path)))\""
                     + base.dropFirst(executable.count)
-            } else if executable == "gemini" {
-                // Gemini has no way to add to its system prompt, so the role opens the conversation.
+            } else if executable == "gemini" || executable == "agy" {
+                // Gemini and Antigravity have no way to add to their system prompt, so the role
+                // opens the conversation.
                 let task = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 promptPrefix = file
                 prompt = "\n\n" + (task.isEmpty ? "Take on this role, confirm briefly and wait for tasks." : "First task: " + task)
@@ -95,6 +96,7 @@ struct AgentPreset: Identifiable, Hashable {
         let name = switch executable {
         case "codex": "Codex"
         case "gemini": "Gemini CLI"
+        case "agy": "Antigravity CLI"
         default: "Claude Code"
         }
         return usesLocalModel ? name + " (Ollama)" : name
@@ -239,6 +241,12 @@ enum AgentCatalog {
                     command: "codex", usesLocalModel: true, installHint: "npm i -g @openai/codex"),
         AgentPreset(id: "gemini", title: "Gemini CLI", family: .google, executable: "gemini", command: "gemini",
                     promptFlag: "-i", installHint: "npm i -g @google/gemini-cli"),
+        // Google's successor to Gemini CLI: Gemini CLI no longer signs in with a personal Google account.
+        AgentPreset(id: "antigravity", title: "Antigravity CLI", family: .google, executable: "agy", command: "agy",
+                    promptFlag: "-i", installHint: "download it from https://antigravity.google"),
+        AgentPreset(id: "antigravity-continue", title: "Antigravity CLI — continue the last conversation",
+                    family: .google, executable: "agy", command: "agy --continue", acceptsPrompt: false,
+                    installHint: "download it from https://antigravity.google"),
     ]
 
     static func presets(in family: AgentFamily, startingWithPrompt: Bool = false) -> [AgentPreset] {

@@ -25,6 +25,7 @@ enum RoleLauncher {
         switch preset.executable {
         case "codex": codexArguments
         case "gemini": try geminiArguments()
+        case "agy": antigravityArguments
         default: claudeArguments
         }
     }
@@ -58,6 +59,15 @@ enum RoleLauncher {
         try FileManager.default.createDirectory(at: instructionsDirectory, withIntermediateDirectories: true)
         try policy.write(to: url, atomically: true, encoding: .utf8)
         return "--policy " + Shell.quote(url.path)
+    }
+
+    /// Antigravity takes permission rules for one session as inline settings, never saved to disk.
+    private static var antigravityArguments: String {
+        let rules = mailCommands.map { "command(ashterm \($0))" }
+        let settings = ["permissions": ["allow": rules]]
+        guard let data = try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return "" }
+        return "--settings " + Shell.quote(String(decoding: data, as: UTF8.self))
     }
 
     /// Lets room agents use the mail without asking, and closes Claude Code's own session

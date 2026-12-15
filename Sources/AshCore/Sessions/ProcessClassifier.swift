@@ -42,6 +42,7 @@ public enum ProcessClassifier {
         Agent(label: "Claude Code", executable: "claude", packageMarkers: ["@anthropic-ai/claude-code", "/claude-code/"]),
         Agent(label: "Codex", executable: "codex", packageMarkers: ["@openai/codex", "/codex-cli/"]),
         Agent(label: "Gemini CLI", executable: "gemini", packageMarkers: ["@google/gemini-cli"]),
+        Agent(label: "Antigravity CLI", executable: "agy", packageMarkers: []),
         Agent(label: "Aider", executable: "aider", packageMarkers: ["/aider/"]),
         Agent(label: "opencode", executable: "opencode", packageMarkers: ["opencode-ai"]),
         Agent(label: "Copilot CLI", executable: "copilot", packageMarkers: ["@github/copilot"]),

@@ -511,6 +511,7 @@ extension SessionStore {
         switch label {
         case "Codex": "codex"
         case "Gemini CLI": "gemini"
+        case "Antigravity CLI": "agy"
         case "Claude Code": "claude"
         default: nil
         }

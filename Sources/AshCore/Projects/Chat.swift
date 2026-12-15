@@ -58,6 +58,22 @@ extension RoomStore {
         return message
     }
 
+    /// A letter from a lead of one project to a lead of another. The sender is the string
+    /// "<project>:<agent>", so the origin stays visible in the mailbox and the chat.
+    @discardableResult
+    public static func sendCrossProject(project: String, from sender: String, fromTitle: String? = nil,
+                                        to recipient: RoomAgent, text: String) throws -> ChatMessage {
+        try postMessage(project: project, rawSender: sender, to: recipient.name, text: text)
+        let end = readInbox(project: project, agent: recipient.name)?.count ?? 0
+        let roster = load(project: project) ?? Roster()
+        let message = ChatMessage(id: UUID().uuidString, date: Date(), from: sender, fromTitle: fromTitle,
+                                  to: [.init(agentID: recipient.id, name: recipient.name, mailboxEnd: end)],
+                                  roomIDs: [roster.roomID(of: recipient)],
+                                  text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        try append(message, project: project)
+        return message
+    }
+
     /// The latest messages of the project chat, oldest first.
     public static func chat(project: String, limit: Int = 500) -> [ChatMessage] {
         guard let text = try? String(contentsOf: chatURL(for: project), encoding: .utf8) else { return [] }

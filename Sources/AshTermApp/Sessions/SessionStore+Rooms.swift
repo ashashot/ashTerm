@@ -293,6 +293,8 @@ extension SessionStore {
             switch request.command {
             case .team:
                 return ControlResponse(ok: true, message: team(roster, caller: caller))
+            case .rooms:
+                return ControlResponse(ok: true, message: roomsList(caller: caller, project: project, roster: roster))
             case .inbox:
                 pendingNotes[caller.id]?.removeAll { $0.hasPrefix(Self.mailNote) }
                 let mail = try RoomStore.unread(project: project, agent: caller, all: request.text == "--all")
@@ -305,6 +307,10 @@ extension SessionStore {
                     reloadChat(project)
                     notifyReply(from: caller, project: project, text: request.text)
                     return ControlResponse(ok: true, message: "Sent to the user.")
+                }
+                if let target = request.target, target.contains("/") {
+                    return crossProject(target: target, text: request.text, caller: caller, project: project,
+                                        roster: roster, title: title)
                 }
                 guard let recipient = agent(named: request.target) else { return refuse("no agent “\(request.target ?? "")”") }
                 guard roster.canSend(from: caller, to: recipient) else {
@@ -357,11 +363,87 @@ extension SessionStore {
         let others = roster.rooms.filter { $0.id != own }.compactMap { room in
             roster.lead(of: room.id).map { "- \($0.name) — lead of the room “\(room.name)”" }
         }
-        if roster.isLead(caller), !others.isEmpty {
-            lines.append("As a lead you may also write to:")
-            lines += others
+        if roster.isLead(caller) {
+            if !others.isEmpty {
+                lines.append("As a lead you may also write to:")
+                lines += others
+            }
+            lines.append("Rooms of other projects: ashterm rooms; a lead writes to a lead with ashterm msg <project>/<agent>.")
         }
         return lines.joined(separator: "\n")
+    }
+
+    // MARK: Cross-project rooms
+
+    /// The folder the projects are scanned from, the same one the sidebar uses.
+    private var projectsRoot: URL {
+        URL(fileURLWithPath: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory())
+    }
+
+    /// Every room of every project with its lead; the caller's own room is marked.
+    private func roomsList(caller: RoomAgent, project: String, roster: Roster) -> String {
+        let own = roster.roomID(of: caller)
+        var lines = ["Rooms:"]
+        for entry in RoomDirectory.entries(root: projectsRoot) {
+            var line = "- \(entry.projectName) · \(entry.roomName) — "
+            if let lead = entry.lead {
+                line += "lead: \(lead.name)"
+                if let title = role(id: lead.roleID)?.title, title != lead.roleID {
+                    line += " (\(title))"
+                }
+                if lead.paused { line += ", paused" }
+            } else {
+                line += "no lead"
+            }
+            line += " · \(entry.agentCount) agents"
+            if entry.projectPath == project, entry.roomID == own {
+                line += " · this is you"
+            }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// A letter from a lead of this project to a lead of another, addressed <project>/<agent>.
+    private func crossProject(target: String, text: String, caller: RoomAgent, project: String,
+                              roster: Roster, title: String?) -> ControlResponse {
+        func refuse(_ message: String) -> ControlResponse { ControlResponse(ok: false, message: message) }
+        let parts = target.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
+            return refuse("write as <project>/<agent>: the project's folder name and the agent's name")
+        }
+        guard roster.isLead(caller) else {
+            return refuse("only a lead writes across projects")
+        }
+        // One entry per room, so a project with several rooms appears several times: keep one per project.
+        var matches: [String: String] = [:]
+        for entry in RoomDirectory.entries(root: projectsRoot) where entry.projectName == parts[0] {
+            matches[entry.projectPath] = entry.projectName
+        }
+        guard !matches.isEmpty else { return refuse("no project “\(parts[0])”") }
+        guard matches.count == 1 else {
+            let candidates = matches.keys.map { Format.abbreviatePath($0) }.sorted().joined(separator: ", ")
+            return refuse("several projects named “\(parts[0])”: \(candidates)")
+        }
+        guard let destination = matches.keys.first, destination != project else {
+            return refuse("“\(parts[0])” is this project: write with ashterm msg \(RoomStore.sanitize(parts[1]))")
+        }
+        guard let targetRoster = RoomStore.load(project: destination),
+              let recipient = targetRoster.agents.first(where: { $0.name == RoomStore.sanitize(parts[1]) })
+        else { return refuse("no agent “\(parts[1])” in “\(parts[0])”") }
+        guard targetRoster.isLead(recipient) else {
+            return refuse("“\(recipient.name)” does not lead “\(parts[0])”: only a lead writes to a lead")
+        }
+        do {
+            let sender = "\(URL(fileURLWithPath: project).lastPathComponent):\(caller.name)"
+            try RoomStore.sendCrossProject(project: destination, from: sender, fromTitle: title,
+                                           to: recipient, text: text)
+            reloadChat(destination)
+            tell(recipient, "\(Self.mailNote) from \(sender): read it with ashterm inbox.")
+            return ControlResponse(ok: true, message: "Sent: \(sender).")
+        } catch {
+            return refuse(error.localizedDescription)
+        }
     }
 }
 

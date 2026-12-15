@@ -466,6 +466,121 @@ private func tempProject() throws -> String {
     }
 }
 
+// MARK: - Cross-project rooms
+
+@Suite struct RoomDirectoryTests {
+    /// A root folder holding project folders, removed after the test.
+    private func tempRoot() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ashterm-directory-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func project(_ root: URL, _ name: String) throws -> String {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url.path
+    }
+
+    @Test func scanFindsTheRoomsOfEveryProject() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let alpha = try project(root, "alpha")
+        let beta = try project(root, "beta")
+        let architect = try RoomStore.addAgent(project: alpha, name: "architect", roleID: "architect",
+                                               presetID: "claude", model: nil, worktree: false, directory: alpha)
+        _ = try RoomStore.addAgent(project: alpha, name: "backend", roleID: "backend", presetID: "claude",
+                                   model: nil, worktree: false, directory: alpha)
+        _ = try RoomStore.addAgent(project: beta, name: "qa", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: beta)
+        try RoomStore.update(project: alpha) { $0.appoint(architect) }
+
+        let entries = RoomDirectory.scan(root: root)
+        #expect(entries.map(\.projectName) == ["alpha", "beta"])
+        #expect(entries.first?.roomName == "Main")
+        #expect(entries.first?.lead?.name == "architect")
+        #expect(entries.first?.lead?.roleID == "architect")
+        #expect(entries.first?.agentCount == 2)
+        #expect(entries.last?.lead?.name == "qa")
+        #expect(entries.last?.agentCount == 1)
+        // A folder without a room is not a room of anyone.
+        _ = try project(root, "plain")
+        #expect(RoomDirectory.scan(root: root).count == 2)
+    }
+
+    @Test func aProjectWithSeveralRoomsGetsOneEntryEach() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let alpha = try project(root, "alpha")
+        _ = try RoomStore.addAgent(project: alpha, name: "a", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: alpha)
+        let web = try RoomStore.addRoom(project: alpha, name: "Web")
+        _ = try RoomStore.addAgent(project: alpha, name: "b", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: alpha, roomID: web.id)
+        let entries = RoomDirectory.scan(root: root)
+        #expect(entries.count == 2)
+        #expect(entries.map(\.roomName) == ["Main", "Web"])
+        #expect(Set(entries.map(\.id)).count == 2)
+    }
+
+    @Test func aPausedLeadIsShownPaused() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let alpha = try project(root, "alpha")
+        _ = try RoomStore.addAgent(project: alpha, name: "a", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: alpha)
+        _ = try RoomStore.addAgent(project: alpha, name: "b", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: alpha)
+        try RoomStore.update(project: alpha) { $0.appoint($0.agents[0]) }
+        try RoomStore.update(project: alpha) { roster in
+            roster.agents[0].isPaused = true
+            roster.rooms[0].isPaused = true
+        }
+        let lead = try #require(RoomDirectory.scan(root: root).first?.lead)
+        #expect(lead.name == "a")
+        #expect(lead.paused)
+    }
+
+    @Test func theCacheServesStaleEntriesUntilTheTTLPasses() throws {
+        RoomDirectory.invalidate()
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let alpha = try project(root, "alpha")
+        _ = try RoomStore.addAgent(project: alpha, name: "a", roleID: "qa", presetID: "claude",
+                                   model: nil, worktree: false, directory: alpha)
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let first = RoomDirectory.entries(root: root, now: start)
+        #expect(first.count == 1)
+
+        // A new room appears: within the TTL the cache still shows the old picture.
+        _ = try RoomStore.addRoom(project: alpha, name: "Web")
+        #expect(RoomDirectory.entries(root: root, now: start.addingTimeInterval(10)).count == 1)
+        #expect(RoomDirectory.entries(root: root, now: start.addingTimeInterval(RoomDirectory.cacheTTL + 1)).count == 2)
+        RoomDirectory.invalidate()
+    }
+}
+
+@Suite struct CrossProjectMailTests {
+    @Test func aLetterFromAnotherProjectKeepsItsOriginVisible() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let recipient = try RoomStore.addAgent(project: project, name: "backend", roleID: "backend",
+                                               presetID: "claude", model: nil, worktree: false, directory: project)
+        let message = try RoomStore.sendCrossProject(project: project, from: "alpha:architect",
+                                                      fromTitle: "Architect", to: recipient, text: "Hello")
+        let inbox = try #require(RoomStore.readInbox(project: project, agent: "backend"))
+        #expect(inbox.contains("from alpha:architect:"))
+        #expect(inbox.contains("Hello"))
+        let chat = RoomStore.chat(project: project)
+        #expect(chat.map(\.from) == ["alpha:architect"])
+        #expect(chat.first?.fromTitle == "Architect")
+        #expect(chat.first?.text == "Hello")
+        #expect(chat.first?.to.first?.name == "backend")
+        #expect(message.to.first?.mailboxEnd == inbox.count)
+    }
+}
+
 // MARK: - Idle agents
 
 @Suite struct IdleHeuristicTests {

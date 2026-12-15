@@ -27,8 +27,10 @@ Inside an ashTerm session:
 
 For agents of a project room:
   ashterm team                  who is in your room, its lead, and whom you may write to
+  ashterm rooms                 rooms of every project, with their leads
   ashterm msg NAME TEXT         message another agent (other rooms: lead to lead only)
                                 NAME "user" writes to you in the project chat
+                                NAME PROJECT/AGENT writes to a lead of another project
   ashterm inbox [--all]         read new mail, or all of it
   ashterm vote NAME             vote for the room lead during an election
   ashterm status TEXT           the lead sets the project status shown on the dashboard
@@ -394,6 +396,7 @@ enum AshtermCLI {
         case "statusline": statusLine()
         case "msg": room(.msg, Array(arguments.dropFirst()))
         case "team": room(.team, [])
+        case "rooms": room(.rooms, [])
         case "inbox": room(.inbox, Array(arguments.dropFirst()))
         case "vote": room(.vote, Array(arguments.dropFirst()))
         case "status": room(.status, Array(arguments.dropFirst()))

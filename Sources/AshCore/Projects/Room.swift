@@ -228,11 +228,22 @@ public enum RoomStore {
     /// Appends a message to the addressee's mailbox, creating it when needed.
     @discardableResult
     public static func postMessage(project: String, from: String, to: String, text: String) throws -> URL {
+        try appendToMailbox(project: project, sender: sanitize(from), to: to, text: text)
+    }
+
+    /// Same, with the sender written as given: a letter from another project names its
+    /// sender "<project>:<agent>" so the origin stays visible.
+    @discardableResult
+    public static func postMessage(project: String, rawSender: String, to: String, text: String) throws -> URL {
+        try appendToMailbox(project: project, sender: rawSender, to: to, text: text)
+    }
+
+    private static func appendToMailbox(project: String, sender: String, to: String, text: String) throws -> URL {
         let url = inboxURL(for: project, agent: to)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let stamp = Date().formatted(date: .abbreviated, time: .shortened)
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let entry = "\n---\n\(stamp) from \(sanitize(from)):\n\(body)\n"
+        let entry = "\n---\n\(stamp) from \(sender):\n\(body)\n"
         if let existing = try? String(contentsOf: url, encoding: .utf8) {
             try (existing + entry).write(to: url, atomically: true, encoding: .utf8)
         } else {

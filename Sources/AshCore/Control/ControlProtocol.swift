@@ -9,9 +9,9 @@ public struct ControlRequest: Codable, Sendable, Equatable {
         case name
         /// Run a command in a new tab, or a new pane with `split`.
         case run
-        /// Room agents: a message to another agent, the team, the mailbox, a vote for the lead
-        /// and the project status.
-        case msg, team, inbox, vote, status
+        /// Room agents: a message to another agent, the team, the mailbox, a vote for the lead,
+        /// the project status and the rooms of every project.
+        case msg, team, inbox, vote, status, rooms
     }
 
     /// The caller's `ASHTERM_SID`.

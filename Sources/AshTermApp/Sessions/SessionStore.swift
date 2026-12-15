@@ -626,7 +626,7 @@ final class SessionStore {
             return ControlResponse(ok: false, message: "session \(request.sessionID) not found")
         }
         switch request.command {
-        case .msg, .team, .inbox, .vote, .status:
+        case .msg, .team, .inbox, .vote, .status, .rooms:
             return handleRoom(request)
         case .notify:
             session.notify(request.text)

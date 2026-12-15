@@ -314,6 +314,11 @@ final class SessionStore {
     var roomError: String?
     /// The result of the last bulk relaunch, as one line next to the buttons.
     var relaunchNotice: String?
+    /// Agents whose session waits for the user: a permission menu or a raised attention.
+    /// Refreshed on every monitor tick; the project dashboard lists its own.
+    var approvals: [PendingApproval] = []
+    /// When each session was first seen waiting, so the dashboard shows how long it waits.
+    @ObservationIgnored var waitingSince: [String: Date] = [:]
 
     /// Changes the roster on disk and in memory at once, so the UI does not wait for a rescan.
     func changeRoster(_ project: String, _ change: () throws -> Void) {
@@ -726,6 +731,7 @@ final class SessionStore {
                 await refreshTodaySpend()
                 deliverNotes()
                 rememberConversations()
+                refreshApprovals()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

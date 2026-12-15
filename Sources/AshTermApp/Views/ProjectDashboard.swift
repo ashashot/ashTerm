@@ -84,6 +84,7 @@ struct ProjectDashboard: View {
     private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                approvalsCard
                 // Two by two: cards of a row share its height.
                 Grid(horizontalSpacing: 14, verticalSpacing: 14) {
                     GridRow {
@@ -154,6 +155,21 @@ struct ProjectDashboard: View {
     }
 
     // MARK: Cards
+
+    /// Agents of every room of the project that wait for the user's answer, oldest first.
+    @ViewBuilder
+    private var approvalsCard: some View {
+        let waiting = store.approvals(in: projectPath)
+        if !waiting.isEmpty {
+            DashboardCard(title: "Waiting for you · \(waiting.count)", icon: "bell.badge") {
+                ForEach(waiting) { approval in
+                    ApprovalRow(approval: approval)
+                    if approval.id != waiting.last?.id { Divider() }
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(DesignTokens.Status.attention.opacity(0.5)))
+        }
+    }
 
     private var statusCard: some View {
         DashboardCard(title: "Stage", icon: "flag") {
@@ -452,6 +468,47 @@ struct ProjectDashboard: View {
         allTime = ProjectSpend.of(records, directories: directories)
         limits = UsageLimits.load()
         loaded = true
+    }
+}
+
+/// One agent waiting for the user: who, where, since when and what it asks.
+private struct ApprovalRow: View {
+    let approval: PendingApproval
+    @Environment(SessionStore.self) private var store
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: approval.icon ?? "bell.badge.fill")
+                .foregroundStyle(DesignTokens.Status.attention)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(approval.title).fontWeight(.semibold).lineLimit(1)
+                    if let room = approval.room {
+                        Text(room).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Text("· waiting \(Text(approval.since, style: .relative))")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                .font(.callout)
+                Text(approval.question ?? "Needs your attention")
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            if approval.keys != nil {
+                Button("Approve", systemImage: "checkmark") { store.answer(approval, approve: true) }
+                    .tint(DesignTokens.Status.working)
+                    .buttonStyle(.borderedProminent)
+                    .help("Allow once: the agent's first choice")
+                Button("Reject", systemImage: "xmark") { store.answer(approval, approve: false) }
+                    .help("Decline: the agent backs out and waits for your words")
+            }
+            Button("Open", systemImage: "arrow.up.forward.square") { store.sidebarSelection = approval.sessionID }
+                .help(approval.keys == nil ? "No menu to answer here: open the session to reply" : "Open the session")
+        }
+        .controlSize(.small)
     }
 }
 

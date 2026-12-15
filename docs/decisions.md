@@ -53,7 +53,8 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 
 - Source: sessions of the project whose agent activity is `waitingForInput` or `needsAttention` (the same states the sidebar and notifications use). No new process scanning.
 - Dashboard section "Waiting for you": one row per waiting agent — role, room, project, how long it waits, the last line of its question.
-- Actions: *Open* selects the session; *Approve* and *Reject* type the corresponding short answer into the session (the same `submit` path mail notes use) and are only enabled while the session waits for input.
+- Actions: *Open* selects the session; *Approve* and *Reject* press the keys of the agent's own permission menu (Enter or `y` for Codex to allow once, Escape to decline), without Return. They appear only while a menu is recognised on the screen (`ApprovalPrompt`: a question line with a numbered or Yes choice under it); an attention without a menu offers *Open* only, so nothing is typed blindly.
+- A bell at the agent's own prompt (Claude reports `idle`) means a finished turn, not a question, and is not listed.
 - Scope: the rooms of one project. A global cross-project "waiting" view is a possible later step, not part of this decision.
 
 **Alternatives considered.**

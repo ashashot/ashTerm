@@ -119,6 +119,12 @@ final class TerminalSession: Identifiable {
         }
     }
 
+    /// Sends keys as they are, without Return: an answer to a menu, such as Escape or `y`.
+    func press(_ keys: String) {
+        guard !isFrozen else { return }
+        terminalView.send(txt: keys)
+    }
+
     private func handle(_ event: ShellEvent) {
         if case .ready(let date) = event {
             promptReadyAt = date

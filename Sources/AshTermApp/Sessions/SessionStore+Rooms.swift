@@ -27,6 +27,24 @@ struct RelaunchSummary {
     }
 }
 
+/// An agent waiting for the user's answer, as the project dashboard lists it.
+struct PendingApproval: Identifiable, Equatable {
+    var id: String { sessionID }
+    let sessionID: String
+    /// The project of the room the agent belongs to; `nil` for a session outside rooms.
+    let project: String?
+    let directory: String
+    let agentID: String?
+    let title: String
+    let icon: String?
+    let room: String?
+    /// The line that asks, or the agent's notification text.
+    let question: String?
+    let since: Date
+    /// Set only when a permission menu is on the screen: then Approve and Reject can answer it.
+    let keys: ApprovalPrompt.Keys?
+}
+
 /// Mail between room agents and the election of room leads. Everything goes through the app,
 /// which knows which agent sits in which session and so who may write to whom.
 extension SessionStore {
@@ -341,6 +359,67 @@ extension SessionStore {
         case .waitingForTask: true
         case .needsAttention: session.summary.agentInfos.contains(where: \.isIdle) || session.guessedActivity == .waitingForInput
         default: false
+        }
+    }
+
+    // MARK: Approvals
+
+    /// Finds every session that waits for the user. A permission menu on the screen can be
+    /// answered from the dashboard; an attention without a recognised menu can only be opened.
+    func refreshApprovals() {
+        var found: [PendingApproval] = []
+        let now = Date()
+        for session in sessions where session.isRunning && !session.isFrozen && !session.summary.jobs.isEmpty {
+            let prompt = ApprovalPrompt.find(in: session.terminalView.screenText)
+            // A bell at the agent's own prompt only says it finished its turn: that is not a question.
+            let finishedTurn = session.summary.agentInfos.contains(where: \.isIdle)
+            let asks = session.status == .needsAttention && !finishedTurn
+            guard prompt != nil || asks else { continue }
+            let since = waitingSince[session.id] ?? now
+            waitingSince[session.id] = since
+            let owner = roomAgent(in: session)
+            let executable = owner.flatMap { AgentCatalog.preset(id: $0.1.presetID)?.executable }
+                ?? Self.executable(ofTool: session.summary.agents.first?.label)
+            let label = label(for: session)
+            found.append(PendingApproval(
+                sessionID: session.id,
+                project: owner?.0,
+                directory: session.summary.workingDirectory ?? session.workingDirectory,
+                agentID: owner?.1.id,
+                title: label.title,
+                icon: label.icon,
+                room: owner.flatMap { rooms[$0.0]?.room(of: $0.1)?.name },
+                question: prompt?.question ?? session.attention?.message,
+                since: since,
+                keys: prompt.map { _ in ApprovalPrompt.keys(forExecutable: executable) }
+            ))
+        }
+        let waiting = Set(found.map(\.sessionID))
+        waitingSince = waitingSince.filter { waiting.contains($0.key) }
+        found.sort { $0.since < $1.since }
+        if found != approvals { approvals = found }
+    }
+
+    /// The approvals of one project: its room agents and anything running in its folder.
+    func approvals(in project: String) -> [PendingApproval] {
+        approvals.filter { $0.project == project || $0.directory == project || $0.directory.hasPrefix(project + "/") }
+    }
+
+    /// Answers the agent's permission menu with its own keys; the session clears its
+    /// attention as if the user had typed.
+    func answer(_ approval: PendingApproval, approve: Bool) {
+        guard let keys = approval.keys, let session = sessions.first(where: { $0.id == approval.sessionID }) else { return }
+        session.press(approve ? keys.approve : keys.reject)
+        approvals.removeAll { $0.sessionID == approval.sessionID }
+        waitingSince[approval.sessionID] = nil
+    }
+
+    private static func executable(ofTool label: String?) -> String? {
+        switch label {
+        case "Codex": "codex"
+        case "Gemini CLI": "gemini"
+        case "Claude Code": "claude"
+        default: nil
         }
     }
 

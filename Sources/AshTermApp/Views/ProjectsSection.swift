@@ -106,6 +106,10 @@ private struct ProjectTreeRow: View {
         Menu("Launch Agent") {
             AgentPresetMenuItems { store.quickLaunch($0, in: node.path) }
         }
+        if !store.closedAgents(node.path).isEmpty {
+            Button("Launch All Agents") { store.relaunchAll(node.path) }
+                .help("Start every closed agent of the project, each on its own role and model")
+        }
         Button("Add Agent…") { store.presentedSheet = .addAgent(node.path) }
         Button("Open a Session in the Folder") { store.newSession(in: node.path) }
         Divider()

@@ -144,6 +144,26 @@ extension SessionStore {
         }
     }
 
+    /// Starts every closed agent of the project again, each on its own role and model.
+    /// With a room given, only the agents of that room. Paused agents stay paused.
+    /// The selection is left where it was: the dashboard stays open while the team starts.
+    func relaunchAll(_ project: String, room: Room? = nil) {
+        guard let roster = rooms[project] else { return }
+        let agents = room.map { roster.agents(in: $0.id) } ?? roster.agents
+        let previous = selectedID
+        for agent in agents where session(for: agent) == nil && relaunchProblem(agent, project: project) == nil {
+            relaunch(agent, project: project)
+        }
+        selectedID = previous
+    }
+
+    /// Agents of the project (or of one room) whose session is closed and can be started again.
+    func closedAgents(_ project: String, room: Room? = nil) -> [RoomAgent] {
+        guard let roster = rooms[project] else { return [] }
+        let agents = room.map { roster.agents(in: $0.id) } ?? roster.agents
+        return agents.filter { session(for: $0) == nil && relaunchProblem($0, project: project) == nil }
+    }
+
     /// Notes the conversation each Claude agent is in, so it can be resumed after its session closes.
     func rememberConversations() {
         for (project, roster) in rooms {

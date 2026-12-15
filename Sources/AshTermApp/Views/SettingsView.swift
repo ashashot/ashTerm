@@ -26,7 +26,6 @@ private struct TerminalSettings: View {
     @AppStorage(Preferences.cursorShape) private var cursor = CursorShape.block
     @AppStorage(Preferences.cursorBlinks) private var cursorBlinks = true
     @AppStorage(Preferences.optionAsMeta) private var optionAsMeta = false
-    @AppStorage(Preferences.restoreSessions) private var restoreSessions = true
     @State private var imported = ThemeLibrary.imported
     @State private var importError: String?
     private let fonts = TerminalProfile.availableFonts
@@ -63,11 +62,6 @@ private struct TerminalSettings: View {
                 Toggle("Blinking cursor", isOn: $cursorBlinks)
                 Toggle("Option as Meta", isOn: $optionAsMeta)
                     .help("Turn on for Emacs bindings and Alt keys in TUIs. Off: Option types special characters, as in Terminal.app.")
-            }
-            Section {
-                Toggle("Restore sessions after restart", isOn: $restoreSessions)
-            } footer: {
-                Text("The same folders reopen, with the saved output above the new prompt.")
             }
         }
         .formStyle(.grouped)

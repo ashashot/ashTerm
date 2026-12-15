@@ -112,6 +112,13 @@ struct ProjectDashboard: View {
                     .textSelection(.enabled)
             }
             Spacer()
+            let closed = store.closedAgents(projectPath)
+            if !closed.isEmpty {
+                Button("Launch All Agents", systemImage: "play.circle") {
+                    store.relaunchAll(projectPath)
+                }
+                .help("Start every closed agent of the project, each on its own role and model")
+            }
             if !roster.agents.isEmpty {
                 let allPaused = roster.rooms.allSatisfy { $0.isPaused == true }
                 Button(allPaused ? "Resume All" : "Pause All", systemImage: allPaused ? "play.fill" : "pause.fill") {
@@ -284,6 +291,13 @@ struct ProjectDashboard: View {
                 if agent.id != agents.last?.id { Divider() }
             }
             HStack {
+                let closed = store.closedAgents(projectPath, room: room)
+                if !closed.isEmpty {
+                    Button("Launch All", systemImage: "play.circle") {
+                        store.relaunchAll(projectPath, room: room)
+                    }
+                    .help("Start every closed agent of the room, each on its own role and model")
+                }
                 Button("Add Agent…", systemImage: "plus") {
                     store.presentedSheet = .addAgent(projectPath, room: room.id)
                 }

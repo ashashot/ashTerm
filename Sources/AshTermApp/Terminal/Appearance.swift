@@ -167,6 +167,5 @@ extension Preferences {
     static let cursorShape = "terminalCursor"
     static let cursorBlinks = "terminalCursorBlinks"
     static let optionAsMeta = "terminalOptionAsMeta"
-    static let restoreSessions = "restoreSessions"
     static let showMenuBarItem = "showMenuBarItem"
 }

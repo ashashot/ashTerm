@@ -93,7 +93,6 @@ enum Preferences {
             cursorShape: CursorShape.block.rawValue,
             cursorBlinks: true,
             optionAsMeta: false,
-            restoreSessions: true,
             onboardingCompleted: false,
             projectsDirectory: FileManager.default.fileExists(atPath: sites) ? sites : NSHomeDirectory(),
         ])

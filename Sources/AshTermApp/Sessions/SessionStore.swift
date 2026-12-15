@@ -31,14 +31,6 @@ struct PendingTermination: Identifiable {
     }
 }
 
-/// A session to reopen at the next launch.
-struct RestorableSession: Codable {
-    static let defaultsKey = "restorableSessions"
-    let directory: String
-    let outputPath: String?
-    let closedAt: Date
-}
-
 /// A sheet the store asks for; `projectRoom` carries the project it belongs to.
 struct StoreSheet: Identifiable {
     enum Kind: Equatable {
@@ -177,12 +169,9 @@ final class SessionStore {
             if self?.sessions.contains(where: { $0.id == id }) == true { self?.selectedID = id }
         }
         roles = roleStore.all()
-        let restored = restoreSessions()
         // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in a session of its own.
         let initialCommand = ProcessInfo.processInfo.environment["ASHTERM_INITIAL_COMMAND"]
-        if !restored || initialCommand != nil {
-            newSession(command: initialCommand)
-        }
+        newSession(command: initialCommand)
         startMonitoring()
         startControlServer()
         reloadProjects()
@@ -198,10 +187,8 @@ final class SessionStore {
     // MARK: Lifecycle
 
     @discardableResult
-    func newSession(in directory: String? = nil, command: String? = nil,
-                    restoredOutput: (text: String, date: Date)? = nil) -> TerminalSession {
-        let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory(), initialCommand: command,
-                                      restoredOutput: restoredOutput)
+    func newSession(in directory: String? = nil, command: String? = nil) -> TerminalSession {
+        let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory(), initialCommand: command)
         session.onExit = { [weak self] session in
             // Like Terminal.app: a shell that exits closes its tab.
             guard let self else { return }
@@ -521,15 +508,8 @@ final class SessionStore {
 
     /// Terminates every session and everything in it; used when quitting.
     func terminateAll() async {
-        var restorable: [RestorableSession] = []
         for session in sessions {
-            let output = await recorder.sessionEnded(session)
-            restorable.append(RestorableSession(directory: session.summary.workingDirectory ?? session.workingDirectory,
-                                                outputPath: output, closedAt: Date()))
-        }
-        if UserDefaults.standard.bool(forKey: Preferences.restoreSessions),
-           let data = try? JSONEncoder().encode(restorable) {
-            UserDefaults.standard.set(data, forKey: RestorableSession.defaultsKey)
+            await recorder.sessionEnded(session)
         }
         await withTaskGroup(of: Void.self) { group in
             for session in sessions {
@@ -645,26 +625,6 @@ final class SessionStore {
             }
             return ControlResponse(ok: true)
         }
-    }
-
-    // MARK: Restoring
-
-    /// Reopens the sessions that were open when ashTerm last quit.
-    /// - Returns: whether anything was restored.
-    private func restoreSessions() -> Bool {
-        let defaults = UserDefaults.standard
-        defer { defaults.removeObject(forKey: RestorableSession.defaultsKey) }
-        guard defaults.bool(forKey: Preferences.restoreSessions),
-              let data = defaults.data(forKey: RestorableSession.defaultsKey),
-              let saved = try? JSONDecoder().decode([RestorableSession].self, from: data), !saved.isEmpty
-        else { return false }
-        for item in saved {
-            let directory = FileManager.default.fileExists(atPath: item.directory) ? item.directory : NSHomeDirectory()
-            let output = item.outputPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
-            newSession(in: directory, restoredOutput: output.map { ($0, item.closedAt) })
-        }
-        selectedID = sessions.first?.id
-        return true
     }
 
     // MARK: History

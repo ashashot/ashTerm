@@ -73,6 +73,8 @@ enum Preferences {
     static let newProjectPresetID = "newProjectPresetID"
     static let inspectorDock = "inspectorDock"
     static let inspectorBottomHeight = "inspectorBottomHeight"
+    /// First-run onboarding was shown and dismissed (docs/DESIGN.md §3).
+    static let onboardingCompleted = "onboardingCompleted"
 
     static func register() {
         let sites = NSHomeDirectory() + "/Sites"
@@ -92,6 +94,7 @@ enum Preferences {
             cursorBlinks: true,
             optionAsMeta: false,
             restoreSessions: true,
+            onboardingCompleted: false,
             projectsDirectory: FileManager.default.fileExists(atPath: sites) ? sites : NSHomeDirectory(),
         ])
     }

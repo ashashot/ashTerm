@@ -5,7 +5,9 @@ struct MainView: View {
     @Environment(SessionStore.self) private var store
     @AppStorage(Preferences.inspectorDock) private var dock = InspectorDock.auto
     @AppStorage(Preferences.inspectorBottomHeight) private var bottomHeight = 320.0
+    @AppStorage(Preferences.onboardingCompleted) private var onboardingCompleted = false
     @State private var isPortrait = false
+    @State private var showOnboarding = false
 
     private var dockedAtBottom: Bool {
         dock == .bottom || (dock == .auto && isPortrait)
@@ -95,6 +97,13 @@ struct MainView: View {
                 }
             }
             .environment(store)
+        }
+        .onAppear { showOnboarding = !onboardingCompleted }
+        .sheet(isPresented: $showOnboarding) {
+            OnboardingView {
+                showOnboarding = false
+                onboardingCompleted = true
+            }
         }
     }
 

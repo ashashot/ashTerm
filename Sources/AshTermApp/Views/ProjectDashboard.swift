@@ -17,7 +17,15 @@ struct ProjectDashboard: View {
     @State private var removing: Removal?
     @State private var naming: RoomName?
     @State private var roomName = ""
-    @AppStorage("projectShowsChat") private var showsChat = false
+    @AppStorage("projectTab") private var tab = ProjectTab.overview
+
+    /// The views of a project, switched by the control under the header.
+    private enum ProjectTab: String, CaseIterable, Identifiable {
+        case overview = "Overview"
+        case tasks = "Tasks"
+        case chat = "Chat"
+        var id: String { rawValue }
+    }
 
     /// What the confirmation dialog is about to remove.
     private enum Removal {
@@ -38,9 +46,8 @@ struct ProjectDashboard: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 header
-                Picker("View", selection: $showsChat) {
-                    Text("Overview").tag(false)
-                    Text("Chat").tag(true)
+                Picker("View", selection: $tab) {
+                    ForEach(ProjectTab.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -58,11 +65,16 @@ struct ProjectDashboard: View {
             .padding(.bottom, 10)
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
-            if showsChat {
+            switch tab {
+            case .chat:
                 ProjectChatView(projectPath: projectPath)
                     .frame(maxWidth: 1100)
                     .frame(maxWidth: .infinity)
-            } else {
+            case .tasks:
+                ProjectTasksView(projectPath: projectPath)
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity)
+            case .overview:
                 overview
             }
         }
@@ -554,5 +566,176 @@ struct DashboardCard<Content: View>: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+
+// MARK: - Tasks
+
+/// The project's task list: create, edit and set the status of tasks.
+private struct ProjectTasksView: View {
+    let projectPath: String
+    @Environment(SessionStore.self) private var store
+    @State private var tasks: [ProjectTask] = []
+    @State private var loadError: String?
+    @State private var editing: TaskDraft?
+
+    private var roster: Roster { store.rooms[projectPath] ?? Roster() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("\(tasks.count) \(tasks.count == 1 ? "task" : "tasks")")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("New Task", systemImage: "plus") {
+                    editing = TaskDraft(task: ProjectTask(title: ""), creating: true)
+                }
+            }
+            if let loadError {
+                Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
+            if tasks.isEmpty && loadError == nil {
+                ContentUnavailableView("No tasks yet", systemImage: "checklist",
+                                       description: Text("Create a task and optionally assign it to a room or an agent."))
+                    .frame(maxHeight: .infinity)
+            } else {
+                List(tasks) { task in
+                    TaskRow(task: task, roster: roster)
+                        .contentShape(Rectangle())
+                        .onTapGesture { editing = TaskDraft(task: task, creating: false) }
+                }
+            }
+        }
+        .padding([.horizontal, .bottom], 20)
+        .task(id: store.taskRevision) { reload() }
+        .sheet(item: $editing) { draft in
+            TaskEditor(draft: draft, projectPath: projectPath, roster: roster) { reload() }
+        }
+    }
+
+    private func reload() {
+        do {
+            tasks = try store.projectTasks(projectPath)
+            loadError = nil
+        } catch {
+            loadError = "Could not load tasks: \(error.localizedDescription)"
+        }
+    }
+}
+
+private struct TaskDraft: Identifiable {
+    let id = UUID()
+    var task: ProjectTask
+    let creating: Bool
+}
+
+private struct TaskRow: View {
+    let task: ProjectTask
+    let roster: Roster
+
+    private var assignee: String? {
+        let room = task.roomID.flatMap { id in roster.rooms.first { $0.id == id }?.name }
+        let agent = task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
+        let parts = [room, agent].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " / ")
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.title).font(.body.weight(.medium))
+                if !task.description.isEmpty {
+                    Text(task.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer()
+            if let assignee {
+                Text(assignee).font(.callout).foregroundStyle(.secondary)
+            }
+            Text(task.status.label)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(.quaternary, in: Capsule())
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+private struct TaskEditor: View {
+    let draft: TaskDraft
+    let projectPath: String
+    let roster: Roster
+    let onSaved: () -> Void
+    @Environment(SessionStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var task: ProjectTask
+    @State private var error: String?
+
+    init(draft: TaskDraft, projectPath: String, roster: Roster, onSaved: @escaping () -> Void) {
+        self.draft = draft
+        self.projectPath = projectPath
+        self.roster = roster
+        self.onSaved = onSaved
+        _task = State(initialValue: draft.task)
+    }
+
+    /// Agents of the chosen room; of the whole project when no room is chosen.
+    private var agents: [RoomAgent] {
+        guard let room = task.roomID else { return roster.agents }
+        return roster.agents.filter { ($0.roomID ?? Room.mainID) == room }
+    }
+
+    private var canSave: Bool { !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(draft.creating ? "New Task" : "Edit Task").font(.title3.weight(.semibold))
+            TextField("Title", text: $task.title)
+            TextField("Description", text: $task.description, axis: .vertical)
+                .lineLimit(3...8)
+            Picker("Room", selection: roomBinding) {
+                Text("None").tag(String?.none)
+                ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Picker("Assignee", selection: $task.agentID) {
+                Text("None").tag(String?.none)
+                ForEach(agents) { Text($0.name).tag(Optional($0.id)) }
+            }
+            Picker("Status", selection: $task.status) {
+                ForEach(ProjectTask.Status.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+    }
+
+    /// Changing the room drops an assignee who is not in the new one.
+    private var roomBinding: Binding<String?> {
+        Binding(get: { task.roomID }, set: { room in
+            task.roomID = room
+            if let agent = task.agentID, !agents.contains(where: { $0.id == agent }) { task.agentID = nil }
+        })
+    }
+
+    private func save() {
+        task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try store.saveProjectTask(task, project: projectPath, creating: draft.creating)
+            onSaved()
+            dismiss()
+        } catch {
+            self.error = "Could not save the task: \(error.localizedDescription)"
+        }
     }
 }

@@ -115,7 +115,13 @@ extension SessionStore {
     func relaunchProblem(_ agent: RoomAgent, project: String) -> String? {
         if rooms[project]?.isPaused(agent) == true { return "The agent or its room is paused: resume it first" }
         if role(id: agent.roleID) == nil { return "The role “\(agent.roleID)” no longer exists" }
-        return (AgentCatalog.preset(id: agent.presetID) ?? AgentCatalog.defaultPreset).problem
+        let preset = AgentCatalog.preset(id: agent.presetID) ?? AgentCatalog.defaultPreset
+        // A local agent with its own recorded model is not blocked by the empty global local
+        // model: the “choose a model” gate of preset.problem applies only when the agent has
+        // none. The executable check always applies, so preset.problem stays for the rest.
+        let hasOwnModel = !(agent.model?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        if preset.usesLocalModel, hasOwnModel, AgentCatalog.isInstalled(preset.executable) { return nil }
+        return preset.problem
     }
 
     /// Starts a closed agent again in a new session, with the same role, model and room rules.

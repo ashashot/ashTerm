@@ -13,7 +13,7 @@ struct SessionSidebar: View {
             if showHistory { HistorySections() }
         }
         .listStyle(.sidebar)
-        .searchable(text: $store.historySearch, placement: .sidebar, prompt: showHistory ? "Search history" : "Search projects")
+        .searchable(text: $store.historySearch, placement: .sidebar, prompt: showHistory ? "Search history" : "Search")
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Button {

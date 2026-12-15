@@ -18,13 +18,19 @@ struct ProjectsSection: View {
                     Text("Nothing found").foregroundStyle(.secondary)
                 }
             } header: {
-                HStack {
-                    Text("Projects · \(store.projects.reduce(0) { $0 + $1.projectCount })")
+                let count = store.projects.reduce(0) { $0 + $1.projectCount }
+                HStack(spacing: DesignTokens.Spacing.xs) {
+                    Text("Projects")
+                        .help("\(count) projects in the projects folder")
                     Spacer()
                     Button("Refresh", systemImage: "arrow.clockwise") { store.reloadProjects() }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .help("Rescan the projects folder")
+                    Button("New Project…", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("New project (⇧⌘N)")
                 }
             }
         }
@@ -80,9 +86,7 @@ private struct ProjectTreeRow: View {
             if let room, !room.agents.isEmpty {
                 DisclosureGroup(isExpanded: $isExpanded) {
                     ForEach(room.rooms) { group in
-                        if room.rooms.count > 1 {
-                            Text(group.name).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                        }
+                        RoomHeaderRow(name: group.name, agentCount: room.agents(in: group.id).count)
                         ForEach(room.agents(in: group.id)) { agent in
                             RoomAgentSidebarRow(agent: agent, projectPath: node.path)
                         }
@@ -129,6 +133,43 @@ private struct ProjectTreeRow: View {
     }
 }
 
+/// A room's name over its agents, as in docs/mockups/31-session.png.
+private struct RoomHeaderRow: View {
+    let name: String
+    let agentCount: Int
+
+    var body: some View {
+        HStack {
+            Text(name)
+                .font(.system(size: DesignTokens.TextSize.metadata, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "person.2")
+                .font(.system(size: DesignTokens.TextSize.caption))
+                .foregroundStyle(.secondary)
+        }
+        .selectionDisabled()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Room \(name), \(agentCount) agents")
+    }
+}
+
+/// The role's symbol on a quiet rounded square: the leading mark of an agent row.
+struct RoleTile: View {
+    let symbol: String
+    var size: CGFloat = 28
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .medium))
+            .foregroundStyle(.primary)
+            .frame(width: size, height: size)
+            .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: DesignTokens.Radius.badge + 1))
+            .accessibilityHidden(true)
+    }
+}
+
 /// One agent of the project room under the project row: status and quick controls.
 private struct RoomAgentSidebarRow: View {
     let agent: RoomAgent
@@ -145,26 +186,29 @@ private struct RoomAgentSidebarRow: View {
                 store.relaunch(agent, project: projectPath)
             }
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: store.role(id: agent.roleID)?.icon ?? "cpu")
-                    .foregroundStyle(.purple)
-                    .frame(width: 14)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(agent.name).lineLimit(1)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+            let activity = store.activity(of: agent)
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                RoleTile(symbol: store.role(id: agent.roleID)?.icon ?? "cpu")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.name)
+                        .font(.system(size: DesignTokens.TextSize.control, weight: .semibold))
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                    StatusLabel(style: DesignTokens.StatusStyle(activity), emphasized: activity == .needsAttention)
+                        .font(.system(size: DesignTokens.TextSize.caption))
+                        .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
-                RoomStatusBadge(activity: store.activity(of: agent))
+                Spacer(minLength: 0)
             }
+            .frame(minHeight: DesignTokens.Spacing.sidebarRowWithSubtitle - DesignTokens.Spacing.xs)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(session != nil ? "Show the agent's session"
-              : problem.map { "The agent's session is closed. \($0)." }
-              ?? "The agent's session is closed: click to start a new session with the same role")
+        .help("\(agent.name) · \(subtitle)\n"
+              + (session != nil ? "Show the agent's session"
+                 : problem.map { "The agent's session is closed. \($0)." }
+                 ?? "The agent's session is closed: click to start a new session with the same role"))
+        .accessibilityElement(children: .combine)
         .contextMenu { agentMenu }
     }
 
@@ -209,25 +253,30 @@ private struct ProjectLabel: View {
     let roomCount: Int
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: markers.isClaudeProject ? "sparkles" : markers.contains(.otherAgents) ? "cpu" : "shippingbox")
-                .foregroundStyle(markers.isClaudeProject ? Color.purple : Color.secondary)
-                .frame(width: 16)
+        HStack(spacing: DesignTokens.Spacing.xs) {
+            Image(systemName: "folder.fill")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 18)
+                .help(markers.isClaudeProject ? "Claude Code project" : markers.contains(.otherAgents) ? "Agents project" : "Project")
             VStack(alignment: .leading, spacing: 1) {
-                Text(node.name).lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                Text(node.name)
+                    .font(.system(size: DesignTokens.TextSize.body, weight: .semibold))
                     .lineLimit(1)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: DesignTokens.TextSize.caption))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 4)
             if roomCount > 0 {
                 HStack(spacing: 2) {
-                    Image(systemName: "person.2.fill")
+                    Image(systemName: "person.2")
                     Text(String(roomCount))
                 }
-                .font(.caption2)
-                .foregroundStyle(.purple)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .help("Agents in the room: \(roomCount)")
             }
             if isOpen {

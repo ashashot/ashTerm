@@ -19,9 +19,20 @@ struct SessionSidebar: View {
                 Button {
                     store.newSessionFromCurrent()
                 } label: {
-                    Label("New Session", systemImage: "plus")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: DesignTokens.Spacing.xs) {
+                        Image(systemName: "plus")
+                        Text("New session")
+                        Spacer(minLength: 4)
+                        Text("⌘T").foregroundStyle(.secondary)
+                    }
+                    .font(.system(size: DesignTokens.TextSize.control, weight: .medium))
+                    .padding(.horizontal, DesignTokens.Spacing.sm)
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                    .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(.separator))
+                    .contentShape(Rectangle())
                 }
+                .help("Open a new shell session (⌘T)")
                 if showHistory {
                     Button("Clear History", systemImage: "trash") {
                         store.isConfirmingClearHistory = true
@@ -32,8 +43,8 @@ struct SessionSidebar: View {
                 }
             }
             .buttonStyle(.borderless)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.sm)
         }
     }
 }

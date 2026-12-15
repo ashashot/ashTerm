@@ -268,8 +268,19 @@ enum AgentCatalog {
         let home = NSHomeDirectory()
         var directories = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
         directories += ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
-                        "\(home)/.bun/bin", "\(home)/.volta/bin"]
+                        "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/Library/pnpm", "\(home)/.asdf/shims",
+                        "\(home)/.local/share/fnm/aliases/default/bin"]
+        // npm packages installed under nvm (Gemini CLI, Codex) live in a folder per Node
+        // version, which only the shell's nvm setup puts on PATH: newest version first.
+        directories += nodeVersionDirectories("\(home)/.nvm/versions/node")
         return directories.map { "\($0)/\(executable)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    private static func nodeVersionDirectories(_ root: String) -> [String] {
+        let versions = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+        return versions
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            .map { "\(root)/\($0)/bin" }
     }
 }
 

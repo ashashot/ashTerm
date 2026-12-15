@@ -87,3 +87,43 @@ import Testing
         #expect(decoded == ["path": "/api/echo", "body": "{\"x\":1}"])
     }
 }
+
+@Suite struct RemoteAudioTests {
+    private let header = Data([0, 0, 0, 16]) + Data("ftypM4A ".utf8) + Data(count: 4)
+
+    @Test func validatesBeforeWriting() {
+        let store = RemoteAudio()
+        #expect(throws: RemoteAudio.Failure.invalidEncoding) { try store.save("?") }
+        #expect(throws: RemoteAudio.Failure.invalidEncoding) { try store.save("") }
+        #expect(throws: RemoteAudio.Failure.unsupported) { try store.save(Data(count: 42).base64EncodedString()) }
+        let large = Data(count: RemoteAudio.maxBytes + 1)
+        #expect(throws: RemoteAudio.Failure.tooLarge) { try store.save(large.base64EncodedString()) }
+    }
+
+    @Test func transfersMaximumRecordingAndExpiresOnlyOldFiles() throws {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = RemoteAudio(directory: dir)
+        let data = header + Data(repeating: 255, count: RemoteAudio.maxBytes - header.count)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let body = try encoder.encode(["id": "session", "audio": data.base64EncodedString()])
+        #expect(body.count <= HTTPRequest.maxBodyBytes)
+        let request = HTTPRequest(method: "POST", path: "/api/session/input", body: body)
+        let audio = try #require(request.decode([String: String].self)?["audio"])
+        let file = try store.save(audio)
+        #expect(file.deletingLastPathComponent().path == dir.path)
+        #expect(file.pathExtension == "m4a")
+        #expect(try Data(contentsOf: file) == data)
+        let permissions = try FileManager.default.attributesOfItem(atPath: dir.path)
+        #expect(permissions[.posixPermissions] as? Int == 0o700)
+        try store.removeExpired()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        try store.removeExpired(now: Date().addingTimeInterval(8 * 86400))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func quotesTerminalPath() {
+        #expect(RemoteAudio.quotedPath(URL(filePath: "/a b/c'd")) == "'/a b/c'\\''d'")
+    }
+}

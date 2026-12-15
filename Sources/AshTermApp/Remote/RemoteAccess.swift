@@ -82,6 +82,8 @@ final class RemoteAccess {
             let name = Host.current().localizedName ?? "ashTerm"
             try server.start(port: port, serviceName: "ashTerm on \(name)")
             self.server = server
+            do { try RemoteAudio().removeExpired() }
+            catch { NSLog("Could not clean up remote recordings: %@", error.localizedDescription) }
         } catch {
             state = .failed(error.localizedDescription)
         }
@@ -312,13 +314,14 @@ struct RemoteAPI {
         let project: String
         /// Empty for everybody, `room:<id>` or `agent:<id>`, as in the desktop chat.
         let to: String
-        let text: String
+        let text: String?
+        let audio: String?
     }
 
     func send(_ request: SendRequest?) -> HTTPResponse {
         guard let request, let roster = store.rooms[request.project] else { return .error(400, "bad request") }
-        let text = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return .error(400, "empty message") }
+        var text = (request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || request.audio != nil else { return .error(400, "empty message") }
         let recipients: [RoomAgent] = if request.to.hasPrefix("agent:") {
             roster.agents.filter { "agent:" + $0.id == request.to }
         } else if request.to.hasPrefix("room:") {
@@ -327,6 +330,12 @@ struct RemoteAPI {
             roster.agents
         }
         guard !recipients.isEmpty else { return .error(400, "nobody to send to") }
+        if let audio = request.audio {
+            do {
+                let path = try RemoteAudio().save(audio).path
+                text += (text.isEmpty ? "" : "\n") + "Voice recording: " + path
+            } catch { return audioError(error) }
+        }
         store.sendFromUser(text, to: recipients, project: request.project)
         if let error = store.roomError { return .error(409, error) }
         return chat(project: request.project)
@@ -370,6 +379,16 @@ struct RemoteAPI {
         let text: String?
         /// A named key: enter, esc, up, down, left, right, tab, ctrl-c, y, n, 1–9.
         let key: String?
+        let audio: String?
+    }
+
+    private func audioError(_ error: Error) -> HTTPResponse {
+        switch error {
+        case RemoteAudio.Failure.invalidEncoding: .error(400, "Invalid recording data")
+        case RemoteAudio.Failure.tooLarge: .error(413, "Recording exceeds 700 KiB")
+        case RemoteAudio.Failure.unsupported: .error(415, "Expected an M4A recording")
+        default: .error(500, "Could not save the recording on the Mac")
+        }
     }
 
     static func keys(named name: String) -> String? {
@@ -394,7 +413,14 @@ struct RemoteAPI {
             return .error(404, "session closed")
         }
         guard !session.isFrozen else { return .error(409, "The session is paused") }
-        if let text = request.text, !text.isEmpty {
+        if let audio = request.audio {
+            guard request.key == nil else { return .error(400, "Cannot send a key with audio") }
+            do {
+                let path = RemoteAudio.quotedPath(try RemoteAudio().save(audio))
+                let caption = request.text ?? ""
+                session.press(caption.isEmpty ? path : caption + " " + path)
+            } catch { return audioError(error) }
+        } else if let text = request.text, !text.isEmpty {
             session.submit(text)
         } else if let name = request.key, let keys = Self.keys(named: name) {
             session.press(keys)

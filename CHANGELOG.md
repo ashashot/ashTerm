@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `team`, `inbox`, `msg`, `vote`, `status`).
 - Open-source packaging: MIT license, README (EN/RU), CONTRIBUTING, Code of Conduct,
   security policy, and issue / pull-request templates.
+- First-run onboarding: three screens that introduce sessions, agent rooms, and
+  starting a project (skippable).
 
 ### Notes
 

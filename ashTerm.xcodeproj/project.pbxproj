@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1E5C0010000000000000002 /* RemoteAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E5C0010000000000000001 /* RemoteAccess.swift */; };
+		A1E5C0010000000000000004 /* RemoteSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E5C0010000000000000003 /* RemoteSettingsView.swift */; };
+		A1E5C0010000000000000006 /* RemoteWebApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E5C0010000000000000005 /* RemoteWebApp.swift */; };
 		02256658C36E4FA4A813EA19 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197637F4BCEB5C5E1468ABB0 /* SettingsView.swift */; };
 		149D1DA9E2CE27DA4681B505 /* PaneLayoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45E926AED909F2A2BE028C1F /* PaneLayoutView.swift */; };
 		162551DA373956A912622112 /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF86BE4719C06AA488AA8D0E /* TerminalSession.swift */; };
@@ -58,6 +61,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A1E5C0010000000000000001 /* RemoteAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAccess.swift; sourceTree = "<group>"; };
+		A1E5C0010000000000000003 /* RemoteSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSettingsView.swift; sourceTree = "<group>"; };
+		A1E5C0010000000000000005 /* RemoteWebApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteWebApp.swift; sourceTree = "<group>"; };
 		03EE0E33E518BB7346F712C4 /* LaunchSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchSheets.swift; sourceTree = "<group>"; };
 		183A31652B8CF365DCBD1E61 /* MenuBarContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarContent.swift; sourceTree = "<group>"; };
 		197637F4BCEB5C5E1468ABB0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -118,6 +124,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A1E5C0010000000000000007 /* Remote */ = {
+			isa = PBXGroup;
+			children = (
+				A1E5C0010000000000000001 /* RemoteAccess.swift */,
+				A1E5C0010000000000000003 /* RemoteSettingsView.swift */,
+				A1E5C0010000000000000005 /* RemoteWebApp.swift */,
+			);
+			path = Remote;
+			sourceTree = "<group>";
+		};
 		1811DC0FDBD2429AD58216BF /* Views */ = {
 			isa = PBXGroup;
 			children = (
@@ -194,6 +210,7 @@
 				F9A7049DB07E675B3035F606 /* AshTermApp.swift */,
 				2149A65A4B43A90A42DA54E7 /* Agents */,
 				B00C1E0000000000000000C3 /* Design */,
+				A1E5C0010000000000000007 /* Remote */,
 				E16B6ED11102200972D95207 /* Sessions */,
 				7F0EAB9F1382FBC5F235F8DD /* Terminal */,
 				1811DC0FDBD2429AD58216BF /* Views */,
@@ -399,6 +416,9 @@
 				690B0F3E567F88601739DD0B /* RoleGenerator.swift in Sources */,
 				9AAA53420A2DCF54D65692F1 /* SessionInspector.swift in Sources */,
 				B88B2F36227BD4EAC34059AC /* SessionMonitor.swift in Sources */,
+				A1E5C0010000000000000002 /* RemoteAccess.swift in Sources */,
+				A1E5C0010000000000000004 /* RemoteSettingsView.swift in Sources */,
+				A1E5C0010000000000000006 /* RemoteWebApp.swift in Sources */,
 				FF8BB36CFD60E73C65B97532 /* SessionSidebar.swift in Sources */,
 				D9F4D0470B1554E1A6CCC47F /* SessionStatusBar.swift in Sources */,
 				A407A361191045BAA20A3188 /* SessionStore.swift in Sources */,

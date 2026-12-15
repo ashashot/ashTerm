@@ -176,6 +176,7 @@ final class SessionStore {
         newSession(command: initialCommand)
         startMonitoring()
         startControlServer()
+        RemoteAccess.shared.attach(self)
         reloadProjects()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadProjects() }
@@ -614,6 +615,7 @@ final class SessionStore {
 
     func stopControlServer() {
         controlServer?.stop()
+        RemoteAccess.shared.stop()
     }
 
     /// Requests from the `ashterm` CLI running inside a session.

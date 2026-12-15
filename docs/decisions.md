@@ -103,3 +103,25 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 1. *Full restore — relaunch every agent together with its session at startup*: continuity without a click, but it spends the user's quota without asking and fights the pause button and the approvals queue; rejected — the user asked for the dead entries to be gone, and the bulk buttons cover the need.
 2. *Keep restore but collapse closed agents in the sidebar*: hides the roster instead of fixing it; the room would vanish from the sidebar until revived, and the dead sessions would still be there.
 3. *Per-agent relaunch only, no bulk*: what exists today; the user called it inconvenient for a whole team after a restart.
+
+## 2026-12-15 — Phone remote, stage 1: local network
+
+**Decision.** ashTerm serves a phone app and a JSON API itself, on the local network, off by default (Settings → Remote). The phone app is a web app (PWA) the Mac serves; added to the home screen it opens full screen like a native app.
+
+**Why.** The user wants to follow and steer agents from the phone: read and write project chats, answer approvals, look at sessions. A page served by the app works on any phone today, needs no App Store, no build of a second app and no account; the API it uses is the same one a native iOS app would use later.
+
+**Contract.**
+
+- `HTTPServer` (AshCore, `Remote/`): Network.framework listener on every interface, default port 47321, Bonjour `_ashterm._tcp`; one request per connection, bodies up to 1 MB.
+- Pairing: a 256-bit token, made once and kept in preferences. The QR code in Settings encodes `http://<mac>.local:<port>/#token=…`; the fragment never reaches a server or a log, the page moves it to its storage. Every `/api/*` call sends `Authorization: Bearer`. Ten wrong tokens from one address lock it out for ten minutes. *Unpair All Phones* makes a new token.
+- API: `GET /api/state` (projects with rooms and agents, approvals, sessions), `GET|POST /api/chat`, `POST /api/approval`, `GET /api/session` (screen text), `POST /api/session/input`.
+- Typing into sessions is a separate switch, off by default: it gives the phone the power of the keyboard. Without it the phone chats and answers approvals only.
+- The phone polls (2.5 s, 1 s on a session screen). Polling works the same through any tunnel or VPN, which matters for stage 2.
+
+**Stage 2: from the internet.** Not built yet. The simplest safe path is a VPN such as Tailscale: the Mac's 100.x address already appears in the pairing list and traffic is encrypted end to end, with no port opened to the internet. A relay of our own (Mac connects out, phone connects to the relay, end-to-end encryption with a key from the QR code) is the alternative if a VPN is too much for users.
+
+**Alternatives considered.**
+
+1. *Native iOS app first*: better notifications and feel, but a second app to build, sign and install before anything works. Kept for later on the same API.
+2. *HTTPS with a self-signed certificate*: phones warn on every visit and refuse to install such a page as an app. Plain HTTP with a token is accepted for a trusted LAN; outside the LAN, a VPN carries the encryption.
+3. *Server-sent events or WebSockets*: fewer requests, but more code on both ends and fragile through proxies; polling is enough at this scale.

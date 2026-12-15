@@ -14,6 +14,8 @@ struct SettingsView: View {
                 .tabItem { Label("Roles", systemImage: "person.2") }
             HistorySettings()
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            RemoteSettingsView()
+                .tabItem { Label("Remote", systemImage: "iphone") }
         }
         .frame(width: 540)
     }

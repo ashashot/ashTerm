@@ -270,6 +270,18 @@ final class SessionStore {
         return selected.summary.jobs.isEmpty
     }
 
+    /// Quick launches and saved room agents skip the launch form and its warning.
+    func confirmFullAccess(for preset: AgentPreset, in directory: String) -> Bool {
+        guard let warning = preset.fullAccessWarning else { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Launch Codex with full access?"
+        alert.informativeText = "\(warning)\n\nFolder: \(directory)"
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
+        alert.addButton(withTitle: "Launch with Full Access")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     /// One-click start: in the active session when it is free, otherwise in a new one.
     /// With no folder given and the session in the home folder, an agent would see everything,
     /// and that is rarely meant, so the launch sheet asks where instead.
@@ -279,6 +291,7 @@ final class SessionStore {
             launchPresetID = preset.id
             presentedSheet = .launchAgent
         } else {
+            guard confirmFullAccess(for: preset, in: directory ?? currentDirectory) else { return }
             launch(preset, in: directory, inCurrentSession: canRunInActiveSession)
         }
     }

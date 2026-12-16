@@ -28,7 +28,7 @@ struct AddAgentSheet: View {
     private var role: AgentRole { store.role(id: roleID) ?? RoleCatalog.builtin[0] }
     private var preset: AgentPreset { AgentCatalog.preset(id: presetID) ?? AgentCatalog.defaultPreset }
 
-    private let roomPresets = ["claude", "claude-skip-permissions", "claude-local", "codex", "codex-local", "gemini", "antigravity"]
+    private let roomPresets = ["claude", "claude-skip-permissions", "claude-local", "codex", "codex-full-access", "codex-local", "gemini", "antigravity"]
         .compactMap { AgentCatalog.preset(id: $0) }
 
     private var isClaude: Bool { preset.executable == "claude" }

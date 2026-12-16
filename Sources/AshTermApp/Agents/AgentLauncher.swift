@@ -33,6 +33,13 @@ struct AgentPreset: Identifiable, Hashable {
     /// Shown when the executable is not found.
     var installHint: String = "npm i -g @anthropic-ai/claude-code"
 
+    var usesCodexFullAccess: Bool { id == "codex-full-access" }
+
+    var fullAccessWarning: String? {
+        guard usesCodexFullAccess else { return nil }
+        return "Codex can run commands without approval or sandboxing and change files outside this project. Use only in an isolated environment."
+    }
+
     /// - Parameters:
     ///   - model: the model to run on ("sonnet", …); for local-model presets it wins over the
     ///     global local model for this one command when non-empty.
@@ -255,6 +262,9 @@ enum AgentCatalog {
         AgentPreset(id: "claude-local-continue", title: "Claude Code — local model, continue", family: .local,
                     executable: "claude", command: "claude --continue", acceptsPrompt: false, usesLocalModel: true),
         AgentPreset(id: "codex", title: "Codex", family: .openAI, executable: "codex", command: "codex",
+                    installHint: "npm i -g @openai/codex"),
+        AgentPreset(id: "codex-full-access", title: "Codex — Full Access", family: .openAI,
+                    executable: "codex", command: "codex --dangerously-bypass-approvals-and-sandbox",
                     installHint: "npm i -g @openai/codex"),
         AgentPreset(id: "codex-resume", title: "Codex — continue the last conversation", family: .openAI,
                     executable: "codex", command: "codex resume --last", acceptsPrompt: false,

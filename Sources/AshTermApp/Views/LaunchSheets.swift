@@ -206,6 +206,12 @@ struct AgentPresetOptions: View {
         if preset.usesLocalModel {
             LocalModelField()
         }
+        if let warning = preset.fullAccessWarning {
+            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         // `model` is observed so the warning goes away as soon as one is picked.
         if let problem = preset.problem {
             Label(problem, systemImage: "exclamationmark.triangle")

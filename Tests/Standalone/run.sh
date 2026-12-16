@@ -46,3 +46,13 @@ sed -n '/^enum TaskMeter {/,/^}/p' Sources/AshTermApp/Sessions/SessionStore.swif
 run_check TaskMeter
 { echo 'import Foundation'; sed -n '/VoiceTaskDraft begin/,/VoiceTaskDraft end/p' "$views/ProjectsSection.swift"; } > "$tmp/source.swift"
 run_check VoiceTaskDraft
+
+agents=Sources/AshTermApp/Agents
+{
+    sed -n '1,/^enum LocalModels {/ { /^enum LocalModels {/!p; }' "$agents/AgentLauncher.swift"
+    sed -n '/^enum AgentInstructions {/,/^}/p; /^enum AgentCatalog {/,/^}/p; /^enum Shell {/,/^}/p' "$agents/AgentLauncher.swift"
+    sed -n '/^enum RoleLauncher {/,/\/\/\/ Writes the instructions/p' "$agents/RoleLauncher.swift"
+    echo '}'
+} > "$tmp/source.swift"
+run_check AgentLaunch -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a" \
+    -framework AudioToolbox -framework CoreAudio -lcompression -Xlinker -dead_strip

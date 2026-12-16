@@ -23,7 +23,9 @@ enum RoleLauncher {
     /// What a room agent needs on its command line so it can use the mail.
     static func roomArguments(for preset: AgentPreset) throws -> String {
         switch preset.executable {
-        case "codex": codexArguments
+        case "codex":
+            // Keep mail tied to this session, without imposing the workspace profile on Full Access.
+            preset.usesCodexFullAccess ? "--no-daemon" : codexArguments
         case "gemini": try geminiArguments()
         case "agy": antigravityArguments
         default: claudeArguments

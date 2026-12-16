@@ -180,6 +180,10 @@ extension SessionStore {
         var isFolder: ObjCBool = false
         let missing = !FileManager.default.fileExists(atPath: directory, isDirectory: &isFolder) || !isFolder.boolValue
         if missing { directory = project }
+        guard confirmFullAccess(for: preset, in: directory) else {
+            roomError = "Full access launch cancelled."
+            return nil
+        }
         do {
             let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: agent.name,
                                                           roomName: roster?.room(of: agent)?.name ?? Room.main.name)

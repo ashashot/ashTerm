@@ -1,5 +1,6 @@
 import AppKit
 import AshCore
+import CryptoKit
 import SwiftUI
 
 /// A new agent for a room of a project: its role, model and first task.
@@ -411,8 +412,10 @@ struct RoomTaskSheet: View {
 // MARK: ProjectMemory begin (storage is self-contained: Tests/Standalone/ProjectMemoryTests.swift compiles this block alone)
 
 /// What the team has settled on for a project: decisions, requirements, problems and results.
-/// Kept in `.ashterm/memory.json` of the project, replaced atomically under a file lock.
+/// Kept outside the project, in Application Support/ashTerm/project-memory/<SHA256 of the project path>/,
+/// so private notes can never be committed. The file is replaced atomically under a file lock.
 /// An entry reaches agents (`context`) only after the user marks it as shared.
+/// Every call takes the storage `root`, so tests can use a temporary one.
 struct ProjectMemory {
     enum Kind: String, Codable, CaseIterable, Identifiable {
         case decision, requirement, problem, result
@@ -458,34 +461,46 @@ struct ProjectMemory {
 
     // MARK: Storage
 
-    static func directory(for project: String) -> URL {
-        URL(fileURLWithPath: project).appendingPathComponent(".ashterm")
+    /// Application Support/ashTerm/project-memory
+    static var defaultRoot: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ashTerm", isDirectory: true)
+            .appendingPathComponent("project-memory", isDirectory: true)
     }
 
-    static func url(for project: String) -> URL {
-        directory(for: project).appendingPathComponent("memory.json")
+    /// One folder per project, named by the SHA-256 of the project's standardized path.
+    static func directory(for project: String, root: URL = defaultRoot) -> URL {
+        let path = URL(fileURLWithPath: project).standardizedFileURL.path
+        let name = SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
+        return root.appendingPathComponent(name, isDirectory: true)
+    }
+
+    static func url(for project: String, root: URL = defaultRoot) -> URL {
+        directory(for: project, root: root).appendingPathComponent("memory.json")
     }
 
     /// Entries oldest first. A missing file is an empty memory; a damaged one throws, so it is never overwritten.
-    static func load(project: String) throws -> [Entry] {
-        guard FileManager.default.fileExists(atPath: url(for: project).path) else { return [] }
-        guard let data = try? Data(contentsOf: url(for: project)),
+    static func load(project: String, root: URL = defaultRoot) throws -> [Entry] {
+        let url = url(for: project, root: root)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        guard let data = try? Data(contentsOf: url),
               let entries = try? decoder.decode([Entry].self, from: data) else { throw Failure.unreadable }
         return entries
     }
 
     @discardableResult
-    static func add(project: String, kind: Kind, text: String, shared: Bool = false, now: Date = Date()) throws -> Entry {
+    static func add(project: String, root: URL = defaultRoot, kind: Kind, text: String,
+                    shared: Bool = false, now: Date = Date()) throws -> Entry {
         let text = try clean(text)
         let entry = Entry(id: UUID().uuidString, kind: kind, text: text, createdAt: now, updatedAt: now, isShared: shared)
-        try change(project: project) { $0.append(entry) }
+        try change(project: project, root: root) { $0.append(entry) }
         return entry
     }
 
-    static func edit(project: String, id: String, kind: Kind? = nil, text: String? = nil,
+    static func edit(project: String, root: URL = defaultRoot, id: String, kind: Kind? = nil, text: String? = nil,
                      shared: Bool? = nil, now: Date = Date()) throws {
         let text = try text.map(clean)
-        try change(project: project) { entries in
+        try change(project: project, root: root) { entries in
             guard let index = entries.firstIndex(where: { $0.id == id }) else { throw Failure.missing }
             if let kind { entries[index].kind = kind }
             if let text { entries[index].text = text }
@@ -494,8 +509,8 @@ struct ProjectMemory {
         }
     }
 
-    static func remove(project: String, id: String) throws {
-        try change(project: project) { entries in
+    static func remove(project: String, root: URL = defaultRoot, id: String) throws {
+        try change(project: project, root: root) { entries in
             guard entries.contains(where: { $0.id == id }) else { throw Failure.missing }
             entries.removeAll { $0.id == id }
         }
@@ -505,8 +520,8 @@ struct ProjectMemory {
 
     /// The entries the user chose to share, newest first, as plain text of at most `contextLimit`
     /// characters. Empty when nothing is shared or the memory cannot be read.
-    static func context(project: String) -> String {
-        guard let entries = try? load(project: project) else { return "" }
+    static func context(project: String, root: URL = defaultRoot) -> String {
+        guard let entries = try? load(project: project, root: root) else { return "" }
         return context(of: entries)
     }
 
@@ -534,16 +549,18 @@ struct ProjectMemory {
     }
 
     /// Reads, changes and writes under an exclusive lock, so two processes cannot lose each other's changes.
-    private static func change(project: String, _ body: (inout [Entry]) throws -> Void) throws {
-        try FileManager.default.createDirectory(at: directory(for: project), withIntermediateDirectories: true)
-        let lock = open(directory(for: project).appendingPathComponent("memory.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+    private static func change(project: String, root: URL, _ body: (inout [Entry]) throws -> Void) throws {
+        let directory = directory(for: project, root: root)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let lock = open(directory.appendingPathComponent("memory.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0 else { throw CocoaError(.fileWriteUnknown) }
         defer { close(lock) }
         guard flock(lock, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
         defer { flock(lock, LOCK_UN) }
-        var entries = try load(project: project)
+        var entries = try load(project: project, root: root)
         try body(&entries)
-        try encoder.encode(entries).write(to: url(for: project), options: .atomic)
+        try encoder.encode(entries).write(to: url(for: project, root: root), options: .atomic)
     }
 
     private static var encoder: JSONEncoder {

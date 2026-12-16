@@ -2,13 +2,14 @@ import Foundation
 
 // Standalone check for ProjectMemory (the app target cannot be imported by the test target).
 // Run from the repository root:
-//   { echo "import Foundation"; sed -n "/ProjectMemory begin/,/ProjectMemory end/p" Sources/AshTermApp/Views/ProjectRoomSheet.swift; } > /tmp/memory.swift
+//   { printf "import Foundation\nimport CryptoKit\n"; sed -n "/ProjectMemory begin/,/ProjectMemory end/p" Sources/AshTermApp/Views/ProjectRoomSheet.swift; } > /tmp/memory.swift
 //   swiftc -parse-as-library /tmp/memory.swift Tests/Standalone/ProjectMemoryTests.swift -o /tmp/memory-check && /tmp/memory-check
 
+/// A temporary storage root: tests never touch the user's real Application Support.
+let root = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-memory-\(UUID().uuidString)")
+
 func tempProject() -> String {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-memory-\(UUID().uuidString)")
-    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url.path
+    "/tmp/ashterm-fake-project-\(UUID().uuidString)"
 }
 
 @main struct Check {
@@ -23,36 +24,36 @@ func tempProject() -> String {
     }
 
     static func main() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
         let project = tempProject()
-        defer { try? FileManager.default.removeItem(atPath: project) }
+        
+        expect((try ProjectMemory.load(project: project, root: root)).isEmpty, "a new project has an empty memory")
+        expect(ProjectMemory.context(project: project, root: root) == "", "and no context")
 
-        expect((try ProjectMemory.load(project: project)).isEmpty, "a new project has an empty memory")
-        expect(ProjectMemory.context(project: project) == "", "and no context")
-
-        let a = try ProjectMemory.add(project: project, kind: .decision, text: "  Use SQLite  ", now: Date(timeIntervalSince1970: 100))
-        let b = try ProjectMemory.add(project: project, kind: .problem, text: "Build is slow\non CI", now: Date(timeIntervalSince1970: 200))
-        let loaded = try ProjectMemory.load(project: project)
+        let a = try ProjectMemory.add(project: project, root: root, kind: .decision, text: "  Use SQLite  ", now: Date(timeIntervalSince1970: 100))
+        let b = try ProjectMemory.add(project: project, root: root, kind: .problem, text: "Build is slow\non CI", now: Date(timeIntervalSince1970: 200))
+        let loaded = try ProjectMemory.load(project: project, root: root)
         expect(loaded.map(\.text) == ["Use SQLite", "Build is slow\non CI"], "entries survive a reload, trimmed")
         expect(loaded.allSatisfy { !$0.isShared }, "new entries are private")
-        expect(ProjectMemory.context(project: project) == "", "nothing is shared by itself")
+        expect(ProjectMemory.context(project: project, root: root) == "", "nothing is shared by itself")
 
-        try ProjectMemory.edit(project: project, id: a.id, shared: true, now: Date(timeIntervalSince1970: 300))
-        try ProjectMemory.edit(project: project, id: b.id, text: "Build is slow on CI", shared: true, now: Date(timeIntervalSince1970: 250))
-        expect(ProjectMemory.context(project: project) == "Project memory:\n- Decision: Use SQLite\n- Problem: Build is slow on CI",
+        try ProjectMemory.edit(project: project, root: root, id: a.id, shared: true, now: Date(timeIntervalSince1970: 300))
+        try ProjectMemory.edit(project: project, root: root, id: b.id, text: "Build is slow on CI", shared: true, now: Date(timeIntervalSince1970: 250))
+        expect(ProjectMemory.context(project: project, root: root) == "Project memory:\n- Decision: Use SQLite\n- Problem: Build is slow on CI",
                "only shared entries, newest edit first, on single lines")
 
-        try ProjectMemory.edit(project: project, id: a.id, shared: false)
-        expect(!ProjectMemory.context(project: project).contains("SQLite"), "unsharing takes an entry out")
-        try ProjectMemory.edit(project: project, id: b.id, kind: .result)
-        expect(ProjectMemory.context(project: project).contains("Result: Build is slow"), "the type can change")
+        try ProjectMemory.edit(project: project, root: root, id: a.id, shared: false)
+        expect(!ProjectMemory.context(project: project, root: root).contains("SQLite"), "unsharing takes an entry out")
+        try ProjectMemory.edit(project: project, root: root, id: b.id, kind: .result)
+        expect(ProjectMemory.context(project: project, root: root).contains("Result: Build is slow"), "the type can change")
 
-        try ProjectMemory.remove(project: project, id: b.id)
-        expect((try ProjectMemory.load(project: project)).map(\.id) == [a.id], "removing deletes one entry")
+        try ProjectMemory.remove(project: project, root: root, id: b.id)
+        expect((try ProjectMemory.load(project: project, root: root)).map(\.id) == [a.id], "removing deletes one entry")
 
-        expect(throwsFailure(.emptyText) { try ProjectMemory.add(project: project, kind: .result, text: " \n ") }, "empty text is refused")
-        expect(throwsFailure(.emptyText) { try ProjectMemory.edit(project: project, id: a.id, text: "") }, "emptying an entry is refused")
-        expect(throwsFailure(.missing) { try ProjectMemory.edit(project: project, id: "nope", text: "x") }, "editing a missing entry fails")
-        expect(throwsFailure(.missing) { try ProjectMemory.remove(project: project, id: "nope") }, "removing a missing entry fails")
+        expect(throwsFailure(.emptyText) { try ProjectMemory.add(project: project, root: root, kind: .result, text: " \n ") }, "empty text is refused")
+        expect(throwsFailure(.emptyText) { try ProjectMemory.edit(project: project, root: root, id: a.id, text: "") }, "emptying an entry is refused")
+        expect(throwsFailure(.missing) { try ProjectMemory.edit(project: project, root: root, id: "nope", text: "x") }, "editing a missing entry fails")
+        expect(throwsFailure(.missing) { try ProjectMemory.remove(project: project, root: root, id: "nope") }, "removing a missing entry fails")
 
         // The limit.
         let many = (0..<50).map { i in
@@ -72,19 +73,29 @@ func tempProject() -> String {
                                                               updatedAt: Date(), isShared: false)]) == "", "private entries give an empty context")
 
         // A damaged file is reported and left alone.
-        try Data("{broken".utf8).write(to: ProjectMemory.url(for: project))
-        expect(throwsFailure(.unreadable) { _ = try ProjectMemory.load(project: project) }, "a damaged file is reported")
-        expect(throwsFailure(.unreadable) { try ProjectMemory.add(project: project, kind: .result, text: "x") }, "and not overwritten by a new entry")
-        expect((try? String(contentsOf: ProjectMemory.url(for: project), encoding: .utf8)) == "{broken", "the damaged file stays as it was")
-        expect(ProjectMemory.context(project: project) == "", "a damaged file gives an empty context")
+        try Data("{broken".utf8).write(to: ProjectMemory.url(for: project, root: root))
+        expect(throwsFailure(.unreadable) { _ = try ProjectMemory.load(project: project, root: root) }, "a damaged file is reported")
+        expect(throwsFailure(.unreadable) { try ProjectMemory.add(project: project, root: root, kind: .result, text: "x") }, "and not overwritten by a new entry")
+        expect((try? String(contentsOf: ProjectMemory.url(for: project, root: root), encoding: .utf8)) == "{broken", "the damaged file stays as it was")
+        expect(ProjectMemory.context(project: project, root: root) == "", "a damaged file gives an empty context")
 
         // Concurrent writers do not lose entries.
         let shared = tempProject()
-        defer { try? FileManager.default.removeItem(atPath: shared) }
-        DispatchQueue.concurrentPerform(iterations: 20) { i in
-            _ = try? ProjectMemory.add(project: shared, kind: .result, text: "entry \(i)")
+                DispatchQueue.concurrentPerform(iterations: 20) { i in
+            _ = try? ProjectMemory.add(project: shared, root: root, kind: .result, text: "entry \(i)")
         }
-        expect((try ProjectMemory.load(project: shared)).count == 20, "twenty concurrent adds all land")
+        expect((try ProjectMemory.load(project: shared, root: root)).count == 20, "twenty concurrent adds all land")
+
+        // Storage lives under the injected root, named by a hash, and never inside the project.
+        let dir = ProjectMemory.directory(for: project, root: root)
+        expect(dir.deletingLastPathComponent().path == root.path, "memory sits directly under the root")
+        expect(dir.lastPathComponent.count == 64 && dir.lastPathComponent.allSatisfy(\.isHexDigit), "in a folder named by a SHA-256")
+        expect(!FileManager.default.fileExists(atPath: project), "nothing is created inside the project")
+        expect(ProjectMemory.directory(for: project + "/", root: root) == dir, "a trailing slash names the same folder")
+        expect(ProjectMemory.directory(for: tempProject(), root: root) != dir, "another project gets another folder")
+        expect(ProjectMemory.defaultRoot.path.hasSuffix("Application Support/ashTerm/project-memory"), "the default root is in Application Support")
+        let mode = (try? FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions] as? Int) ?? 0
+        expect(mode == 0o700, "the folder is private to the user")
 
         if failures > 0 { print("\(failures) failed"); exit(1) }
         print("all passed")

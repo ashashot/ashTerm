@@ -65,6 +65,41 @@ enum API {
         let status: String?
     }
 
+    struct ProjectTask: Decodable, Identifiable, Equatable, Sendable {
+        struct Revision: Decodable, Equatable, Sendable {
+            let previousResult: String?
+            let request: String
+        }
+
+        let id: String
+        let title: String
+        let description: String
+        let status: String
+        let roomID: String?
+        let agentID: String?
+        let updatedAt: Date
+        let result: String?
+        let revisions: [Revision]?
+
+        var statusLabel: String {
+            switch status {
+            case "todo": "To Do"
+            case "inProgress": "In Progress"
+            case "blocked": "Blocked"
+            case "done": "Done"
+            default: status
+            }
+        }
+    }
+
+    struct NewTask: Encodable, Sendable {
+        let project: String
+        let title: String
+        let description: String
+        let roomID: String?
+        let agentID: String?
+    }
+
     struct Chat: Decodable, Sendable, Equatable {
         let project: String
         let messages: [Message]
@@ -148,6 +183,16 @@ struct APIClient: Sendable {
 
     func state() async throws -> API.State {
         try await get("/api/state")
+    }
+
+    func tasks(project: String) async throws -> [API.ProjectTask] {
+        try await get("/api/tasks", query: ["project": project])
+    }
+
+    func createTask(_ request: API.NewTask) async throws -> String {
+        struct Created: Decodable { let id: String }
+        let response: Created = try await post("/api/tasks", body: request)
+        return response.id
     }
 
     func chat(project: String) async throws -> API.Chat {

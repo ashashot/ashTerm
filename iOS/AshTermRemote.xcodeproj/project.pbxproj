@@ -17,6 +17,7 @@
 		6E6BF4AE978BFDC1934290F7 /* RemoteClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEDB040240038A21BEE058AD /* RemoteClientTests.swift */; };
 		A5361BEDA589C944D9A8C112 /* SessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */; };
 		A83FFA003F4A7DA06C6DBF84 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DCCB427D4D8D86868C3D690 /* ChatView.swift */; };
+		B933DAA221ED423099EDA3C8 /* ProjectTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0032CCC12347B194DD8890 /* ProjectTasksView.swift */; };
 		B422D0380DA8885CACBC391D /* VoiceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95FCD57EC2E3962A53C3886 /* VoiceViews.swift */; };
 		C74BD2536CB3EA7A9C355B85 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB91144A91BD35828510F489 /* API.swift */; };
 		CE81EA81C4C2A258A17D32A5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9E7A6734CF60435CEECCBA7C /* Assets.xcassets */; };
@@ -41,6 +42,7 @@
 		5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AshTermRemoteApp.swift; sourceTree = "<group>"; };
 		6B707B65EC7F7A095FB9F805 /* ashTerm Remote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "ashTerm Remote.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6DCCB427D4D8D86868C3D690 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		BF0032CCC12347B194DD8890 /* ProjectTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectTasksView.swift; sourceTree = "<group>"; };
 		7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsView.swift; sourceTree = "<group>"; };
 		85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AshTermRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E7A6734CF60435CEECCBA7C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 			children = (
 				2EB4121A7AE0A88C94A146F8 /* ApprovalsView.swift */,
 				6DCCB427D4D8D86868C3D690 /* ChatView.swift */,
+				BF0032CCC12347B194DD8890 /* ProjectTasksView.swift */,
 				4147D922834989EC2E26237D /* MacView.swift */,
 				FDB603E99139F0286D671E23 /* PairingView.swift */,
 				D54B12E3AA7FF1616A902326 /* ProjectsView.swift */,
@@ -215,6 +218,7 @@
 				D96EEAF7824AF55D1F0BE8C9 /* ApprovalsView.swift in Sources */,
 				13E6C81841D7E1F9B865539B /* AshTermRemoteApp.swift in Sources */,
 				A83FFA003F4A7DA06C6DBF84 /* ChatView.swift in Sources */,
+				B933DAA221ED423099EDA3C8 /* ProjectTasksView.swift in Sources */,
 				0C3D30C1BAAD2E91AFC48C3C /* MacView.swift in Sources */,
 				57AC47ECA9A84DAF9A1D60A8 /* Pairing.swift in Sources */,
 				1A6B5BCE5734E4C2C77D1BA4 /* PairingView.swift in Sources */,

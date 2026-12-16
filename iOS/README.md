@@ -8,6 +8,13 @@ It talks to the same JSON API as the web remote (`Sources/AshTermApp/Remote/Remo
 On the Mac: ashTerm → Settings → Remote, turn on phone access. In the app tap **Scan QR Code**, or paste the pairing link.
 The token is kept in the Keychain (this device only). If the Mac's token is regenerated, the app asks to pair again.
 
+## Project tasks
+
+Update both apps. In **Chats**, open a project and tap the checklist in the toolbar.
+The list refreshes every three seconds while open. Expand a task to read its description,
+latest change request and result. Tap **+** to create a task, optionally choosing a room
+and an agent. Automatic assignment follows the project settings on the Mac.
+
 ## Voice messages
 
 Tap the microphone in a session or an empty chat composer to record up to two minutes of mono AAC.

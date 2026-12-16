@@ -186,3 +186,61 @@ struct VoiceInputTests {
         #expect(!voice.showsPanel)
     }
 }
+
+@Suite("Project tasks")
+struct MobileTaskTests {
+    @Test func createsAndReadsTasksThroughPairedClient() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TaskEndpoint.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let client = APIClient(pairing: Pairing(baseURL: URL(string: "http://mac.local")!, token: "test-token"),
+                               session: session)
+        let request = API.NewTask(project: "/My Project", title: "Check layout", description: "On iPad",
+                                  roomID: "main", agentID: "worker")
+        let data = try APIClient.encoder.encode(request)
+        let fields = try JSONDecoder().decode([String: String].self, from: data)
+        #expect(fields == ["project": "/My Project", "title": "Check layout", "description": "On iPad",
+                           "roomID": "main", "agentID": "worker"])
+        let id = try await client.createTask(request)
+        #expect(id == "1234abcd")
+        let tasks = try await client.tasks(project: request.project)
+        let task = try #require(tasks.first)
+        #expect(task.id == id && task.agentID == "worker" && task.roomID == "main")
+        #expect(task.statusLabel == "Done" && task.result == "Verified")
+        #expect(task.revisions?.last?.request == "Try landscape")
+        #expect(tasks.last?.statusLabel == "In Progress" && tasks.last?.agentID == nil)
+    }
+}
+
+private final class TaskEndpoint: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.path == "/api/tasks",
+              request.value(forHTTPHeaderField: "Authorization") == "Bearer test-token" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let json: String
+        if request.httpMethod == "POST" {
+            json = #"{"id":"1234abcd"}"#
+        } else if request.httpMethod == "GET", url.query == "project=/My%20Project" {
+            json = #"""
+            [{"id":"1234abcd","title":"Check layout","description":"On iPad","status":"done",
+              "roomID":"main","agentID":"worker","updatedAt":"2026-12-16T12:00:00Z","result":"Verified",
+              "revisions":[{"previousResult":"OK","request":"Try landscape"}]},
+             {"id":"1234aaaa","title":"More","description":"","status":"inProgress","updatedAt":"2026-12-16T12:00:00Z"}]
+            """#
+        } else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}

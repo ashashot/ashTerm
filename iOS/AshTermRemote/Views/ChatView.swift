@@ -52,7 +52,16 @@ struct ChatView: View {
         .navigationTitle(project?.name ?? "Chat")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionDot() } }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                NavigationLink {
+                    ProjectTasksView(projectPath: projectPath)
+                } label: {
+                    Label("Tasks", systemImage: "checklist")
+                }
+                ConnectionDot()
+            }
+        }
         .task(id: projectPath) { await poll() }
         .onDisappear { voice.cancel() }
         .voiceErrors(voice)

@@ -126,6 +126,8 @@ final class RemoteAccess {
         let api = RemoteAPI(store: store, allowsTyping: allowsTyping)
         switch (request.method, request.path) {
         case ("GET", "/api/state"): return api.state()
+        case ("GET", "/api/tasks"): return api.tasks(project: request.query["project"] ?? "")
+        case ("POST", "/api/tasks"): return api.createTask(request.decode(RemoteAPI.NewTask.self))
         case ("GET", "/api/chat"): return api.chat(project: request.query["project"] ?? "")
         case ("POST", "/api/chat"): return api.send(request.decode(RemoteAPI.SendRequest.self))
         case ("POST", "/api/approval"): return api.answer(request.decode(RemoteAPI.ApprovalRequest.self))
@@ -279,6 +281,40 @@ struct RemoteAPI {
         case .paused: "paused"
         case .idle: "exited"
         case .closed: "not running"
+        }
+    }
+
+    // MARK: Project tasks
+
+    struct NewTask: Decodable {
+        let project: String
+        let title: String
+        let description: String
+        let roomID: String?
+        let agentID: String?
+    }
+
+    func tasks(project: String) -> HTTPResponse {
+        guard store.rooms[project]?.agents.isEmpty == false else { return .error(404, "No such project.") }
+        do {
+            return .json(try store.projectTasks(project))
+        } catch {
+            return .error(500, "Could not read project tasks.")
+        }
+    }
+
+    func createTask(_ request: NewTask?) -> HTTPResponse {
+        guard let request else { return .error(400, "Invalid task.") }
+        guard store.rooms[request.project]?.agents.isEmpty == false else { return .error(404, "No such project.") }
+        let task = ProjectTask(title: request.title, description: request.description,
+                               roomID: request.roomID, agentID: request.agentID)
+        do {
+            try store.saveProjectTask(task, project: request.project, creating: true)
+            return .json(["id": task.id])
+        } catch let error as ProjectTaskError {
+            return .error(400, error.localizedDescription)
+        } catch {
+            return .error(500, "Could not save the task.")
         }
     }
 

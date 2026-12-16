@@ -15,6 +15,11 @@ The list refreshes every three seconds while open. Expand a task to read its des
 latest change request and result. Tap **+** to create a task, optionally choosing a room
 and an agent. Automatic assignment follows the project settings on the Mac.
 
+## Usage limits
+
+The **Mac** tab shows the remaining Claude, Codex and Gemini limits, as in the sidebar on the Mac
+(`GET /api/limits`). Providers hidden in ashTerm → Settings are hidden here too. Update both apps.
+
 ## Voice messages
 
 Tap the microphone in a session or an empty chat composer to record up to two minutes of mono AAC.

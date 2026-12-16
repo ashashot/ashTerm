@@ -65,6 +65,37 @@ enum API {
         let status: String?
     }
 
+    /// The account limits ashTerm shows in its sidebar.
+    struct Limits: Decodable, Sendable, Equatable {
+        let providers: [Provider]
+
+        struct Provider: Decodable, Sendable, Equatable, Identifiable {
+            var id: String { name }
+            let name: String
+            let hint: String
+            let updatedAt: Date?
+            let windows: [Window]
+        }
+
+        struct Window: Decodable, Sendable, Equatable {
+            enum Level: Sendable { case low, medium, high }
+
+            let label: String
+            /// Percent left, 0–100.
+            let remaining: Double
+            let resetsAt: Date?
+
+            /// The same thresholds as the Mac's sidebar.
+            var level: Level {
+                switch remaining {
+                case ..<20: .low
+                case ..<50: .medium
+                default: .high
+                }
+            }
+        }
+    }
+
     struct ProjectTask: Decodable, Identifiable, Equatable, Sendable {
         struct Revision: Decodable, Equatable, Sendable {
             let previousResult: String?
@@ -183,6 +214,10 @@ struct APIClient: Sendable {
 
     func state() async throws -> API.State {
         try await get("/api/state")
+    }
+
+    func limits() async throws -> API.Limits {
+        try await get("/api/limits")
     }
 
     func tasks(project: String) async throws -> [API.ProjectTask] {

@@ -62,6 +62,25 @@ struct APIClientTests {
         #expect(APIClient.parseDate("yesterday") == nil)
     }
 
+    @Test func readsTheLimitsAshTermSends() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LimitsEndpoint.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let client = APIClient(pairing: Pairing(baseURL: URL(string: "http://mac.local")!, token: "test-token"),
+                               session: session)
+        let providers = try await client.limits().providers
+        #expect(providers.map(\.name) == ["Claude", "Gemini"])
+        #expect(providers.first?.windows.first?.remaining == 75)
+        #expect(providers.first?.windows.first?.resetsAt != nil)
+        #expect(providers.last?.windows.isEmpty == true && providers.last?.updatedAt == nil)
+    }
+
+    @Test(arguments: [(0.0, API.Limits.Window.Level.low), (19.9, .low), (20, .medium), (49.9, .medium), (50, .high)])
+    func colorsLimitsLikeTheMac(remaining: Double, level: API.Limits.Window.Level) {
+        #expect(API.Limits.Window(label: "5h", remaining: remaining, resetsAt: nil).level == level)
+    }
+
     @Test func decodesTheStatePayload() throws {
         let json = #"""
         {"mac":"mwork","allowsTyping":true,
@@ -238,6 +257,29 @@ private final class TaskEndpoint: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private final class LimitsEndpoint: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.path == "/api/limits" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let json = #"""
+        {"providers":[
+         {"name":"Claude","hint":"h","updatedAt":"2026-12-16T12:00:00Z",
+          "windows":[{"label":"5h","remaining":75,"resetsAt":"2026-12-16T15:00:00Z"}]},
+         {"name":"Gemini","hint":"h","windows":[]}]}
+        """#
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(json.utf8))

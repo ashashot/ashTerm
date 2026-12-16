@@ -34,5 +34,12 @@ struct SidebarQuotaTests {
         precondition(gemini("30% used (Limit resets in 2h 3m)")?.windows.first?.reset == now.addingTimeInterval(7380))
         precondition(gemini("Limit reached, resets in 8m")?.windows.first?.used == 100)
         precondition(gemini("101% used (Limit resets in 1h)") == nil)
+
+        let sent = ProviderLimits(name: "Codex", hint: "h", quota: quota)
+        precondition(sent.windows.map(\.label) == ["5h", "7d"])
+        precondition(sent.windows.map(\.remaining) == [75, 81])
+        precondition(sent.updatedAt == now && sent.windows.first?.resetsAt == Date(timeIntervalSince1970: 1100))
+        let empty = ProviderLimits(name: "Claude", hint: "h", quota: nil)
+        precondition(empty.windows.isEmpty && empty.updatedAt == nil)
     }
 }

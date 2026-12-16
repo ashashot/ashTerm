@@ -304,7 +304,57 @@ struct SidebarQuota: Equatable, Sendable {
         return newest?.current(at: now)
     }
 }
+
+/// One provider's limits as the phone remote receives them.
+struct ProviderLimits: Encodable, Equatable, Sendable {
+    struct Window: Encodable, Equatable, Sendable {
+        let label: String
+        let remaining: Double
+        let resetsAt: Date?
+    }
+
+    let name: String
+    /// What to do to get data, shown when there are no windows.
+    let hint: String
+    let updatedAt: Date?
+    let windows: [Window]
+
+    init(name: String, hint: String, quota: SidebarQuota?) {
+        self.name = name
+        self.hint = hint
+        updatedAt = quota?.updated
+        windows = quota?.windows.map { .init(label: $0.label, remaining: $0.remaining, resetsAt: $0.reset) } ?? []
+    }
+}
 // SidebarQuota end
+
+extension SidebarQuota {
+    enum Hint {
+        static let claude = "Start Claude Code from ashTerm."
+        static let codex = "Waiting for Codex to report usage in its session log."
+        static let gemini = "Run /stats in Gemini CLI to display quota usage."
+    }
+
+    /// The Claude and Codex limits, read from disk.
+    @concurrent static func load(claude: Bool, codex: Bool) async -> (claude: SidebarQuota?, codex: SidebarQuota?) {
+        let now = Date()
+        var snapshot: SidebarQuota?
+        if claude, let limits = UsageLimits.load() {
+            let windows: [Window] = [
+                limits.fiveHour.map { .init(label: "5h", used: $0.usedPercent, reset: $0.resetsAt) },
+                limits.sevenDay.map { .init(label: "7d", used: $0.usedPercent, reset: $0.resetsAt) }
+            ].compactMap { $0 }
+            snapshot = SidebarQuota(updated: limits.updatedAt, windows: windows).current(at: now)
+        }
+        let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        return (snapshot, codex ? latestCodex(in: home.appendingPathComponent("sessions"), now: now) : nil)
+    }
+
+    @MainActor static func gemini(in sessions: [TerminalSession]) -> SidebarQuota? {
+        sessions.compactMap(\.geminiQuota).max { $0.updated < $1.updated }?.current(at: Date())
+    }
+}
 
 extension Preferences {
     static let showClaudeLimits = "showClaudeLimits"
@@ -327,20 +377,20 @@ private struct SidebarLimits: View {
                 Divider()
                 Text("Limits remaining").fontWeight(.medium).foregroundStyle(.secondary)
                 if showClaude {
-                    QuotaRow(name: "Claude", quota: claude, hint: "Start Claude Code from ashTerm.")
+                    QuotaRow(name: "Claude", quota: claude, hint: SidebarQuota.Hint.claude)
                 }
                 if showCodex {
-                    QuotaRow(name: "Codex", quota: codex, hint: "Waiting for Codex to report usage in its session log.")
+                    QuotaRow(name: "Codex", quota: codex, hint: SidebarQuota.Hint.codex)
                 }
                 if showGemini {
-                    QuotaRow(name: "Gemini", quota: gemini, hint: "Run /stats in Gemini CLI to display quota usage.")
+                    QuotaRow(name: "Gemini", quota: gemini, hint: SidebarQuota.Hint.gemini)
                 }
             }
             .font(.caption)
             .padding(.horizontal, DesignTokens.Spacing.md)
             .task(id: [showClaude, showCodex, showGemini]) {
                 while !Task.isCancelled {
-                    let values = await Self.load(claude: showClaude, codex: showCodex)
+                    let values = await SidebarQuota.load(claude: showClaude, codex: showCodex)
                     guard !Task.isCancelled else { return }
                     (claude, codex) = values
                     try? await Task.sleep(for: .seconds(30))
@@ -349,26 +399,11 @@ private struct SidebarLimits: View {
             .task(id: showGemini) {
                 guard showGemini else { return }
                 while !Task.isCancelled {
-                    gemini = store.sessions.compactMap(\.geminiQuota).max { $0.updated < $1.updated }?.current(at: Date())
+                    gemini = SidebarQuota.gemini(in: store.sessions)
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
         }
-    }
-
-    @concurrent private static func load(claude: Bool, codex: Bool) async -> (SidebarQuota?, SidebarQuota?) {
-        let now = Date()
-        var snapshot: SidebarQuota?
-        if claude, let limits = UsageLimits.load() {
-            let windows: [SidebarQuota.Window] = [
-                limits.fiveHour.map { .init(label: "5h", used: $0.usedPercent, reset: $0.resetsAt) },
-                limits.sevenDay.map { .init(label: "7d", used: $0.usedPercent, reset: $0.resetsAt) }
-            ].compactMap { $0 }
-            snapshot = SidebarQuota(updated: limits.updatedAt, windows: windows).current(at: now)
-        }
-        let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-        return (snapshot, codex ? SidebarQuota.latestCodex(in: home.appendingPathComponent("sessions"), now: now) : nil)
     }
 }
 

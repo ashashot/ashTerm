@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ashTerm Remote shows the remaining Claude, Codex and Gemini limits on its Mac tab.
 - Native macOS terminal with a three-column layout: sessions, terminal, and a live
   session inspector.
 - AI agent awareness: tracks Claude Code, Codex CLI, and Gemini CLI — status, tokens,

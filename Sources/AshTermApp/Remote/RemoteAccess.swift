@@ -126,6 +126,7 @@ final class RemoteAccess {
         let api = RemoteAPI(store: store, allowsTyping: allowsTyping)
         switch (request.method, request.path) {
         case ("GET", "/api/state"): return api.state()
+        case ("GET", "/api/limits"): return await api.limits()
         case ("GET", "/api/tasks"): return api.tasks(project: request.query["project"] ?? "")
         case ("POST", "/api/tasks"): return api.createTask(request.decode(RemoteAPI.NewTask.self))
         case ("GET", "/api/chat"): return api.chat(project: request.query["project"] ?? "")
@@ -282,6 +283,28 @@ struct RemoteAPI {
         case .idle: "exited"
         case .closed: "not running"
         }
+    }
+
+    // MARK: Limits
+
+    struct LimitsResponse: Encodable {
+        let providers: [ProviderLimits]
+    }
+
+    /// The same limits as the sidebar; a provider hidden in Settings is hidden on the phone too.
+    func limits() async -> HTTPResponse {
+        func shown(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+        let claude = shown(Preferences.showClaudeLimits)
+        let codex = shown(Preferences.showCodexLimits)
+        let quotas = await SidebarQuota.load(claude: claude, codex: codex)
+        var providers: [ProviderLimits] = []
+        if claude { providers.append(.init(name: "Claude", hint: SidebarQuota.Hint.claude, quota: quotas.claude)) }
+        if codex { providers.append(.init(name: "Codex", hint: SidebarQuota.Hint.codex, quota: quotas.codex)) }
+        if shown(Preferences.showGeminiLimits) {
+            providers.append(.init(name: "Gemini", hint: SidebarQuota.Hint.gemini,
+                                   quota: SidebarQuota.gemini(in: store.sessions)))
+        }
+        return .json(LimitsResponse(providers: providers))
     }
 
     // MARK: Project tasks

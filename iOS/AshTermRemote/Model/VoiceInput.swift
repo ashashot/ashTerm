@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import Speech
 
 @MainActor @Observable
 final class VoiceInput {
@@ -94,6 +95,46 @@ final class VoiceInput {
         }
     }
 
+    static func appendTranscript(_ text: String, to draft: String) -> String {
+        let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        guard !line.isEmpty else { return draft }
+        return draft.isEmpty || draft.last?.isWhitespace == true ? draft + line : draft + " " + line
+    }
+
+    @available(iOS 26, *)
+    func transcribe(locale: Locale) async throws -> String? {
+        guard phase == .ready, let recording else { return nil }
+        let id = attempt
+        phase = .sending
+        defer { if id == attempt { phase = .ready } }
+        guard let language = await DictationTranscriber.supportedLocale(equivalentTo: locale) else {
+            throw VoiceError.language
+        }
+        let transcriber = DictationTranscriber(locale: language, preset: .longDictation)
+        if let assets = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            try await assets.downloadAndInstall()
+        }
+        guard id == attempt else { return nil }
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".m4a")
+        try recording.write(to: url, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let reader = Task {
+            var text = ""
+            for try await result in transcriber.results {
+                text = Self.appendTranscript(String(result.text.characters), to: text)
+            }
+            return text
+        }
+        defer { reader.cancel() }
+        try await analyzer.start(inputAudioFile: AVAudioFile(forReading: url), finishAfterFile: true)
+        let transcript = try await reader.value
+        guard id == attempt else { return nil }
+        guard !transcript.isEmpty else { throw VoiceError.silence }
+        cancel()
+        return transcript
+    }
+
     func send(_ deliver: (Data) async -> Bool) async {
         if phase == .recording { stop() }
         guard phase == .ready, let recording else { return }
@@ -129,9 +170,11 @@ final class VoiceInput {
     }
 
     private enum VoiceError: LocalizedError {
-        case unavailable, empty, tooLarge
+        case unavailable, empty, tooLarge, language, silence
         var errorDescription: String? {
             switch self {
+            case .language: "On-device dictation is unavailable for this language."
+            case .silence: "No speech recognized. The recording is still available."
             case .unavailable: "Could not start the microphone."
             case .empty: "No audio was recorded. Try again."
             case .tooLarge: "Recording exceeds 700 KiB. Try a shorter message."

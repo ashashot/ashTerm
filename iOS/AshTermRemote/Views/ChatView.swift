@@ -65,7 +65,7 @@ struct ChatView: View {
             RecipientMenu(project: project, selection: $recipient)
                 .disabled(voice.phase == .sending)
             if voice.showsPanel {
-                RecordingPanel(voice: voice) { audio in
+                RecordingPanel(voice: voice, draft: $draft) { audio in
                     await send("", audio: audio)
                 }
             } else {

@@ -123,6 +123,12 @@ struct ChatComposerTests {
 @Suite("Voice messages")
 @MainActor
 struct VoiceInputTests {
+    @Test func transcriptPreservesDraftAndStaysOnOneLine() {
+        #expect(VoiceInput.appendTranscript("  Привет\nмир ", to: "Draft") == "Draft Привет мир")
+        #expect(VoiceInput.appendTranscript("  ", to: "Draft") == "Draft")
+        #expect(VoiceInput.appendTranscript("hello", to: "") == "hello")
+    }
+
     @Test func sessionCarriesRawAudioWithoutTextOrKey() throws {
         let audio = Data(repeating: 255, count: 700 * 1024)
         let request = API.InputRequest(id: "session", text: nil, key: nil, audio: audio)

@@ -125,7 +125,7 @@ struct SessionView: View {
                         .padding(.horizontal, 10)
                     }
                     if voice.showsPanel {
-                        RecordingPanel(voice: voice) { audio in
+                        RecordingPanel(voice: voice, draft: $line) { audio in
                             await send(API.InputRequest(id: sessionID, text: nil, key: nil, audio: audio))
                         }
                         .padding(.horizontal, 10)

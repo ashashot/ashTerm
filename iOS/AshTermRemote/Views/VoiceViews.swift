@@ -20,6 +20,8 @@ struct MicButton: View {
 
 struct RecordingPanel: View {
     let voice: VoiceInput
+    @Binding var draft: String
+    @State private var transcriptionError: String?
     let onSend: (Data) async -> Bool
 
     var body: some View {
@@ -38,6 +40,14 @@ struct RecordingPanel: View {
                 if voice.phase == .recording {
                     Button("Stop recording", systemImage: "stop.fill") { voice.stop() }
                 }
+                if #available(iOS 26, *), voice.phase == .ready {
+                    Menu("Transcribe to draft", systemImage: "text.bubble") {
+                        Button("Device language") { transcribe(.current) }
+                        Button("Russian") { transcribe(Locale(identifier: "ru-RU")) }
+                        Button("English") { transcribe(Locale(identifier: "en-US")) }
+                        Text("On-device dictation may download a language model.")
+                    }
+                }
                 SendButton(disabled: false) {
                     Task { await voice.send(onSend) }
                 }
@@ -47,6 +57,20 @@ struct RecordingPanel: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .frame(minHeight: 44)
+        .alert("Transcription", isPresented: Binding(get: { transcriptionError != nil }, set: { if !$0 { transcriptionError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(transcriptionError ?? "") }
+    }
+
+    @available(iOS 26, *)
+    private func transcribe(_ locale: Locale) {
+        Task {
+            do {
+                if let text = try await voice.transcribe(locale: locale) {
+                    draft = VoiceInput.appendTranscript(text, to: draft)
+                }
+            } catch { transcriptionError = error.localizedDescription }
+        }
     }
 }
 

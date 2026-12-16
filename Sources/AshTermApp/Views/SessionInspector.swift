@@ -8,6 +8,11 @@ struct SessionInspector: View {
     let session: TerminalSession
     @Environment(SessionStore.self) private var store
     @State private var collapsed: Set<Int32> = []
+    /// Long lists start folded: the top apps above them say what matters.
+    @State private var showTree = false
+    @State private var showFinished = false
+    @State private var showActions = false
+    @State private var showChanges = false
 
     var body: some View {
         let summary = session.summary
@@ -62,13 +67,33 @@ struct SessionInspector: View {
                     floor: 64 * 1024 * 1024
                 )
                 if !summary.ports.isEmpty {
+                    let owners = InspectorDigest.portOwners(summary.rows.map(InspectorDigest.Item.init))
                     LabeledContent("Ports") {
                         HStack {
                             ForEach(summary.ports, id: \.self) { port in
-                                Link(":" + String(port), destination: URL(string: "http://localhost:\(port)")!)
+                                Link(":" + String(port) + (owners[port].map { " " + $0 } ?? ""),
+                                     destination: URL(string: "http://localhost:\(port)")!)
                             }
                         }
                     }
+                }
+            }
+
+            let topApps = InspectorDigest.topGroups(summary.rows.map(InspectorDigest.Item.init))
+            if !topApps.isEmpty {
+                Section {
+                    ForEach(topApps, id: \.name) { group in
+                        LabeledContent {
+                            Text("\(String(format: "%.0f%%", group.cpu)) · \(Format.bytes(group.bytes))")
+                                .foregroundStyle(.secondary)
+                        } label: {
+                            Text(group.name).lineLimit(1).truncationMode(.middle)
+                            Text(group.count == 1 ? "1 process" : "\(group.count) processes")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Top Apps")
                 }
             }
 
@@ -97,8 +122,10 @@ struct SessionInspector: View {
             let actions = agentsForDisplay(summary).flatMap(\.actions).sorted { $0.startedAt > $1.startedAt }
             if !actions.isEmpty {
                 Section {
-                    ForEach(actions.prefix(15)) { action in
-                        AgentActionRow(action: action)
+                    DisclosureGroup("Show latest", isExpanded: $showActions) {
+                        ForEach(actions.prefix(15)) { action in
+                            AgentActionRow(action: action)
+                        }
                     }
                 } header: {
                     Text("Agent Actions · \(agentsForDisplay(summary).reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) })")
@@ -109,17 +136,21 @@ struct SessionInspector: View {
 
             let finished = session.spawned.filter { $0.exitedAt != nil }.reversed().prefix(12)
             if !finished.isEmpty {
-                Section("Recently Finished") {
-                    ForEach(Array(finished)) { process in
-                        SpawnedProcessRow(process: process)
+                Section {
+                    DisclosureGroup("Recently Finished · \(finished.count)", isExpanded: $showFinished) {
+                        ForEach(Array(finished)) { process in
+                            SpawnedProcessRow(process: process)
+                        }
                     }
                 }
             }
 
             if let git = summary.git, !git.changes.isEmpty {
                 Section {
-                    ForEach(git.changes.prefix(30), id: \.self) { change in
-                        ChangedFileRow(change: change, root: git.repositoryRoot)
+                    DisclosureGroup("Show files", isExpanded: $showChanges) {
+                        ForEach(git.changes.prefix(30), id: \.self) { change in
+                            ChangedFileRow(change: change, root: git.repositoryRoot)
+                        }
                     }
                 } header: {
                     Text("Changed Files · \(git.staged + git.modified + git.untracked + git.conflicted)")
@@ -131,14 +162,16 @@ struct SessionInspector: View {
             }
 
             Section {
-                ForEach(visibleRows(summary.rows), id: \.row.id) { item in
-                    ProcessTreeRow(
-                        row: item.row,
-                        hasChildren: item.hasChildren,
-                        isCollapsed: collapsed.contains(item.row.id),
-                        toggle: { toggle(item.row.id) },
-                        branch: branch(of: item.row, in: summary.rows)
-                    )
+                DisclosureGroup("Process Tree", isExpanded: $showTree) {
+                    ForEach(visibleRows(summary.rows), id: \.row.id) { item in
+                        ProcessTreeRow(
+                            row: item.row,
+                            hasChildren: item.hasChildren,
+                            isCollapsed: collapsed.contains(item.row.id),
+                            toggle: { toggle(item.row.id) },
+                            branch: branch(of: item.row, in: summary.rows)
+                        )
+                    }
                 }
             } header: {
                 Text("Processes · \(summary.processCount)")
@@ -683,3 +716,61 @@ private struct InspectorHeader: View {
         return session.status.map(DesignTokens.StatusStyle.init)
     }
 }
+
+// MARK: InspectorDigest begin (self-contained: Tests/Standalone/InspectorDigestTests.swift compiles this block alone)
+
+/// The short version of the process list: the heaviest apps and who owns each port.
+enum InspectorDigest {
+    /// What the digest needs to know about a process.
+    struct Item: Equatable {
+        let pid: Int32
+        let name: String
+        let cpu: Double?
+        let bytes: UInt64?
+        let ports: [UInt16]
+    }
+
+    /// Processes of one program, added up.
+    struct Group: Equatable {
+        let name: String
+        let count: Int
+        let cpu: Double
+        let bytes: UInt64
+    }
+
+    /// The `limit` heaviest groups by CPU, then memory, then name. CPU counts in whole percents,
+    /// so idle noise does not outrank a big memory user.
+    static func topGroups(_ items: [Item], limit: Int = 3) -> [Group] {
+        var groups: [String: Group] = [:]
+        for item in items {
+            let old = groups[item.name]
+            groups[item.name] = Group(name: item.name, count: (old?.count ?? 0) + 1,
+                                      cpu: (old?.cpu ?? 0) + (item.cpu ?? 0),
+                                      bytes: (old?.bytes ?? 0) + (item.bytes ?? 0))
+        }
+        let ranked = groups.values.sorted { lhs, rhs in
+            let (left, right) = (Int(lhs.cpu.rounded()), Int(rhs.cpu.rounded()))
+            if left != right { return left > right }
+            if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
+            return lhs.name < rhs.name
+        }
+        return Array(ranked.prefix(max(limit, 0)))
+    }
+
+    /// Port → name of the process that listens on it; the first process in the list wins.
+    static func portOwners(_ items: [Item]) -> [UInt16: String] {
+        var owners: [UInt16: String] = [:]
+        for item in items {
+            for port in item.ports where owners[port] == nil { owners[port] = item.name }
+        }
+        return owners
+    }
+}
+
+extension InspectorDigest.Item {
+    init(_ row: SessionSummary.Row) {
+        self.init(pid: row.identity.pid, name: row.name, cpu: row.cpuPercent, bytes: row.footprintBytes, ports: row.ports)
+    }
+}
+
+// MARK: InspectorDigest end

@@ -59,8 +59,9 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-the project maintainer's GitHub profile. All complaints will be reviewed and
+reported to the project maintainer (**Ashot Mirzoian**) at
+[ashashot@gmail.com](mailto:ashashot@gmail.com) or via
+[github.com/ashashot](https://github.com/ashashot). All complaints will be reviewed and
 investigated promptly and fairly.
 
 ## Attribution

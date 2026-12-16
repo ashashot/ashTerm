@@ -42,5 +42,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requires macOS 27 or later.
 - A signed, notarized DMG release and auto-update are planned for a later step.
 
-<!-- Link references are added at the first tagged release, once the public
-     repository URL is known. -->
+[Unreleased]: https://github.com/ashashot/ashTerm/compare/HEAD...HEAD
+<!-- Replace HEAD with the first tagged release (e.g. v0.2.0...HEAD) once tagged. -->

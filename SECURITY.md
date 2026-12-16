@@ -13,9 +13,9 @@ ashTerm is pre-1.0. Security fixes are applied to the latest `master` only.
 
 Please **do not** open a public issue for a security vulnerability.
 
-Instead, report it privately to the project maintainer through GitHub:
+Instead, report it privately to the project maintainer (**Ashot Mirzoian**, [@ashashot](https://github.com/ashashot)) through GitHub:
 use the repository's **Security** tab → **Report a vulnerability**
-(private vulnerability reporting), or contact the maintainer directly.
+([private vulnerability reporting](https://github.com/ashashot/ashTerm/security/advisories/new)), or email [ashashot@gmail.com](mailto:ashashot@gmail.com).
 
 Include:
 

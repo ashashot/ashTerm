@@ -116,12 +116,17 @@ ask you to trust the SwiftTerm plugin — allow it.
 | `Sources/AshTermApp` | App: SwiftUI, three columns, SwiftTerm |
 | `Sources/ashterm` | Debug CLI over the core |
 | `Tests/AshCoreTests` | Core tests |
+| `iOS` | Companion iPhone/iPad remote app ([iOS/README.md](iOS/README.md)) |
 
 ## Contributing
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [code of conduct](CODE_OF_CONDUCT.md). Good first issues are labeled
 `good first issue`.
+
+## Author
+
+Created and maintained by **Ashot Mirzoian** ([@ashashot](https://github.com/ashashot)).
 
 ## License
 

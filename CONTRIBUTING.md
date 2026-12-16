@@ -44,7 +44,9 @@ scripts/test.sh            # core tests
 ```
 
 The Xcode project is generated from `project.yml`. After changing settings or the file
-set, run `xcodegen generate`.
+set, run `xcodegen generate`. When building in Xcode, select your own Development Team
+in Signing & Capabilities (or use `scripts/build-app.sh` for an ad-hoc signed build).
+For the iOS companion app, see [iOS/README.md](iOS/README.md).
 
 ## Style
 

@@ -1,6 +1,12 @@
 # ashTerm
 
-Нативный терминал для macOS 27+, который показывает, что запущено в каждой сессии: процессы, ресурсы, порты, git, AI-агенты. Спецификация: [docs/SPEC.md](docs/SPEC.md).
+Нативный терминал для macOS 27+, который показывает, что запущено в каждой сессии: процессы, ресурсы, порты, git, AI-агенты и комнаты агентов.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![macOS](https://img.shields.io/badge/macOS-27%2B-black)
+![Swift](https://img.shields.io/badge/Swift-6.2-orange)
+
+> English version: [README.md](README.md) · Спецификация: [docs/SPEC.md](docs/SPEC.md)
 
 ## Сборка
 
@@ -29,6 +35,7 @@ swift run ashterm agents      # запущенные Claude Code: статус, 
 | `Sources/AshTermApp` | Приложение: SwiftUI, три колонки, SwiftTerm |
 | `Sources/ashterm` | Отладочный CLI поверх ядра |
 | `Tests/AshCoreTests` | Тесты ядра |
+| `iOS` | Приложение-компаньон для iPhone/iPad ([iOS/README.md](iOS/README.md)) |
 
 ## Комната проекта
 
@@ -37,6 +44,19 @@ swift run ashterm agents      # запущенные Claude Code: статус, 
 - Codex запускается с профилем песочницы, который открывает только сокет приложения; интернет остаётся закрытым.
 - Codex и Gemini не сообщают свой статус: «ждёт задания» определяется по молчащему пять секунд экрану без вопроса на нём.
 - Токены, стоимость и лимиты считаются только для Claude Code.
+
+### Задачи проекта
+
+Откройте **Tasks → New Task** на дашборде проекта на Mac. Укажите заголовок, описание и статус; комнату и исполнителя можно выбрать по желанию (если выбраны оба, агент должен состоять в этой комнате).
+
+Назначенная задача сразу уходит агенту. Неназначенные задачи распределяет **Project Manager** (или лидер комнаты, если менеджера нет). Агенты работают с задачами через CLI:
+
+```sh
+ashterm tasks                         # список доступных задач
+ashterm tasks ID                      # детали и кандидаты
+ashterm tasks ID assign NAME          # назначить (менеджер или лидер)
+ashterm tasks ID status inProgress    # todo, inProgress, blocked, done
+```
 
 ## Горячие клавиши
 
@@ -70,3 +90,15 @@ ashterm projects [~/Sites]        # проекты и группы папок, �
 ```
 
 Запуск с командой в первой сессии: `open -a build/ashTerm.app --env ASHTERM_INITIAL_COMMAND='claude'`.
+
+## Участие в разработке
+
+Будем рады вашим PR и идеям — см. [CONTRIBUTING.md](CONTRIBUTING.md), [Кодекс поведения](CODE_OF_CONDUCT.md) и [Политику безопасности](SECURITY.md).
+
+## Автор
+
+Автор и мейнтейнер — **Ashot Mirzoian** ([@ashashot](https://github.com/ashashot)).
+
+## Лицензия
+
+Проект распространяется под лицензией MIT. Подробнее — в [LICENSE](LICENSE).

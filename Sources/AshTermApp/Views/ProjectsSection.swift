@@ -324,6 +324,14 @@ private struct MissionProject: Identifiable, Sendable {
     var overBudget: Bool { budget.map { $0 > 0 && spend >= $0 } ?? false }
     var blocked: [ProjectTask] { tasks.filter { $0.status == .blocked } }
 
+    /// Silence is a reason to check, never a reason to stop a process.
+    func quietTasks(lastActivity: [String: Date], now: Date = Date()) -> [ProjectTask] {
+        tasks.filter { task in
+            guard task.status == .inProgress, let id = task.agentID, let last = lastActivity[id] else { return false }
+            return now.timeIntervalSince(max(last, task.updatedAt)) >= 600
+        }
+    }
+
     func unattended(roster: Roster, running: Set<String>) -> [ProjectTask] {
         let connected = Set(roster.agents.compactMap { agent -> String? in
             guard let session = agent.sessionID, running.contains(session) else { return nil }
@@ -352,6 +360,19 @@ private struct MissionProject: Identifiable, Sendable {
     }
 }
 
+private extension MissionProject {
+    @MainActor func quietTasks(in store: SessionStore) -> [ProjectTask] {
+        guard let roster = store.rooms[id] else { return [] }
+        var activity: [String: Date] = [:]
+        for agent in roster.agents where !roster.isPaused(agent) {
+            guard let session = store.session(for: agent), session.isRunning, !session.isFrozen,
+                  store.activity(of: agent) != .needsAttention else { continue }
+            activity[agent.id] = max(session.terminalView.lastInputAt, session.terminalView.lastOutputAt)
+        }
+        return quietTasks(lastActivity: activity)
+    }
+}
+
 private struct MissionControl: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -362,11 +383,12 @@ private struct MissionControl: View {
     private var visible: [MissionProject] {
         let running = Set(store.sessions.filter(\.isRunning).map(\.id))
         return (projects ?? []).filter { project in
-            let needsAttention = project.overBudget || project.taskError != nil ||
+            guard search.isEmpty || project.id.localizedCaseInsensitiveContains(search) else { return false }
+            guard attentionOnly else { return true }
+            return project.overBudget || project.taskError != nil ||
                 !project.blocked.isEmpty || !store.approvals(in: project.id).isEmpty ||
                 !project.unattended(roster: store.rooms[project.id] ?? Roster(), running: running).isEmpty
-            return (!attentionOnly || needsAttention) &&
-                (search.isEmpty || project.id.localizedCaseInsensitiveContains(search))
+                || !project.quietTasks(in: store).isEmpty
         }
     }
 
@@ -421,6 +443,7 @@ private struct MissionProjectRow: View {
         let agents = roster.agents
         let running = Set(store.sessions.filter(\.isRunning).map(\.id))
         let unattended = project.unattended(roster: roster, running: running)
+        let quiet = project.quietTasks(in: store)
         let working = agents.filter { store.activity(of: $0) == .working }
         let approvals = store.approvals(in: project.id).count
         let done = project.tasks.filter { $0.status == .done }.count
@@ -458,6 +481,26 @@ private struct MissionProjectRow: View {
                       systemImage: "person.crop.circle.badge.exclamationmark")
                     .foregroundStyle(.orange).lineLimit(1)
                     .help(unattended.map(\.title).joined(separator: "\n"))
+            }
+            if let first = quiet.first {
+                Label("No terminal activity for 10+ min (\(quiet.count)) · \(first.title)", systemImage: "clock")
+                    .foregroundStyle(.orange).lineLimit(1)
+                    .help(quiet.map(\.title).joined(separator: "\n"))
+            }
+            if !agents.isEmpty {
+                DisclosureGroup("Agent assignments") {
+                    ForEach(agents) { agent in
+                        let tasks = project.tasks.filter { $0.agentID == agent.id && $0.status != .done }
+                        HStack {
+                            Text(agent.name).fontWeight(.medium)
+                            Text(agent.model ?? agent.presetID).foregroundStyle(.secondary)
+                            Spacer()
+                            Text(tasks.first(where: { $0.status == .inProgress })?.title ?? tasks.first?.title ?? "No open tasks")
+                                .lineLimit(1)
+                                .help(tasks.map(\.title).joined(separator: "\n"))
+                        }
+                    }
+                }
             }
             ForEach(project.blocked.prefix(3)) { task in
                 Label("Blocked · \(task.title)", systemImage: "exclamationmark.octagon")

@@ -573,6 +573,17 @@ struct DashboardCard<Content: View>: View {
 
 // MARK: - Tasks
 
+private extension ProjectTask.Status {
+    var icon: String {
+        switch self {
+        case .todo: "circle"
+        case .inProgress: "arrow.triangle.2.circlepath"
+        case .blocked: "exclamationmark.octagon"
+        case .done: "checkmark.circle.fill"
+        }
+    }
+}
+
 /// The project's task list: create, edit and set the status of tasks.
 private struct ProjectTasksView: View {
     let projectPath: String
@@ -582,6 +593,15 @@ private struct ProjectTasksView: View {
     @State private var editing: TaskDraft?
 
     private var roster: Roster { store.rooms[projectPath] ?? Roster() }
+
+    /// Open tasks first, unassigned ones above the assigned, finished ones last; newest first.
+    private var sorted: [ProjectTask] {
+        tasks.sorted { a, b in
+            let keyA = (a.status == .done ? 2 : 0) + (a.agentID == nil ? 0 : 1)
+            let keyB = (b.status == .done ? 2 : 0) + (b.agentID == nil ? 0 : 1)
+            return keyA == keyB ? a.updatedAt > b.updatedAt : keyA < keyB
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -594,17 +614,29 @@ private struct ProjectTasksView: View {
                 }
             }
             if let loadError {
-                Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                HStack {
+                    Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Button("Retry") { reload() }
+                }
             }
             if tasks.isEmpty && loadError == nil {
                 ContentUnavailableView("No tasks yet", systemImage: "checklist",
                                        description: Text("Create a task and optionally assign it to a room or an agent."))
                     .frame(maxHeight: .infinity)
             } else {
-                List(tasks) { task in
-                    TaskRow(task: task, roster: roster)
-                        .contentShape(Rectangle())
-                        .onTapGesture { editing = TaskDraft(task: task, creating: false) }
+                List(sorted) { task in
+                    Button { editing = TaskDraft(task: task, creating: false) } label: {
+                        TaskRow(task: task, roster: roster)
+                            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        ForEach(ProjectTask.Status.allCases, id: \.self) { status in
+                            Button(status.label, systemImage: status.icon) { setStatus(status, of: task) }
+                                .disabled(status == task.status)
+                        }
+                    }
                 }
             }
         }
@@ -623,6 +655,22 @@ private struct ProjectTasksView: View {
             loadError = "Could not load tasks: \(error.localizedDescription)"
         }
     }
+
+    private func setStatus(_ status: ProjectTask.Status, of task: ProjectTask) {
+        var changed = task
+        changed.status = status
+        do {
+            guard try store.projectTasks(projectPath).first(where: { $0.id == task.id }) == task else {
+                loadError = "This task was changed elsewhere; the list is refreshed."
+                reload()
+                return
+            }
+            try store.saveProjectTask(changed, project: projectPath, creating: false)
+            reload()
+        } catch {
+            loadError = "Could not change the status: \(error.localizedDescription)"
+        }
+    }
 }
 
 private struct TaskDraft: Identifiable {
@@ -635,15 +683,21 @@ private struct TaskRow: View {
     let task: ProjectTask
     let roster: Roster
 
-    private var assignee: String? {
+    private var assignee: String {
         let room = task.roomID.flatMap { id in roster.rooms.first { $0.id == id }?.name }
         let agent = task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
-        let parts = [room, agent].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " / ")
+        if let agent { return [room, agent].compactMap { $0 }.joined(separator: " / ") }
+        let recipient = ProjectTaskStore.recipient(for: task, roster: roster)?.name
+        let who = recipient.map { "Unassigned → \($0)" } ?? "Unassigned"
+        return [room, who].compactMap { $0 }.joined(separator: " / ")
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: task.status.icon)
+                .foregroundStyle(task.status == .done ? .green : .secondary)
+                .frame(width: 18)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(task.title).font(.body.weight(.medium))
                 if !task.description.isEmpty {
@@ -651,63 +705,106 @@ private struct TaskRow: View {
                 }
             }
             Spacer()
-            if let assignee {
-                Text(assignee).font(.callout).foregroundStyle(.secondary)
-            }
+            Text(assignee).font(.callout).foregroundStyle(.secondary)
             Text(task.status.label)
                 .font(.caption.weight(.medium))
                 .padding(.horizontal, 8).padding(.vertical, 2)
                 .background(.quaternary, in: Capsule())
         }
         .padding(.vertical, 3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(task.title), \(task.status.label), \(assignee)")
     }
 }
 
 private struct TaskEditor: View {
-    let draft: TaskDraft
     let projectPath: String
     let roster: Roster
+    let creating: Bool
     let onSaved: () -> Void
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    /// The task as it was when the editor opened, or as last reloaded from disk.
+    @State private var base: ProjectTask
     @State private var task: ProjectTask
     @State private var error: String?
+    /// The stored task, when it differs from `base`: changed elsewhere (the CLI) meanwhile.
+    @State private var conflict: ProjectTask?
+    @State private var hint: String?
+    @FocusState private var titleFocused: Bool
 
     init(draft: TaskDraft, projectPath: String, roster: Roster, onSaved: @escaping () -> Void) {
-        self.draft = draft
         self.projectPath = projectPath
         self.roster = roster
         self.onSaved = onSaved
+        creating = draft.creating
+        _base = State(initialValue: draft.task)
         _task = State(initialValue: draft.task)
     }
 
-    /// Agents of the chosen room; of the whole project when no room is chosen.
+    /// Agents of the chosen room; of the whole project, with their rooms, when no room is chosen.
     private var agents: [RoomAgent] {
         guard let room = task.roomID else { return roster.agents }
         return roster.agents(in: room)
     }
 
+    private func label(_ agent: RoomAgent) -> String {
+        guard task.roomID == nil, let room = roster.room(of: agent) else { return agent.name }
+        return "\(agent.name) · \(room.name)"
+    }
+
     private var canSave: Bool { !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(draft.creating ? "New Task" : "Edit Task").font(.title3.weight(.semibold))
-            TextField("Title", text: $task.title)
-            TextField("Description", text: $task.description, axis: .vertical)
-                .lineLimit(3...8)
-            Picker("Room", selection: roomBinding) {
-                Text("None").tag(String?.none)
-                ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(creating ? "New Task" : "Edit Task")
+                .font(.title3.weight(.semibold))
+                .padding([.horizontal, .top], 20)
+            Form {
+                TextField("Title", text: $task.title)
+                    .focused($titleFocused)
+                TextField("Description", text: $task.description, axis: .vertical)
+                    .lineLimit(3...8)
+                Picker("Room", selection: roomBinding) {
+                    Text("None").tag(String?.none)
+                    ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }
+                }
+                Picker("Assignee", selection: $task.agentID) {
+                    Text("None").tag(String?.none)
+                    ForEach(agents) { Text(label($0)).tag(Optional($0.id)) }
+                }
+                if let hint {
+                    Text(hint).font(.callout).foregroundStyle(.orange)
+                }
+                Text("Unassigned tasks go to the project manager, or the room lead if there is none.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Picker("Status", selection: $task.status) {
+                    ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }
+                }
             }
-            Picker("Assignee", selection: $task.agentID) {
-                Text("None").tag(String?.none)
-                ForEach(agents) { Text($0.name).tag(Optional($0.id)) }
-            }
-            Picker("Status", selection: $task.status) {
-                ForEach(ProjectTask.Status.allCases, id: \.self) { Text($0.label).tag($0) }
+            .formStyle(.grouped)
+            if let conflict {
+                HStack {
+                    Label("Task changed elsewhere", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                    Spacer()
+                    Button("Reload") {
+                        base = conflict
+                        task = conflict
+                        self.conflict = nil
+                        error = nil
+                    }
+                    Button("Overwrite") {
+                        base = conflict
+                        self.conflict = nil
+                        save()
+                    }
+                }
+                .padding(.horizontal, 20)
             }
             if let error {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 20)
             }
             HStack {
                 Spacer()
@@ -716,16 +813,23 @@ private struct TaskEditor: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
             }
+            .controlSize(.large)
+            .padding(20)
         }
-        .padding(20)
-        .frame(width: 440)
+        .frame(width: 480)
+        .onAppear { titleFocused = true }
     }
 
-    /// Changing the room drops an assignee who is not in the new one.
+    /// Changing the room drops an assignee who is not in the new one, and says so.
     private var roomBinding: Binding<String?> {
         Binding(get: { task.roomID }, set: { room in
             task.roomID = room
-            if let agent = task.agentID, !agents.contains(where: { $0.id == agent }) { task.agentID = nil }
+            if let agent = task.agentID, !agents.contains(where: { $0.id == agent }) {
+                task.agentID = nil
+                hint = "The assignee is not in this room, so the task is unassigned."
+            } else {
+                hint = nil
+            }
         })
     }
 
@@ -733,17 +837,17 @@ private struct TaskEditor: View {
         task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             // The task may have been changed from the CLI while the editor was open.
-            if !draft.creating {
-                guard let current = try store.projectTasks(projectPath).first(where: { $0.id == draft.task.id }) else {
+            if !creating {
+                guard let current = try store.projectTasks(projectPath).first(where: { $0.id == base.id }) else {
                     error = "This task no longer exists. Close the editor and reopen the list."
                     return
                 }
-                guard current == draft.task else {
-                    error = "This task was changed elsewhere. Close the editor and open the task again."
+                guard current == base else {
+                    conflict = current
                     return
                 }
             }
-            try store.saveProjectTask(task, project: projectPath, creating: draft.creating)
+            try store.saveProjectTask(task, project: projectPath, creating: creating)
             onSaved()
             dismiss()
         } catch {

@@ -381,10 +381,8 @@ extension SessionStore {
             }
         }
         let now = Date()
-        for key in MailLatency.newlyRead(items, previousMark: previousMark, mark: mark,
-                                         logged: Set(MailBook.shared.readAt.keys)) {
-            MailBook.shared.readAt[key] = now
-        }
+        let keys = MailLatency.newlyRead(items, previousMark: previousMark, mark: mark, logged: [])
+        MailBook.shared.record(keys, at: now)
     }
 
     /// Try the recipient immediately. The monitor retries when a busy or paused agent returns.
@@ -885,5 +883,13 @@ final class MailBook {
     static let shared = MailBook()
     @ObservationIgnored var ledger = MailRestoreLedger()
     /// When each letter was read by each recipient, by `MailLatency.key`.
-    var readAt: [String: Date] = [:]
+    private(set) var readAt: [String: Date] = [:]
+
+    func record(_ keys: [String], at date: Date) {
+        guard !keys.isEmpty else { return }
+        for key in keys where readAt[key] == nil { readAt[key] = date }
+        if readAt.count > 10_000 {
+            readAt = Dictionary(uniqueKeysWithValues: readAt.sorted { $0.value > $1.value }.prefix(8_000).map { ($0.key, $0.value) })
+        }
+    }
 }

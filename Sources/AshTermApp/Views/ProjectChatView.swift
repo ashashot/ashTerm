@@ -47,7 +47,7 @@ struct ProjectChatView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 20)
             }
-            if let loop = ChatLoopDetector.detect(allMessages.map(ChatLoopDetector.Turn.init)) {
+            if let loop = ChatLoopDetector.detect(allMessages.suffix(ChatLoopDetector.rounds * 2).map(ChatLoopDetector.Turn.init)) {
                 loopWarning(loop)
             }
             transcript
@@ -108,7 +108,7 @@ struct ProjectChatView: View {
                 .padding(.vertical, 7)
                 .background(mine ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 10))
-            if mine {
+            if message.to.contains(where: { $0.agentID != nil }) {
                 Text(status(of: message))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
@@ -118,7 +118,7 @@ struct ProjectChatView: View {
         .padding(mine ? .leading : .trailing, 60)
     }
 
-    /// Where the user's letter is, per recipient when there are several.
+    /// Where a letter is, per recipient when there are several.
     private func status(of message: ChatMessage) -> String {
         let states = message.to.map { recipient -> (name: String, state: String) in
             guard let agent = roster.agents.first(where: { $0.id == recipient.agentID }) else {

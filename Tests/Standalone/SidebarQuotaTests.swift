@@ -2,6 +2,17 @@
 struct SidebarQuotaTests {
     static func main() throws {
         let now = Date(timeIntervalSince1970: 1000)
+        func window(used: Double) -> SidebarQuota.Window {
+            .init(label: "5h", used: used, reset: nil)
+        }
+        precondition(window(used: 100).remaining == 0)
+        precondition(window(used: 100).level == .low)
+        precondition(window(used: 80.1).level == .low)
+        precondition(window(used: 80).level == .medium)
+        precondition(window(used: 50.1).level == .medium)
+        precondition(window(used: 50).level == .high)
+        precondition(window(used: 0).level == .high)
+        precondition(window(used: 0).remaining == 100)
         let event = #"{"timestamp":"1970-01-01T00:16:40.000Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":25,"window_minutes":300,"resets_at":1100},"secondary":{"used_percent":19,"window_minutes":10080,"resets_at":1500}}}}"#
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

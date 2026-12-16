@@ -183,6 +183,18 @@ struct SidebarQuota: Equatable, Sendable {
         let label: String
         let used: Double
         let reset: Date?
+
+        enum Level { case low, medium, high }
+
+        var remaining: Double { 100 - used }
+
+        var level: Level {
+            switch remaining {
+            case ..<20: .low
+            case ..<50: .medium
+            default: .high
+            }
+        }
     }
 
     let updated: Date
@@ -313,7 +325,7 @@ private struct SidebarLimits: View {
         if showClaude || showCodex || showGemini {
             VStack(alignment: .leading, spacing: 5) {
                 Divider()
-                Text("Limits used").fontWeight(.medium).foregroundStyle(.secondary)
+                Text("Limits remaining").fontWeight(.medium).foregroundStyle(.secondary)
                 if showClaude {
                     QuotaRow(name: "Claude", quota: claude, hint: "Start Claude Code from ashTerm.")
                 }
@@ -367,14 +379,15 @@ private struct QuotaRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(name)
-            Spacer(minLength: 0)
+            Text(name).frame(width: 46, alignment: .leading)
             if let quota {
-                ForEach(quota.windows, id: \.label) { window in
-                    Text("\(window.label) \(Int(window.used.rounded()))%")
-                        .foregroundStyle(window.used >= 100 ? Color.red : window.used >= 80 ? Color.orange : Color.primary)
+                VStack(spacing: 3) {
+                    ForEach(quota.windows, id: \.label) { window in
+                        QuotaBar(window: window)
+                    }
                 }
             } else {
+                Spacer(minLength: 0)
                 Text("No data").foregroundStyle(.secondary)
             }
         }
@@ -389,5 +402,40 @@ private struct QuotaRow: View {
             window.reset.map { "\(window.label) resets \(Format.dateTime($0))" }
         }
         return (["Updated \(Format.dateTime(quota.updated))"] + resets).joined(separator: "\n")
+    }
+}
+
+private struct QuotaBar: View {
+    let window: SidebarQuota.Window
+
+    private var color: Color {
+        switch window.level {
+        case .low: .red
+        case .medium: .orange
+        case .high: .green
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(window.label)
+                .foregroundStyle(.secondary)
+                .frame(width: 24, alignment: .leading)
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(color.opacity(0.18))
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(color)
+                            .frame(width: proxy.size.width * window.remaining / 100)
+                    }
+            }
+            .frame(height: 6)
+            Text("\(Int(window.remaining))%")
+                .foregroundStyle(color)
+                .frame(width: 36, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(window.label), \(Int(window.remaining))% remaining")
     }
 }

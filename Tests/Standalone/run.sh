@@ -1,0 +1,39 @@
+#!/bin/bash
+# Run the app-only checks on Apple silicon after swift build.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+views=Sources/AshTermApp/Views
+out=.build/out/Products/Debug
+run_check() {
+    local name="$1"
+    shift
+    echo "Checking $name"
+    cat "Tests/Standalone/${name}Tests.swift" >> "$tmp/source.swift"
+    swiftc -parse-as-library "$tmp/source.swift" "$@" -o "$tmp/check"
+    "$tmp/check"
+}
+
+sed -n '/ChatLoopDetector begin/,/ChatLoopDetector end/p' "$views/ProjectChatView.swift" |
+    sed '/^extension ChatLoopDetector.Turn/,/^}/d' > "$tmp/source.swift"
+run_check ChatLoopDetector
+sed -n '/InspectorDigest begin/,/InspectorDigest end/p' "$views/SessionInspector.swift" |
+    sed '/^extension InspectorDigest.Item/,/^}/d' > "$tmp/source.swift"
+run_check InspectorDigest
+{ echo 'import Darwin'; sed -n '/ProjectDiskUsage begin/,/ProjectDiskUsage end/p' Sources/AshTermApp/Sessions/SessionMonitor.swift; } > "$tmp/source.swift"
+run_check ProjectDiskUsage
+sed -n '/^enum ProjectSessionScope {/,/^}/p' "$views/ProjectDashboard.swift" > "$tmp/source.swift"
+run_check ProjectSessionScope
+
+for name in MissionProject ProjectHandoff; do
+    {
+        echo 'import Foundation'
+        echo 'import AshCore'
+        sed -n "/^private struct $name:/,/^}/p" "$views/ProjectsSection.swift"
+        sed -n "/^enum $name {/,/^}/p" "$views/ProjectDashboard.swift"
+    } > "$tmp/source.swift"
+    run_check "$name" -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a" \
+        -framework AudioToolbox -framework CoreAudio -lcompression -Xlinker -dead_strip
+done

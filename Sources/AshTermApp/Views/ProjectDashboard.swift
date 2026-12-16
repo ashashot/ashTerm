@@ -761,6 +761,17 @@ private struct ProjectTasksView: View {
                 Text("\(tasks.count) \(tasks.count == 1 ? "task" : "tasks")")
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button("Copy Brief", systemImage: "doc.on.doc") {
+                    let brief = ProjectHandoff.brief(name: URL(fileURLWithPath: projectPath).lastPathComponent,
+                                                     status: ProjectState.load(project: projectPath).note?.text,
+                                                     tasks: tasks, roster: roster)
+                    NSPasteboard.general.clearContents()
+                    if !NSPasteboard.general.setString(brief, forType: .string) {
+                        loadError = "Could not copy the project brief."
+                    }
+                }
+                .disabled(loadError != nil)
+                .help("Copy the latest status and up to five tasks per status, including owners and task IDs.")
                 Button("New Task", systemImage: "plus") {
                     editing = TaskDraft(task: ProjectTask(title: ""), creating: true)
                 }
@@ -784,6 +795,19 @@ private struct ProjectTasksView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        if task.status == .done {
+                            let reviewers = ProjectHandoff.reviewers(for: task, roster: roster)
+                            Menu("Request Review") {
+                                ForEach(reviewers) { reviewer in
+                                    Button(reviewer.name) {
+                                        let review = ProjectHandoff.review(task, by: reviewer, roster: roster)
+                                        editing = TaskDraft(task: review, creating: true)
+                                    }
+                                }
+                            }
+                            .disabled(reviewers.isEmpty)
+                            Divider()
+                        }
                         ForEach(ProjectTask.Status.allCases, id: \.self) { status in
                             Button(status.label, systemImage: status.icon) { setStatus(status, of: task) }
                                 .disabled(status == task.status)
@@ -822,6 +846,46 @@ private struct ProjectTasksView: View {
         } catch {
             loadError = "Could not change the status: \(error.localizedDescription)"
         }
+    }
+}
+
+enum ProjectHandoff {
+    static func reviewers(for task: ProjectTask, roster: Roster) -> [RoomAgent] {
+        guard task.status == .done else { return [] }
+        let author = roster.agents.first { $0.id == task.agentID }
+        let room = task.roomID ?? author.map { roster.roomID(of: $0) }
+        return roster.agents.filter { agent in
+            agent.id != task.agentID && !roster.isPaused(agent) &&
+                (room == nil || roster.roomID(of: agent) == room)
+        }
+    }
+
+    static func review(_ task: ProjectTask, by reviewer: RoomAgent, roster: Roster) -> ProjectTask {
+        let author = roster.agents.first { $0.id == task.agentID }
+        var lines = ["Review task \(task.id) — \(task.title)"]
+        if let author, author.worktree { lines.append("Author’s worktree: \(author.directory)") }
+        lines.append("Check the changes against the requirements and run relevant tests. Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
+        if !task.description.isEmpty { lines.append("Requirements:\n" + task.description) }
+        return ProjectTask(title: String("Review · \(task.title)".prefix(ProjectTaskStore.maxTitleLength)),
+                           description: String(lines.joined(separator: "\n\n").prefix(ProjectTaskStore.maxDescriptionLength)),
+                           roomID: roster.roomID(of: reviewer), agentID: reviewer.id)
+    }
+
+    static func brief(name: String, status: String?, tasks: [ProjectTask], roster: Roster) -> String {
+        var lines = [name]
+        if let status, !status.isEmpty { lines.append(String(status.prefix(500))) }
+        for state in [ProjectTask.Status.blocked, .inProgress, .todo, .done] {
+            let matches = tasks.filter { $0.status == state }.sorted { $0.updatedAt > $1.updatedAt }
+            guard !matches.isEmpty else { continue }
+            lines.append("\n\(state.label) (\(matches.count))")
+            for task in matches.prefix(5) {
+                let owner = roster.agents.first { $0.id == task.agentID }?.name ?? "Unassigned"
+                let title = task.title.split(whereSeparator: \.isNewline).joined(separator: " ")
+                lines.append("- \(task.id) · \(owner) · \(title.prefix(120))")
+            }
+            if matches.count > 5 { lines.append("+ \(matches.count - 5) more") }
+        }
+        return lines.joined(separator: "\n")
     }
 }
 

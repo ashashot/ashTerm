@@ -72,6 +72,7 @@ struct ProjectDashboard: View {
                     .frame(maxWidth: .infinity)
             case .tasks:
                 ProjectTasksView(projectPath: projectPath)
+                    .id(projectPath)
                     .frame(maxWidth: 1100)
                     .frame(maxWidth: .infinity)
             case .overview:
@@ -683,7 +684,7 @@ private struct TaskEditor: View {
     /// Agents of the chosen room; of the whole project when no room is chosen.
     private var agents: [RoomAgent] {
         guard let room = task.roomID else { return roster.agents }
-        return roster.agents.filter { ($0.roomID ?? Room.mainID) == room }
+        return roster.agents(in: room)
     }
 
     private var canSave: Bool { !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -731,6 +732,17 @@ private struct TaskEditor: View {
     private func save() {
         task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
+            // The task may have been changed from the CLI while the editor was open.
+            if !draft.creating {
+                guard let current = try store.projectTasks(projectPath).first(where: { $0.id == draft.task.id }) else {
+                    error = "This task no longer exists. Close the editor and reopen the list."
+                    return
+                }
+                guard current == draft.task else {
+                    error = "This task was changed elsewhere. Close the editor and open the task again."
+                    return
+                }
+            }
             try store.saveProjectTask(task, project: projectPath, creating: draft.creating)
             onSaved()
             dismiss()

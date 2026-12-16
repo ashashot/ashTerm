@@ -321,6 +321,16 @@ private struct MissionProject: Identifiable, Sendable {
     var overBudget: Bool { budget.map { $0 > 0 && spend >= $0 } ?? false }
     var blocked: [ProjectTask] { tasks.filter { $0.status == .blocked } }
 
+    func unattended(roster: Roster, running: Set<String>) -> [ProjectTask] {
+        let connected = Set(roster.agents.compactMap { agent -> String? in
+            guard let session = agent.sessionID, running.contains(session) else { return nil }
+            return agent.id
+        })
+        return tasks.filter { task in
+            task.status == .inProgress && !connected.contains(task.agentID ?? "")
+        }
+    }
+
     init(node: ProjectNode, roster: Roster, records: [UsageRecord], since start: Date) {
         id = node.path
         name = node.name
@@ -347,9 +357,11 @@ private struct MissionControl: View {
     @State private var search = ""
 
     private var visible: [MissionProject] {
-        (projects ?? []).filter { project in
+        let running = Set(store.sessions.filter(\.isRunning).map(\.id))
+        return (projects ?? []).filter { project in
             let needsAttention = project.overBudget || project.taskError != nil ||
-                !project.blocked.isEmpty || !store.approvals(in: project.id).isEmpty
+                !project.blocked.isEmpty || !store.approvals(in: project.id).isEmpty ||
+                !project.unattended(roster: store.rooms[project.id] ?? Roster(), running: running).isEmpty
             return (!attentionOnly || needsAttention) &&
                 (search.isEmpty || project.id.localizedCaseInsensitiveContains(search))
         }
@@ -402,7 +414,10 @@ private struct MissionProjectRow: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let agents = store.rooms[project.id]?.agents ?? []
+        let roster = store.rooms[project.id] ?? Roster()
+        let agents = roster.agents
+        let running = Set(store.sessions.filter(\.isRunning).map(\.id))
+        let unattended = project.unattended(roster: roster, running: running)
         let working = agents.filter { store.activity(of: $0) == .working }
         let approvals = store.approvals(in: project.id).count
         let done = project.tasks.filter { $0.status == .done }.count
@@ -435,9 +450,18 @@ private struct MissionProjectRow: View {
             if let error = project.taskError {
                 Text("Could not load tasks: \(error)").foregroundStyle(.red)
             }
-            ForEach(project.blocked) { task in
+            if let first = unattended.first {
+                Label("In progress without a live session (\(unattended.count)) · \(first.title)",
+                      systemImage: "person.crop.circle.badge.exclamationmark")
+                    .foregroundStyle(.orange).lineLimit(1)
+                    .help(unattended.map(\.title).joined(separator: "\n"))
+            }
+            ForEach(project.blocked.prefix(3)) { task in
                 Label("Blocked · \(task.title)", systemImage: "exclamationmark.octagon")
                     .foregroundStyle(.orange).lineLimit(1)
+            }
+            if project.blocked.count > 3 {
+                Text("+ \(project.blocked.count - 3) more blocked").foregroundStyle(.secondary)
             }
             if let status = project.status {
                 Text(status).foregroundStyle(.secondary).lineLimit(2)

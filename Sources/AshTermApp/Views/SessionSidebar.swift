@@ -8,17 +8,17 @@ struct SessionSidebar: View {
 
     var body: some View {
         @Bindable var store = store
-        List(selection: $store.sidebarSelection) {
-            ProjectsSection()
-            if showHistory { HistorySections() }
-        }
-        .listStyle(.sidebar)
-        .searchable(text: $store.historySearch, placement: .sidebar, prompt: showHistory ? "Search history" : "Search")
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
-                SidebarLimits()
-                sessionActions
+        VStack(spacing: 0) {
+            List(selection: $store.sidebarSelection) {
+                ProjectsSection()
+                if showHistory { HistorySections() }
             }
+            .listStyle(.sidebar)
+            .searchable(text: $store.historySearch, placement: .sidebar, prompt: showHistory ? "Search history" : "Search")
+            .clipped()
+
+            SidebarLimits()
+            sessionActions
         }
     }
 

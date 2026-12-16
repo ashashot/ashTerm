@@ -237,7 +237,7 @@ import Testing
         #expect(review.description.contains("Author’s worktree: /p/.worktrees/dev"))
         #expect(review.description.contains("Requirements:\nKeep the API."))
         #expect(review.description.hasSuffix("…"))
-        #expect(review.description.count <= ProjectTaskStore.maxDescriptionLength)
+        #expect(review.description.count == ProjectTaskStore.maxDescriptionLength)
     }
 
     @Test func olderReviewDraftsDoNotGetReviews() throws {

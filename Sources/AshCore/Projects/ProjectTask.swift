@@ -324,8 +324,12 @@ public enum ProjectTaskStore {
         let result = task.result ?? ""
 
         let text = intro.joined(separator: "\n\n")
-        // Room left for the three parts after their headings and separators.
-        let room = max(maxDescriptionLength - text.count - "\n\nRequirements:\n\n\n\n\nResult:\n".count, 0)
+        // Room left for the three parts after the headings and separators that will be written.
+        var headings = ""
+        if !(earlier + latest).isEmpty { headings += "\n\nRequirements:\n" }
+        if !earlier.isEmpty && !latest.isEmpty { headings += "\n\n" }
+        if !result.isEmpty { headings += "\n\nResult:\n" }
+        let room = max(maxDescriptionLength - text.count - headings.count, 0)
         // The latest request and the result share the room evenly when neither leaves any over.
         let keptLatest = cut(latest, to: max(room - result.count, room / 2))
         let keptResult = cut(result, to: room - keptLatest.count)

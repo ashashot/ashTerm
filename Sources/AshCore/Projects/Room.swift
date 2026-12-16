@@ -319,6 +319,8 @@ public enum RoomStore {
                         if errno == EINTR { continue }
                         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                     }
+                    // Nothing written and no error: the disk will not take more, stop.
+                    if written == 0 { throw POSIXError(.EIO) }
                     offset += written
                 }
             }
@@ -328,19 +330,28 @@ public enum RoomStore {
 
     /// Everything in the agent's mailbox, or nil when there is none.
     public static func readInbox(project: String, agent: String) -> String? {
+        try? mailboxText(project: project, agent: agent)
+    }
+
+    /// The mailbox's text, nil when it does not exist; other failures throw. A damaged byte
+    /// is decoded as a replacement character rather than hiding the whole mailbox.
+    private static func mailboxText(project: String, agent: String) throws -> String? {
         let url = inboxURL(for: project, agent: agent)
-        guard let data = try? withLockedMailbox(url, flags: O_RDONLY, lock: LOCK_SH, { descriptor in
-            try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).readToEnd() ?? Data()
-        }) else { return nil }
-        // A damaged byte must not hide the whole mailbox (and reset what was read).
-        return String(decoding: data, as: UTF8.self)
+        do {
+            let data = try withLockedMailbox(url, flags: O_RDONLY, lock: LOCK_SH) { descriptor in
+                try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).readToEnd() ?? Data()
+            }
+            return String(decoding: data, as: UTF8.self)
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return nil
+        }
     }
 
     /// Runs `body` on the open mailbox while holding `lock` on it: writers take it exclusively,
-    /// readers shared, so a reader never sees half a letter.
+    /// readers shared, so a reader never sees half a letter. A symbolic link is never followed.
     private static func withLockedMailbox<T>(_ url: URL, flags: Int32, lock: Int32,
                                              _ body: (Int32) throws -> T) throws -> T {
-        let descriptor = open(url.path, flags | O_CLOEXEC, 0o644)
+        let descriptor = open(url.path, flags | O_CLOEXEC | O_NOFOLLOW, 0o644)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(descriptor) }
         while flock(descriptor, lock) != 0 {
@@ -350,25 +361,24 @@ public enum RoomStore {
         return try body(descriptor)
     }
 
-    /// The part of the mailbox the agent has not read yet, or all of it.
+    /// The part of the mailbox the agent has not read yet, or all of it. A mailbox that cannot
+    /// be read (other than a missing one) throws and leaves the read mark as it was.
     public static func unread(project: String, agent: RoomAgent, all: Bool = false) throws -> String {
-        let text = readInbox(project: project, agent: agent.name) ?? ""
+        let text = try mailboxText(project: project, agent: agent.name) ?? ""
         let count = text.count
-        var fresh = all ? text : nil
+        // A mark past the end means the file was rewritten, a negative one is damaged:
+        // either way the mailbox is shown from the start.
+        func after(_ read: Int) -> String {
+            all || read < 0 || read > count ? text : String(text.dropFirst(read))
+        }
+        var fresh = after(agent.inboxRead ?? 0)
         try update(project: project) { roster in
             guard let index = roster.agents.firstIndex(where: { $0.id == agent.id }) else { return }
             // The roster's mark, not the caller's copy: it may be stale after another read.
-            let read = roster.agents[index].inboxRead ?? agent.inboxRead ?? 0
-            // A shorter file than last time was rewritten: show it from the start.
-            if fresh == nil { fresh = read > count ? text : String(text.dropFirst(read)) }
+            fresh = after(roster.agents[index].inboxRead ?? agent.inboxRead ?? 0)
             roster.agents[index].inboxRead = count
         }
-        if fresh == nil {
-            // The agent left the roster: show what it had not read, without marking anything.
-            let read = agent.inboxRead ?? 0
-            fresh = read > count ? text : String(text.dropFirst(read))
-        }
-        return String(fresh!.suffix(20_000)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(fresh.suffix(20_000)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The room rules every agent receives together with its role: how agents write to each

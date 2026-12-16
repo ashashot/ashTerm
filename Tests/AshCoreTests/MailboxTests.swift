@@ -130,4 +130,43 @@ private func current(_ project: String, _ id: String) throws -> RoomAgent {
         try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: "orphan")
         #expect(try RoomStore.unread(project: project, agent: agent).contains("orphan"))
     }
+
+    @Test func negativeMarkShowsTheWholeMailbox() throws {
+        let project = try mailboxProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let agent = try addAgent(project)
+        try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: "everything")
+        try RoomStore.update(project: project) { $0.agents[0].inboxRead = -5 }
+        #expect(try RoomStore.unread(project: project, agent: current(project, agent.id)).contains("everything"))
+        #expect(try current(project, agent.id).inboxRead ?? 0 > 0)
+    }
+
+    @Test func symlinkedMailboxIsNotFollowed() throws {
+        let project = try mailboxProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let target = URL(fileURLWithPath: project).appendingPathComponent("outside.txt")
+        try "keep".write(to: target, atomically: true, encoding: .utf8)
+        let url = RoomStore.inboxURL(for: project, agent: "qa")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+        #expect(throws: (any Error).self) {
+            try RoomStore.postMessage(project: project, from: "a", to: "qa", text: "leak")
+        }
+        #expect(try String(contentsOf: target, encoding: .utf8) == "keep")
+        #expect(RoomStore.readInbox(project: project, agent: "qa") == nil)
+    }
+
+    @Test func unreadableMailboxKeepsTheMark() throws {
+        let project = try mailboxProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let agent = try addAgent(project)
+        try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: "first")
+        _ = try RoomStore.unread(project: project, agent: current(project, agent.id))
+        let mark = try current(project, agent.id).inboxRead
+        let url = RoomStore.inboxURL(for: project, agent: agent.name)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
+        #expect(throws: (any Error).self) { try RoomStore.unread(project: project, agent: current(project, agent.id)) }
+        #expect(try current(project, agent.id).inboxRead == mark)
+    }
 }

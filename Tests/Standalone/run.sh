@@ -26,6 +26,10 @@ run_check InspectorDigest
 run_check ProjectDiskUsage
 sed -n '/^enum ProjectSessionScope {/,/^}/p' "$views/ProjectDashboard.swift" > "$tmp/source.swift"
 run_check ProjectSessionScope
+{ printf 'import Foundation\nimport CryptoKit\n'; sed -n '/ProjectMemory begin/,/ProjectMemory end/p' "$views/ProjectRoomSheet.swift"; } > "$tmp/source.swift"
+run_check ProjectMemory
+{ echo 'import Foundation'; sed -n '/Mail ledger begin/,/Mail ledger end/p' Sources/AshTermApp/Sessions/SessionStore+Rooms.swift; } > "$tmp/source.swift"
+run_check MailLedger
 
 for name in MissionProject ProjectHandoff; do
     {

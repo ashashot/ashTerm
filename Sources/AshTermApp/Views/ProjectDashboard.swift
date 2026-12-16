@@ -928,13 +928,11 @@ enum ProjectHandoff {
 
     static func review(_ task: ProjectTask, by reviewer: RoomAgent, roster: Roster) -> ProjectTask {
         let author = roster.agents.first { $0.id == task.agentID }
-        var lines = ["Review of task \(task.id). \(task.title)"]
+        var lines = [ProjectTaskStore.reviewHeader(for: task)]
         if let author, author.worktree { lines.append("Author’s worktree: \(author.directory)") }
         lines.append("Check the changes against the requirements and run relevant tests. Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
-        if !task.requirements.isEmpty { lines.append("Requirements:\n" + task.requirements) }
-        if let result = task.result { lines.append("Result:\n" + result) }
         return ProjectTask(title: String("Review · \(task.title)".prefix(ProjectTaskStore.maxTitleLength)),
-                           description: String(lines.joined(separator: "\n\n").prefix(ProjectTaskStore.maxDescriptionLength)),
+                           description: ProjectTaskStore.reviewText(lines, for: task),
                            roomID: roster.roomID(of: reviewer), agentID: reviewer.id)
     }
 

@@ -168,6 +168,26 @@ import Testing
         #expect(try ProjectTaskStore.load(project: project.path).count == 2)
     }
 
+    @Test func aLongReviewKeepsTheLatestRequestAndTheResult() throws {
+        let limit = ProjectTaskStore.maxDescriptionLength
+        var task = ProjectTask(title: "Fix", description: String(repeating: "d", count: limit), status: .done)
+        task = try task.requestingChanges("Older request")
+        task.status = .done
+        task = try task.requestingChanges("Handle empty input")
+        task.result = "Added the guard."
+        let text = ProjectTaskStore.reviewText([ProjectTaskStore.reviewHeader(for: task)], for: task)
+        #expect(text.count <= limit)
+        #expect(text.contains("…\n\nRequested changes:\nHandle empty input\n\nResult:\nAdded the guard."))
+
+        // Even when the latest request and the result alone exceed the limit, both survive.
+        task.status = .done
+        task = try task.requestingChanges("Newest " + String(repeating: "r", count: limit - 7))
+        task.result = "Outcome " + String(repeating: "o", count: limit - 8)
+        let cut = ProjectTaskStore.reviewText(["Intro"], for: task)
+        #expect(cut.count <= limit)
+        #expect(cut.contains("Requested changes:\nNewest ") && cut.contains("Result:\nOutcome "))
+    }
+
     @Test func reviewIsOffByDefault() throws {
         let project = try Project()
         let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev"), project)

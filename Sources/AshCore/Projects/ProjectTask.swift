@@ -295,23 +295,46 @@ public enum ProjectTaskStore {
     /// task's own requirements, cut so the whole stays within the description limit.
     private static func reviewDescription(for task: ProjectTask, roster: Roster) -> String {
         let author = task.agentID.flatMap { id in roster.agents.first { $0.id == id } }
-        var lines = [ProjectTaskCommand.reviewMarker + "\(task.id). \(task.title)"]
+        var lines = [reviewHeader(for: task)]
         if let author { lines.append("Done by \(author.name)." + (author.worktree ? " Author’s worktree: \(author.directory)" : "")) }
         lines.append("Check the changes independently against the requirements and run the relevant tests. "
             + "Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
-        var text = lines.joined(separator: "\n\n")
-        let requirementsText = task.requirements
-        if !requirementsText.isEmpty {
-            let heading = "\n\nRequirements:\n"
-            let room = maxDescriptionLength - text.count - heading.count
-            if room > 0 {
-                let requirements = requirementsText.count > room
-                    ? String(requirementsText.prefix(max(room - 1, 0))) + "…" : requirementsText
-                text += heading + requirements
-            }
-        }
-        if let result = task.result { text += "\n\nResult:\n" + result }
-        return String(text.prefix(maxDescriptionLength))
+        return reviewText(lines, for: task)
+    }
+
+    /// The first line of a review task.
+    public static func reviewHeader(for task: ProjectTask) -> String {
+        ProjectTaskCommand.reviewMarker + task.id + ". " + task.title
+    }
+
+    /// `intro` followed by the task's requirements and result, within the description limit.
+    /// When they do not fit, the latest requested changes and the result are kept; the
+    /// description and earlier requests are cut first.
+    public static func reviewText(_ intro: [String], for task: ProjectTask) -> String {
+        let revisions = task.revisions ?? []
+        let latest = revisions.last.map { "Requested changes:\n" + $0.request } ?? ""
+        let earlier = ([task.description] + revisions.dropLast().map { "Requested changes:\n" + $0.request })
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let result = task.result ?? ""
+
+        let text = intro.joined(separator: "\n\n")
+        // Room left for the three parts after their headings and separators.
+        let room = max(maxDescriptionLength - text.count - "\n\nRequirements:\n\n\n\n\nResult:\n".count, 0)
+        // The latest request and the result share the room evenly when neither leaves any over.
+        let keptLatest = cut(latest, to: max(room - result.count, room / 2))
+        let keptResult = cut(result, to: room - keptLatest.count)
+        let keptEarlier = cut(earlier, to: room - keptLatest.count - keptResult.count)
+
+        var parts = [text]
+        let requirements = [keptEarlier, keptLatest].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if !requirements.isEmpty { parts.append("Requirements:\n" + requirements) }
+        if !keptResult.isEmpty { parts.append("Result:\n" + keptResult) }
+        return String(parts.joined(separator: "\n\n").prefix(maxDescriptionLength))
+    }
+
+    private static func cut(_ text: String, to length: Int) -> String {
+        guard text.count > length else { return text }
+        return length > 0 ? String(text.prefix(length - 1)) + "…" : ""
     }
 
     // MARK: - Private

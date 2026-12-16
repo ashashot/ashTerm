@@ -399,6 +399,7 @@ public enum RoomStore {
         - `ashterm msg user "<text>"`: answer the user in the project chat: what you only write in your terminal is not seen there;
         - `ashterm tasks` lists accessible tasks. Use `ashterm tasks ID` for details and candidates.
         - Managers and room leads distribute unassigned work with `ashterm tasks ID assign NAME`.
+        - Before marking a task done, record the outcome with `ashterm tasks ID result "TEXT"`.
         - Update progress with `ashterm tasks ID status todo|inProgress|blocked|done`.
         - `ashterm vote <name>`: vote for the room lead while an election runs;
         - `ashterm status "<one or two sentences>"`: the lead updates the project status after notable milestones.

@@ -123,6 +123,16 @@ import Testing
         #expect(review.status == .todo)
     }
 
+    @Test func reviewIncludesOriginalResultButStartsWithoutItsOwn() throws {
+        let project = try Project(review: true)
+        var task = ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev")
+        task.result = "Fixed escaping."
+        let saved = try create(task, project)
+        let review = try #require(try finish(saved, project).first { $0.id != task.id })
+        #expect(review.description.contains("Result:\nFixed escaping."))
+        #expect(review.result == nil)
+    }
+
     @Test func theAuthorNeverReviewsItself() throws {
         let project = try Project(review: true)
         let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "qa"), project)

@@ -929,6 +929,7 @@ enum ProjectHandoff {
         if let author, author.worktree { lines.append("Author’s worktree: \(author.directory)") }
         lines.append("Check the changes against the requirements and run relevant tests. Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
         if !task.description.isEmpty { lines.append("Requirements:\n" + task.description) }
+        if let result = task.result { lines.append("Result:\n" + result) }
         return ProjectTask(title: String("Review · \(task.title)".prefix(ProjectTaskStore.maxTitleLength)),
                            description: String(lines.joined(separator: "\n\n").prefix(ProjectTaskStore.maxDescriptionLength)),
                            roomID: roster.roomID(of: reviewer), agentID: reviewer.id)
@@ -985,6 +986,9 @@ private struct TaskRow: View {
                 if !task.description.isEmpty {
                     Text(task.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }
+                if let result = task.result {
+                    Text("Result: \(result)").font(.callout).lineLimit(2)
+                }
             }
             Spacer()
             Text(assignee).font(.callout).foregroundStyle(.secondary)
@@ -1015,6 +1019,13 @@ private struct TaskSpendLabel: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(TaskMeter.reached(amount ?? 0, limit: limit) ? Color.red : Color.secondary)
             .help("Observed changes at API rates while In Progress. Concurrent tasks share usage equally.")
+    }
+}
+
+private extension ProjectTask {
+    var resultText: String {
+        get { result ?? "" }
+        set { result = newValue.isEmpty ? nil : newValue }
     }
 }
 
@@ -1069,6 +1080,8 @@ private struct TaskEditor: View {
                     .focused($titleFocused)
                 TextField("Description", text: $task.description, axis: .vertical)
                     .lineLimit(3...8)
+                TextField("Result", text: $task.resultText, axis: .vertical)
+                    .lineLimit(2...8)
                 Picker("Room", selection: roomBinding) {
                     Text("None").tag(String?.none)
                     ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }

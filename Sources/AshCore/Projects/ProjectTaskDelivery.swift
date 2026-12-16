@@ -46,7 +46,7 @@ public struct ProjectTaskDelivery {
             lines.append("Distribute unassigned tasks \(triage.joined(separator: ", ")). Inspect candidates with ashterm tasks ID and assign each with ashterm tasks ID assign NAME.")
         }
         if !work.isEmpty {
-            lines.append("Your assigned tasks: \(work.joined(separator: ", ")). Check each with ashterm tasks ID and update progress with ashterm tasks ID status inProgress|blocked|done.")
+            lines.append("Your assigned tasks: \(work.joined(separator: ", ")). Check each with ashterm tasks ID and update progress with ashterm tasks ID status inProgress|blocked|done. Before marking a task done, record the outcome with ashterm tasks ID result TEXT.")
         }
         return lines.joined(separator: " ")
     }

@@ -41,6 +41,7 @@ For agents of a project room:
   ashterm tasks ID status todo|inProgress|blocked|done
   ashterm tasks ID title TEXT   change the title
   ashterm tasks ID description TEXT   change the description
+  ashterm tasks ID result TEXT        record the result, or "" to clear
 """
 
 // MARK: - Output helpers

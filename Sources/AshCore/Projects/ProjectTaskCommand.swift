@@ -13,6 +13,7 @@ public enum ProjectTaskCommand {
                ashterm tasks ID status todo|inProgress|blocked|done
                ashterm tasks ID title TEXT
                ashterm tasks ID description TEXT
+               ashterm tasks ID result TEXT        record the result, or "" to clear
         """
 
     public static func run(text: String, project: String, roster: Roster,
@@ -52,6 +53,9 @@ public enum ProjectTaskCommand {
             changed.title = value
         case "description":
             changed.description = value
+        case "result":
+            guard words.count > 2 else { throw ProjectTaskCommandError.badArguments("Provide a result or an empty string to clear it.") }
+            changed.result = value
         default:
             throw ProjectTaskCommandError.badArguments("Unknown task command \(words[1]).")
         }
@@ -96,6 +100,7 @@ public enum ProjectTaskCommand {
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
                      "Agent: " + (task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name } ?? "nobody")]
         if !task.description.isEmpty { lines.append("Description:\n" + task.description) }
+        if let result = task.result { lines.append("Result:\n" + result) }
         // Only those who may reassign the task need to know whom it can go to: a manager within
         // the task's scope, a lead within its own room.
         let manager = ProjectTaskStore.isManager(caller)

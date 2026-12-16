@@ -22,6 +22,7 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public var title: String
     public var description: String
+    public var result: String?
     /// The room the task belongs to; `nil` for a task of the whole project.
     public var roomID: String?
     /// The agent doing the task; `nil` while nobody is assigned.
@@ -67,6 +68,7 @@ public enum ProjectTaskError: Error, Equatable, LocalizedError {
     case emptyTitle
     case titleTooLong
     case descriptionTooLong
+    case resultTooLong
     case unknownRoom(String)
     case unknownAgent(String)
     case agentNotInRoom(agentID: String, roomID: String)
@@ -80,6 +82,7 @@ public enum ProjectTaskError: Error, Equatable, LocalizedError {
         case .emptyTitle: "The task needs a title."
         case .titleTooLong: "The task title is longer than \(ProjectTaskStore.maxTitleLength) characters."
         case .descriptionTooLong: "The task description is longer than \(ProjectTaskStore.maxDescriptionLength) characters."
+        case .resultTooLong: "The task result is longer than \(ProjectTaskStore.maxResultLength) characters."
         case .unknownRoom(let id): "There is no room \(id)."
         case .unknownAgent(let id): "There is no agent \(id)."
         case .agentNotInRoom(let agent, let room): "Agent \(agent) is not in room \(room)."
@@ -100,6 +103,7 @@ public enum ProjectTaskStore {
     public static let managerRoleID = "project-manager"
     public static let maxTitleLength = 200
     public static let maxDescriptionLength = 10_000
+    public static let maxResultLength = 10_000
 
     public static func url(for project: String) -> URL {
         RoomStore.directory(for: project).appendingPathComponent("tasks.json")
@@ -278,6 +282,7 @@ public enum ProjectTaskStore {
                 text += heading + requirements
             }
         }
+        if let result = task.result { text += "\n\nResult:\n" + result }
         return String(text.prefix(maxDescriptionLength))
     }
 
@@ -307,6 +312,10 @@ public enum ProjectTaskStore {
         task.description = task.description.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.title.isEmpty else { throw ProjectTaskError.emptyTitle }
         guard task.title.count <= maxTitleLength else { throw ProjectTaskError.titleTooLong }
+        if let result = task.result?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            guard result.count <= maxResultLength else { throw ProjectTaskError.resultTooLong }
+            task.result = result.isEmpty ? nil : result
+        }
         guard task.description.count <= maxDescriptionLength else { throw ProjectTaskError.descriptionTooLong }
         if let roomID = task.roomID, !roster.rooms.contains(where: { $0.id == roomID }) {
             throw ProjectTaskError.unknownRoom(roomID)
@@ -351,6 +360,7 @@ private extension ProjectTask {
         id = task.id
         title = task.title
         description = task.description
+        result = task.result
         roomID = task.roomID
         agentID = task.agentID
         status = task.status

@@ -39,6 +39,31 @@ import Testing
                                           caller: roster.agents.first { $0.id == name }!)
     }
 
+    @Test func resultSurvivesCompletionAndCanBeCleared() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let task = ProjectTask(title: "Fix", description: "Requirements", roomID: "a", agentID: "a2")
+        try store(project, [task])
+        #expect(try !run(words(task.id), project, as: "a2").message.contains("Result:"))
+        #expect(throws: ProjectTaskError.notFound(task.id)) {
+            try run(words(task.id, "result", "Hidden"), project, as: "b1")
+        }
+        _ = try run(words(task.id, "result", "  Fixed", "parser.\nTests passed.  "), project, as: "a2")
+        _ = try run(words(task.id, "status", "done"), project, as: "a2")
+        let details = try run(words(task.id), project, as: "a1").message
+        #expect(details.contains("Description:\nRequirements\nResult:\nFixed parser.\nTests passed."))
+        #expect(throws: ProjectTaskCommandError.self) {
+            try run(words(task.id, "result"), project, as: "a2")
+        }
+        let long = String(repeating: "a", count: ProjectTaskStore.maxResultLength + 1)
+        #expect(throws: ProjectTaskError.resultTooLong) {
+            try run(words(task.id, "result", long), project, as: "a2")
+        }
+        #expect(try run(words(task.id), project, as: "a1").message == details)
+        _ = try run(words(task.id, "result", ""), project, as: "a2")
+        #expect(try ProjectTaskStore.load(project: project).first?.result == nil)
+    }
+
     @Test func listShowsOnlyAccessibleTasks() throws {
         let project = try tempProject()
         let mine = ProjectTask(title: "Mine", agentID: "a2")

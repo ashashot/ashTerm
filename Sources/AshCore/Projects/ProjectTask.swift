@@ -145,9 +145,16 @@ public enum ProjectTaskStore {
             } else {
                 guard let index else { throw ProjectTaskError.notFound(task.id) }
                 let old = tasks[index]
+                // Bindings left as they were stored lose what has been removed since, so an
+                // agent can still update a task whose room or agent is gone.
+                let current = old.normalized(in: roster)
+                if task.roomID == old.roomID && task.agentID == old.agentID {
+                    task.roomID = current.roomID
+                    task.agentID = current.agentID
+                }
                 if let caller {
                     guard canAccess(old, roster: roster, caller: caller) else { throw ProjectTaskError.forbidden }
-                    if old.roomID != task.roomID || old.agentID != task.agentID {
+                    if current.roomID != task.roomID || current.agentID != task.agentID {
                         guard isManager(caller) || roster.isLead(caller), canAccess(task, roster: roster, caller: caller)
                         else { throw ProjectTaskError.forbidden }
                     }
@@ -185,7 +192,8 @@ public enum ProjectTaskStore {
             return manager
         }
         if let roomID = task.roomID { return roster.lead(of: roomID) }
-        return roster.rooms.lazy.compactMap { roster.lead(of: $0.id) }.first
+        let leads = roster.rooms.compactMap { roster.lead(of: $0.id) }
+        return leads.first { !roster.isPaused($0) } ?? leads.first
     }
 
     // MARK: - Private

@@ -268,6 +268,28 @@ struct ProjectTaskTeam {
         #expect(try ProjectTaskStore.load(project: project).first?.agentID == nil)
     }
 
+    @Test func agentUpdatesATaskWhoseRoomIsGone() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let task = ProjectTask(title: "t", roomID: "room-b", agentID: "worker-b")
+        try ProjectTaskStore.save(task, project: project, roster: team.roster, caller: nil, creating: true)
+
+        // Room B is removed and its worker moved to room A.
+        var roster = team.roster
+        roster.rooms.removeAll { $0.id == "room-b" }
+        let index = roster.agents.firstIndex { $0.id == "worker-b" }!
+        roster.agents[index].roomID = "room-a"
+        let worker = roster.agents[index]
+
+        var done = task
+        done.status = .done
+        try ProjectTaskStore.save(done, project: project, roster: roster, caller: worker, creating: false)
+        let stored = try #require(try ProjectTaskStore.load(project: project).first)
+        #expect(stored.status == .done)
+        #expect(stored.roomID == nil)
+        #expect(stored.agentID == "worker-b")
+    }
+
     @Test func leadsCannotMoveTasksOutOfTheirReach() throws {
         let project = try tempProject()
         defer { try? FileManager.default.removeItem(atPath: project) }
@@ -323,6 +345,13 @@ struct ProjectTaskTeam {
         roster.agents.removeAll { $0.id == "worker-b" }
         let task = ProjectTask(title: "t", roomID: "room-b", agentID: "worker-b")
         #expect(ProjectTaskStore.recipient(for: task, roster: roster)?.id == "lead-b")
+    }
+
+    @Test func taskWithoutARoomPrefersALeadThatWorks() {
+        var roster = ProjectTaskTeam().rosterWithoutManager
+        let index = roster.rooms.firstIndex { $0.id == "room-a" }!
+        roster.rooms[index].isPaused = true
+        #expect(ProjectTaskStore.recipient(for: ProjectTask(title: "t"), roster: roster)?.id == "lead-b")
     }
 
     @Test func finishedTasksGoNowhere() {

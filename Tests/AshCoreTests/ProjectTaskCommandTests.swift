@@ -69,7 +69,14 @@ import Testing
         try store(project, [task])
 
         let lead = try run(words(task.id), project, as: "a1").message
-        #expect(lead.contains("Can be assigned to: a1, a2"))
+        #expect(lead.contains("Can be assigned to: a1 (QA"))
+        #expect(lead.contains("a2 (QA"))
+        #expect(!lead.contains("b1"))
+        #expect(lead.contains("Rooms: A (a)"))
+        #expect(!lead.contains("B (b)"))
+        let manager = try run(words(task.id), project, as: "pm").message
+        #expect(manager.contains("B (b)"))
+        #expect(!manager.contains("b1 ("))
         let plain = try run(words(task.id), project, as: "a2").message
         #expect(!plain.contains("Can be assigned to"))
         #expect(plain.contains("Fix"))
@@ -109,7 +116,13 @@ import Testing
         #expect(throws: ProjectTaskError.agentNotInRoom(agentID: "b1", roomID: "a")) {
             try run(words(task.id, "assign", "b1"), project, as: "pm")
         }
-        // Moving to another room drops the agent who is not in it.
+        // Moving to another room is refused while the agent is not in it, and nothing changes.
+        #expect(throws: ProjectTaskError.agentNotInRoom(agentID: "a2", roomID: "b")) {
+            try run(words(task.id, "room", "b"), project, as: "pm")
+        }
+        #expect(throws: ProjectTaskError.unknownRoom("nope")) { try run(words(task.id, "room", "nope"), project, as: "pm") }
+        #expect(try ProjectTaskStore.load(project: project).first?.roomID == "a")
+        _ = try run(words(task.id, "assign", "-"), project, as: "pm")
         _ = try run(words(task.id, "room", "b"), project, as: "pm")
         let moved = try ProjectTaskStore.load(project: project).first!
         #expect(moved.roomID == "b")
@@ -117,6 +130,30 @@ import Testing
         _ = try run(words(task.id, "assign", "b1"), project, as: "pm")
         #expect(try ProjectTaskStore.load(project: project).first?.agentID == "b1")
         _ = try run(words(task.id, "assign", "-"), project, as: "pm")
+        #expect(try ProjectTaskStore.load(project: project).first?.agentID == nil)
+    }
+
+    @Test func candidatesShowPausedAgents() throws {
+        let project = try tempProject()
+        let task = ProjectTask(title: "Fix", roomID: "a")
+        try store(project, [task])
+        var roster = roster
+        roster.agents[1].isPaused = true
+        let message = try ProjectTaskCommand.run(text: words(task.id), project: project, roster: roster,
+                                                 caller: roster.agents[0]).message
+        #expect(message.contains("a2 (QA"))
+        #expect(message.contains("paused"))
+    }
+
+    @Test func staleBindingsAreDroppedBeforeAChange() throws {
+        let project = try tempProject()
+        // The task's agent is gone from the roster; a status change still goes through.
+        let task = ProjectTask(title: "Fix", roomID: "a", agentID: "a2")
+        try store(project, [task])
+        var smaller = roster
+        smaller.agents.removeAll { $0.id == "a2" }
+        _ = try ProjectTaskCommand.run(text: words(task.id, "status", "done"), project: project, roster: smaller,
+                                       caller: smaller.agents[0])
         #expect(try ProjectTaskStore.load(project: project).first?.agentID == nil)
     }
 

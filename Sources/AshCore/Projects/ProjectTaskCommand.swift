@@ -23,11 +23,14 @@ public enum ProjectTaskCommand {
         guard let caller = roster.agents.first(where: { $0.id == caller.id }) else { throw ProjectTaskError.forbidden }
         let tasks = try ProjectTaskStore.load(project: project)
             .filter { ProjectTaskStore.canAccess($0, roster: roster, caller: caller) }
+            // Bindings to rooms and agents that are gone are dropped before anything is changed,
+            // so they cannot hide a bad command behind a silent clean-up.
+            .map { $0.normalized(in: roster) }
 
         guard let id = words.first else { return (list(tasks, roster: roster), false) }
         // The same answer for a task that does not exist and one the caller may not see.
         guard let task = tasks.first(where: { $0.id == id }) else { throw ProjectTaskError.notFound(id) }
-        guard words.count > 1 else { return (details(task, tasks: tasks, roster: roster, caller: caller), false) }
+        guard words.count > 1 else { return (details(task, roster: roster, caller: caller), false) }
 
         let value = words.dropFirst(2).joined(separator: " ")
         var changed = task
@@ -50,8 +53,6 @@ public enum ProjectTaskCommand {
         default:
             throw ProjectTaskCommandError.badArguments("Unknown task command \(words[1]).")
         }
-        // Dropping what no longer fits (an agent of another room) happens here, not as an error.
-        changed = changed.normalized(in: roster)
         try ProjectTaskStore.save(changed, project: project, roster: roster, caller: caller, creating: false)
         return ("Task \(id) updated.", true)
     }
@@ -82,21 +83,29 @@ public enum ProjectTaskCommand {
         }.joined(separator: "\n")
     }
 
-    private static func details(_ task: ProjectTask, tasks: [ProjectTask], roster: Roster, caller: RoomAgent) -> String {
+    private static func details(_ task: ProjectTask, roster: Roster, caller: RoomAgent) -> String {
         var lines = ["Task \(task.id): \(oneLine(task.title))",
                      "Status: \(task.status.rawValue)",
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
                      "Agent: " + (task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name } ?? "nobody")]
         if !task.description.isEmpty { lines.append("Description:\n" + task.description) }
-        // Only those who may reassign the task need to know whom it can go to.
-        if ProjectTaskStore.isManager(caller) || roster.isLead(caller) {
-            let candidates = roster.agents.filter { agent in
-                task.roomID.map { roster.roomID(of: agent) == $0 } ?? true
-            }
-            lines.append("Can be assigned to: " + (candidates.isEmpty ? "nobody" : candidates.map(\.name).joined(separator: ", ")))
-            lines.append("Rooms: " + roster.rooms.map { "\($0.name) (\($0.id))" }.joined(separator: ", "))
+        // Only those who may reassign the task need to know whom it can go to: a manager within
+        // the task's scope, a lead within its own room.
+        let manager = ProjectTaskStore.isManager(caller)
+        if manager || roster.isLead(caller) {
+            let scope = manager ? task.roomID : roster.roomID(of: caller)
+            let candidates = roster.agents.filter { agent in scope.map { roster.roomID(of: agent) == $0 } ?? true }
+            lines.append("Can be assigned to: " + (candidates.isEmpty ? "nobody" : candidates.map { describe($0, roster: roster) }.joined(separator: ", ")))
+            let rooms = roster.rooms.filter { room in manager || room.id == roster.roomID(of: caller) }
+            lines.append("Rooms: " + rooms.map { "\($0.name) (\($0.id))" }.joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// "name (Role)", with ", paused" when the agent or its room is paused.
+    private static func describe(_ agent: RoomAgent, roster: Roster) -> String {
+        let role = RoleCatalog.role(id: agent.roleID)?.title ?? agent.roleID
+        return "\(agent.name) (\(role)\(roster.isPaused(agent) ? ", paused" : ""))"
     }
 
     /// Titles are one line in a list, whatever was stored.

@@ -661,8 +661,8 @@ private struct ProjectTasksView: View {
         changed.status = status
         do {
             guard try store.projectTasks(projectPath).first(where: { $0.id == task.id }) == task else {
-                loadError = "This task was changed elsewhere; the list is refreshed."
                 reload()
+                loadError = "This task was changed elsewhere; the list is refreshed."
                 return
             }
             try store.saveProjectTask(changed, project: projectPath, creating: false)

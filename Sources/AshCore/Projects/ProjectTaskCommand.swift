@@ -36,8 +36,10 @@ public enum ProjectTaskCommand {
         var changed = task
         switch words[1] {
         case "assign":
+            try requireReassignRights(caller, roster: roster)
             changed.agentID = try agentID(for: value, roster: roster)
         case "room":
+            try requireReassignRights(caller, roster: roster)
             guard !value.isEmpty else { throw ProjectTaskCommandError.badArguments("Name a room ID, or - for none.") }
             changed.roomID = value == "-" ? nil : value
         case "status":
@@ -58,6 +60,11 @@ public enum ProjectTaskCommand {
     }
 
     // MARK: - Private
+
+    /// Refused before the argument is read, so a plain agent cannot probe other rooms by the errors.
+    private static func requireReassignRights(_ caller: RoomAgent, roster: Roster) throws {
+        guard ProjectTaskStore.isManager(caller) || roster.isLead(caller) else { throw ProjectTaskError.forbidden }
+    }
 
     /// The agent called `name`, nobody for "-".
     private static func agentID(for name: String, roster: Roster) throws -> String? {

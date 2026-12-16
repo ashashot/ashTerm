@@ -69,12 +69,17 @@ struct SessionInspector: View {
                 if !summary.ports.isEmpty {
                     let owners = InspectorDigest.portOwners(summary.rows.map(InspectorDigest.Item.init))
                     LabeledContent("Ports") {
-                        HStack {
+                        // A menu, not a row of links: owners would not fit a narrow inspector.
+                        Menu(summary.ports.count == 1 ? "1 port" : "\(summary.ports.count) ports") {
                             ForEach(summary.ports, id: \.self) { port in
-                                Link(":" + String(port) + (owners[port].map { " " + $0 } ?? ""),
-                                     destination: URL(string: "http://localhost:\(port)")!)
+                                Button(":" + String(port) + (owners[port].map { " · " + $0 } ?? "")) {
+                                    NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!)
+                                }
                             }
                         }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .help("Open a port in the browser")
                     }
                 }
             }

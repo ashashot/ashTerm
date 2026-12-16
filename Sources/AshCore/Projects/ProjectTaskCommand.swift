@@ -210,12 +210,15 @@ public enum ProjectTaskCommand {
 
     /// The prefix of a review task's description, followed by the reviewed task's ID.
     static let reviewMarker = "Review of task "
+    /// Every prefix a review has been written with, the current one first: earlier drafts
+    /// wrote "Review task ID — title", and they must not get reviews of their own either.
+    private static let reviewMarkers = [reviewMarker, "Review task "]
 
     /// The task a review task reviews, nil for any other task.
     static func reviewedTaskID(of task: ProjectTask) -> String? {
-        guard task.description.hasPrefix(reviewMarker) else { return nil }
-        let id = String(task.description.dropFirst(reviewMarker.count).prefix(8))
-        return id.count == 8 ? id : nil
+        guard let marker = reviewMarkers.first(where: task.description.hasPrefix) else { return nil }
+        let id = String(task.description.dropFirst(marker.count).prefix(8))
+        return id.count == 8 && id.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) ? id : nil
     }
 
     /// The agents that suit `task`, best first, with the open tasks each already has: by role,

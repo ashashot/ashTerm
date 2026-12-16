@@ -171,6 +171,50 @@ import Testing
         #expect(review.agentID == "qa")
     }
 
+    @Test func reviewCarriesTheWorktreeAndTheRequirements() throws {
+        let project = try Project(review: true)
+        var roster = roster
+        roster.agents[1] = RoomAgent(id: "dev", name: "dev", roleID: "backend", presetID: "claude", model: "sonnet",
+                                     worktree: true, directory: "/p/.worktrees/dev", roomID: "a")
+        let long = "Keep the API. " + String(repeating: "x", count: ProjectTaskStore.maxDescriptionLength)
+        var task = ProjectTask(title: "Fix the parser", description: String(long.prefix(ProjectTaskStore.maxDescriptionLength)),
+                               roomID: "a", agentID: "dev")
+        task = try create(task, project, roster: roster)
+        task.status = .done
+        try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil, creating: false)
+        let review = try #require(try ProjectTaskStore.load(project: project.path).first { $0.id != task.id })
+        #expect(review.description.hasPrefix("Review of task \(task.id). Fix the parser"))
+        #expect(review.description.contains("Author’s worktree: /p/.worktrees/dev"))
+        #expect(review.description.contains("Requirements:\nKeep the API."))
+        #expect(review.description.hasSuffix("…"))
+        #expect(review.description.count <= ProjectTaskStore.maxDescriptionLength)
+    }
+
+    @Test func olderReviewDraftsDoNotGetReviews() throws {
+        let project = try Project(review: true)
+        let draft = try create(ProjectTask(title: "Review · Fix", description: "Review task 0a1b2c3d — Fix",
+                                           roomID: "a", agentID: "qa"), project)
+        #expect(ProjectTaskCommand.reviewedTaskID(of: draft) == "0a1b2c3d")
+        #expect(try finish(draft, project).count == 1)
+    }
+
+    @Test func aPlainAgentsReviewStaysInItsRoom() throws {
+        let project = try Project(review: true)
+        // A task of no room, only the agent's: the review stays in the agent's room.
+        let task = try create(ProjectTask(title: "Fix the parser", agentID: "other"), project)
+        let review = try #require(try finish(task, project, as: "other").first { $0.id != task.id })
+        #expect(review.roomID == "b")
+        #expect(review.agentID == nil)
+    }
+
+    @Test func aLeadsRoomlessTaskIsReviewedInItsRoom() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Fix the parser"), project)
+        let review = try #require(try finish(task, project, as: "lead").first { $0.id != task.id })
+        #expect(review.roomID == "a")
+        #expect(review.agentID == "qa")
+    }
+
     // MARK: - Roles
 
     @Test func skillsAreReadFromRoleIDsAndTitles() {

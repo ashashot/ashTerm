@@ -169,7 +169,7 @@ public enum ProjectTaskStore {
                 task.updatedAt = Date()
                 tasks[index] = task
                 if old.status != .done, task.status == .done, isEnabled(autoReviewKey, project: project),
-                   let review = review(of: task, roster: roster, tasks: tasks) {
+                   let review = review(of: task, roster: roster, caller: caller, tasks: tasks) {
                     tasks.append(review)
                 }
             }
@@ -236,25 +236,49 @@ public enum ProjectTaskStore {
     }
 
     /// A review task for `task`, which has just been done: in its room, for another agent than
-    /// the one who did it, or for nobody when no one suits. Nil for a review itself (so reviews
-    /// never chain) and when the task already has a review, even a finished one.
-    private static func review(of task: ProjectTask, roster: Roster, tasks: [ProjectTask]) -> ProjectTask? {
+    /// the one who did it, or for nobody when no one suits. A task without a room keeps its
+    /// review in the room of a lead who finished it, so it never reaches a room the caller
+    /// cannot. Nil for a review itself (so reviews never chain) and when the task already has
+    /// a review, even a finished one.
+    private static func review(of task: ProjectTask, roster: Roster, caller: RoomAgent?,
+                               tasks: [ProjectTask]) -> ProjectTask? {
         guard ProjectTaskCommand.reviewedTaskID(of: task) == nil,
               !tasks.contains(where: { ProjectTaskCommand.reviewedTaskID(of: $0) == task.id }) else { return nil }
-        let author = task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
+        let room = room(of: task, roster: roster)
+            ?? caller.flatMap { isManager($0) ? nil : roster.roomID(of: $0) }
         let title = String(("Review: " + task.title).prefix(maxTitleLength))
-        let description = String((ProjectTaskCommand.reviewMarker + task.id + "."
-            + "\nCheck the work on \"\(task.title)\"" + (author.map { " done by \($0)" } ?? "")
-            + " independently and report what needs fixing.").prefix(maxDescriptionLength))
-        var review = ProjectTask(title: title, description: description, roomID: room(of: task, roster: roster))
-        while tasks.contains(where: { $0.id == review.id }) { review = ProjectTask(title: title, description: description, roomID: review.roomID) }
-        let candidates = roster.agents.filter { agent in review.roomID.map { roster.roomID(of: agent) == $0 } ?? true }
+        var review = ProjectTask(title: title, description: reviewDescription(for: task, roster: roster), roomID: room)
+        while tasks.contains(where: { $0.id == review.id }) {
+            review = ProjectTask(title: title, description: review.description, roomID: room)
+        }
+        let candidates = roster.agents.filter { agent in room.map { roster.roomID(of: agent) == $0 } ?? true }
         let ranked = ProjectTaskCommand.rankedCandidates(for: review, among: candidates, roster: roster,
                                                          tasks: tasks.map { $0.normalized(in: roster) },
                                                          excluding: Set([task.agentID].compactMap { $0 }),
                                                          workOf: task)
         review.agentID = ranked.first?.agent.id
         return (try? validate(&review, roster: roster)).map { review }
+    }
+
+    /// What the reviewer needs: which task, whose worktree to look at, what to do, and the
+    /// task's own requirements, cut so the whole stays within the description limit.
+    private static func reviewDescription(for task: ProjectTask, roster: Roster) -> String {
+        let author = task.agentID.flatMap { id in roster.agents.first { $0.id == id } }
+        var lines = [ProjectTaskCommand.reviewMarker + "\(task.id). \(task.title)"]
+        if let author { lines.append("Done by \(author.name)." + (author.worktree ? " Author’s worktree: \(author.directory)" : "")) }
+        lines.append("Check the changes independently against the requirements and run the relevant tests. "
+            + "Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
+        var text = lines.joined(separator: "\n\n")
+        if !task.description.isEmpty {
+            let heading = "\n\nRequirements:\n"
+            let room = maxDescriptionLength - text.count - heading.count
+            if room > 0 {
+                let requirements = task.description.count > room
+                    ? String(task.description.prefix(max(room - 1, 0))) + "…" : task.description
+                text += heading + requirements
+            }
+        }
+        return String(text.prefix(maxDescriptionLength))
     }
 
     // MARK: - Private

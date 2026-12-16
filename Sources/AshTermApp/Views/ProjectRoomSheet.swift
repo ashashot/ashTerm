@@ -407,3 +407,293 @@ struct RoomTaskSheet: View {
         dismiss()
     }
 }
+
+// MARK: ProjectMemory begin (storage is self-contained: Tests/Standalone/ProjectMemoryTests.swift compiles this block alone)
+
+/// What the team has settled on for a project: decisions, requirements, problems and results.
+/// Kept in `.ashterm/memory.json` of the project, replaced atomically under a file lock.
+/// An entry reaches agents (`context`) only after the user marks it as shared.
+struct ProjectMemory {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case decision, requirement, problem, result
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .decision: "Decision"
+            case .requirement: "Requirement"
+            case .problem: "Problem"
+            case .result: "Result"
+            }
+        }
+    }
+
+    struct Entry: Codable, Identifiable, Equatable {
+        let id: String
+        var kind: Kind
+        var text: String
+        let createdAt: Date
+        var updatedAt: Date
+        /// Whether the entry goes into the shared context. New entries stay private.
+        var isShared: Bool
+    }
+
+    /// Longest text of one entry.
+    static let maxEntryLength = 2000
+    /// Longest shared context handed to agents.
+    static let contextLimit = 2000
+
+    enum Failure: Error, LocalizedError {
+        case emptyText
+        case missing
+        case unreadable
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyText: "The entry is empty."
+            case .missing: "The entry no longer exists."
+            case .unreadable: "The project memory file cannot be read; it was left untouched."
+            }
+        }
+    }
+
+    // MARK: Storage
+
+    static func directory(for project: String) -> URL {
+        URL(fileURLWithPath: project).appendingPathComponent(".ashterm")
+    }
+
+    static func url(for project: String) -> URL {
+        directory(for: project).appendingPathComponent("memory.json")
+    }
+
+    /// Entries oldest first. A missing file is an empty memory; a damaged one throws, so it is never overwritten.
+    static func load(project: String) throws -> [Entry] {
+        guard FileManager.default.fileExists(atPath: url(for: project).path) else { return [] }
+        guard let data = try? Data(contentsOf: url(for: project)),
+              let entries = try? decoder.decode([Entry].self, from: data) else { throw Failure.unreadable }
+        return entries
+    }
+
+    @discardableResult
+    static func add(project: String, kind: Kind, text: String, shared: Bool = false, now: Date = Date()) throws -> Entry {
+        let text = try clean(text)
+        let entry = Entry(id: UUID().uuidString, kind: kind, text: text, createdAt: now, updatedAt: now, isShared: shared)
+        try change(project: project) { $0.append(entry) }
+        return entry
+    }
+
+    static func edit(project: String, id: String, kind: Kind? = nil, text: String? = nil,
+                     shared: Bool? = nil, now: Date = Date()) throws {
+        let text = try text.map(clean)
+        try change(project: project) { entries in
+            guard let index = entries.firstIndex(where: { $0.id == id }) else { throw Failure.missing }
+            if let kind { entries[index].kind = kind }
+            if let text { entries[index].text = text }
+            if let shared { entries[index].isShared = shared }
+            entries[index].updatedAt = now
+        }
+    }
+
+    static func remove(project: String, id: String) throws {
+        try change(project: project) { entries in
+            guard entries.contains(where: { $0.id == id }) else { throw Failure.missing }
+            entries.removeAll { $0.id == id }
+        }
+    }
+
+    // MARK: Shared context
+
+    /// The entries the user chose to share, newest first, as plain text of at most `contextLimit`
+    /// characters. Empty when nothing is shared or the memory cannot be read.
+    static func context(project: String) -> String {
+        guard let entries = try? load(project: project) else { return "" }
+        return context(of: entries)
+    }
+
+    static func context(of entries: [Entry], limit: Int = contextLimit) -> String {
+        let header = "Project memory:"
+        let lines = entries.filter(\.isShared).sorted(by: { $0.updatedAt > $1.updatedAt }).map { entry in
+            "\n- \(entry.kind.title): " + entry.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        var text = header
+        // An entry that does not fit is skipped, so it cannot push out shorter ones.
+        for line in lines where text.count + line.count <= limit { text += line }
+        if text == header, let first = lines.first {
+            // Nothing fits whole: keep the beginning of the newest entry rather than nothing.
+            text += String(first.prefix(max(limit - header.count - 1, 0))) + "…"
+        }
+        return text == header ? "" : String(text.prefix(limit))
+    }
+
+    // MARK: Internals
+
+    private static func clean(_ text: String) throws -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw Failure.emptyText }
+        return String(trimmed.prefix(maxEntryLength))
+    }
+
+    /// Reads, changes and writes under an exclusive lock, so two processes cannot lose each other's changes.
+    private static func change(project: String, _ body: (inout [Entry]) throws -> Void) throws {
+        try FileManager.default.createDirectory(at: directory(for: project), withIntermediateDirectories: true)
+        let lock = open(directory(for: project).appendingPathComponent("memory.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard lock >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { flock(lock, LOCK_UN) }
+        var entries = try load(project: project)
+        try body(&entries)
+        try encoder.encode(entries).write(to: url(for: project), options: .atomic)
+    }
+
+    private static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    private static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}
+
+// MARK: ProjectMemory end
+
+/// The Memory tab of the dashboard: the project's decisions, requirements, problems and results.
+struct ProjectMemoryView: View {
+    let project: String
+    @State private var entries: [ProjectMemory.Entry] = []
+    @State private var filter: ProjectMemory.Kind?
+    @State private var newKind = ProjectMemory.Kind.decision
+    @State private var draft = ""
+    @State private var editingID: String?
+    @State private var editText = ""
+    @State private var error: String?
+
+    private var shown: [ProjectMemory.Entry] {
+        entries.filter { filter == nil || $0.kind == filter }.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    private var sharedCount: Int { entries.filter(\.isShared).count }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Picker("Show", selection: $filter) {
+                    Text("All").tag(ProjectMemory.Kind?.none)
+                    ForEach(ProjectMemory.Kind.allCases) { Text($0.title + "s").tag(ProjectMemory.Kind?.some($0)) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.bottom, 6)
+            }
+            if shown.isEmpty {
+                ContentUnavailableView("No memory yet", systemImage: "brain",
+                                       description: Text("Write down decisions, requirements, problems and results. Only entries you share reach the agents."))
+                    .frame(maxHeight: .infinity)
+            } else {
+                List(shown) { row($0) }
+            }
+            Divider()
+            composer
+        }
+        .task { reload() }
+    }
+
+    private func row(_ entry: ProjectMemory.Entry) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Button {
+                run { try ProjectMemory.edit(project: project, id: entry.id, shared: !entry.isShared) }
+            } label: {
+                Image(systemName: entry.isShared ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(entry.isShared ? Color.accentColor : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(entry.isShared ? "Shared with agents: click to keep private" : "Private: click to share with agents")
+            .accessibilityLabel(entry.isShared ? "Shared with agents" : "Private")
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(entry.kind.title) · \(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption).foregroundStyle(.secondary)
+                if editingID == entry.id {
+                    TextField("Text", text: $editText, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...6)
+                        .onSubmit { saveEdit(entry) }
+                    HStack {
+                        Button("Save") { saveEdit(entry) }.disabled(editText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Cancel") { editingID = nil }
+                    }
+                    .controlSize(.small)
+                } else {
+                    Text(entry.text).textSelection(.enabled)
+                }
+            }
+        }
+        .contextMenu {
+            Button("Edit") { editingID = entry.id; editText = entry.text }
+            Menu("Change Type") {
+                ForEach(ProjectMemory.Kind.allCases) { kind in
+                    Button(kind.title) { run { try ProjectMemory.edit(project: project, id: entry.id, kind: kind) } }
+                }
+            }
+            Button("Delete", role: .destructive) { run { try ProjectMemory.remove(project: project, id: entry.id) } }
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 8) {
+                Picker("Type", selection: $newKind) {
+                    ForEach(ProjectMemory.Kind.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+                TextField("Add to the project memory…", text: $draft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...6)
+                    .onSubmit(add)
+                Button("Add", systemImage: "plus", action: add)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            Text("\(sharedCount) of \(entries.count) shared with agents · "
+                 + "\(ProjectMemory.context(of: entries).count) of \(ProjectMemory.contextLimit) characters of context")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func add() {
+        run { try ProjectMemory.add(project: project, kind: newKind, text: draft) }
+        if error == nil { draft = "" }
+    }
+
+    private func saveEdit(_ entry: ProjectMemory.Entry) {
+        run { try ProjectMemory.edit(project: project, id: entry.id, text: editText) }
+        if error == nil { editingID = nil }
+    }
+
+    /// Runs a change, then shows what is on disk now; a failure is shown, never swallowed.
+    private func run(_ change: () throws -> Void) {
+        do {
+            try change()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+        reload()
+    }
+
+    private func reload() {
+        do { entries = try ProjectMemory.load(project: project) } catch { self.error = error.localizedDescription }
+    }
+}

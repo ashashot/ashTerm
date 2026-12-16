@@ -165,26 +165,97 @@ public enum ProjectTaskCommand {
         }
     }
 
-    /// Whom the task would best go to, with how to apply it. Only a suggestion: nothing is
-    /// assigned until a manager or lead runs `assign` themselves. Paused agents and managers
-    /// are left out; the load counts only open tasks the caller can see.
-    static func recommendation(for task: ProjectTask, among candidates: [RoomAgent],
-                               roster: Roster, tasks: [ProjectTask]) -> String? {
-        guard task.status != .done else { return nil }
-        let pool = candidates.filter { !roster.isPaused($0) && !ProjectTaskStore.isManager($0) }
-        guard !pool.isEmpty else { return nil }
-        let complexity = complexity(of: task)
+    /// What a task asks for, so it goes to an agent whose role does that kind of work.
+    enum Work { case code, design, docs }
+
+    /// What an agent's role does, from its ID and (for built-in roles) its title.
+    enum Skill { case code, design, docs, review, manager, other }
+
+    private static let designHints = ["design", "mockup", "wireframe", "figma", "layout", "palette", "typography",
+                                      "дизайн", "макет", "прототип", "палитр", "типограф", "вёрстк"]
+    private static let docsHints = ["readme", "documentation", "docs", "changelog", "guide",
+                                    "документац", "инструкц", "руководств"]
+
+    static func work(of task: ProjectTask) -> Work {
+        let text = (task.title + "\n" + task.description).lowercased()
+        if designHints.contains(where: text.contains) { return .design }
+        if docsHints.contains(where: text.contains) { return .docs }
+        return .code
+    }
+
+    static func skill(of agent: RoomAgent) -> Skill {
+        if ProjectTaskStore.isManager(agent) { return .manager }
+        let text = (agent.roleID + " " + (RoleCatalog.role(id: agent.roleID)?.title ?? "")).lowercased()
+        func has(_ words: [String]) -> Bool { words.contains(where: text.contains) }
+        if has(["design", "дизайн", "ux", "ui-"]) { return .design }
+        if has(["review", "qa", "test", "ревью", "ревьюер", "тест"]) { return .review }
+        if has(["docs", "writer", "документ", "писател"]) { return .docs }
+        if has(["developer", "engineer", "backend", "frontend", "devops", "architect", "programmer", "coder",
+                "разработ", "программ", "архитект", "инженер"]) { return .code }
+        return .other
+    }
+
+    /// The roles that may take the work, best first. Code never goes to a designer, nor a
+    /// design to a developer; a review goes to reviewers, then to those who do the work.
+    private static func eligibleSkills(for work: Work, review: Bool) -> [[Skill]] {
+        switch (work, review) {
+        case (.code, false): [[.code]]
+        case (.design, false): [[.design]]
+        case (.docs, false): [[.docs], [.code]]
+        case (.code, true): [[.review], [.code]]
+        case (.design, true): [[.design], [.review]]
+        case (.docs, true): [[.review, .docs], [.code]]
+        }
+    }
+
+    /// The prefix of a review task's description, followed by the reviewed task's ID.
+    static let reviewMarker = "Review of task "
+
+    /// The task a review task reviews, nil for any other task.
+    static func reviewedTaskID(of task: ProjectTask) -> String? {
+        guard task.description.hasPrefix(reviewMarker) else { return nil }
+        let id = String(task.description.dropFirst(reviewMarker.count).prefix(8))
+        return id.count == 8 ? id : nil
+    }
+
+    /// The agents that suit `task`, best first, with the open tasks each already has: by role,
+    /// then by how well the model fits the task's complexity, then by load. Paused agents,
+    /// managers and `excluding` are left out; empty when nobody suits it.
+    static func rankedCandidates(for task: ProjectTask, among candidates: [RoomAgent], roster: Roster,
+                                 tasks: [ProjectTask], excluding: Set<String> = [],
+                                 workOf reviewed: ProjectTask? = nil) -> [(agent: RoomAgent, load: Int)] {
+        let complexity = complexity(of: reviewed ?? task)
+        let work = work(of: reviewed ?? task)
+        let available = candidates.filter { !roster.isPaused($0) && !excluding.contains($0.id) }
         func load(_ agent: RoomAgent) -> Int {
             tasks.filter { $0.id != task.id && $0.agentID == agent.id && $0.status != .done }.count
         }
-        let ranked = pool.map { (agent: $0, fit: fit(tier(of: $0), complexity), load: load($0)) }
-            .sorted { lhs, rhs in
-                let left = lhs.fit * 2 - lhs.load, right = rhs.fit * 2 - rhs.load
-                if left != right { return left > right }
-                if lhs.load != rhs.load { return lhs.load < rhs.load }
-                return lhs.agent.name < rhs.agent.name
-            }
-        let best = ranked[0]
+        for skills in eligibleSkills(for: work, review: reviewed != nil) {
+            let pool = available.filter { skills.contains(skill(of: $0)) }
+            guard !pool.isEmpty else { continue }
+            return pool.map { (agent: $0, fit: fit(tier(of: $0), complexity), load: load($0)) }
+                .sorted { lhs, rhs in
+                    let left = lhs.fit * 2 - lhs.load, right = rhs.fit * 2 - rhs.load
+                    if left != right { return left > right }
+                    if lhs.load != rhs.load { return lhs.load < rhs.load }
+                    return lhs.agent.name < rhs.agent.name
+                }
+                .map { (agent: $0.agent, load: $0.load) }
+        }
+        return []
+    }
+
+    /// Whom the task would best go to, with how to apply it. Only a suggestion: nothing is
+    /// assigned until a manager or lead runs `assign` themselves. The load counts only open
+    /// tasks the caller can see.
+    static func recommendation(for task: ProjectTask, among candidates: [RoomAgent],
+                               roster: Roster, tasks: [ProjectTask]) -> String? {
+        guard task.status != .done else { return nil }
+        let reviewed = reviewedTaskID(of: task).flatMap { id in tasks.first { $0.id == id } }
+        let author = reviewed?.agentID.map { Set([$0]) } ?? []
+        guard let best = rankedCandidates(for: task, among: candidates, roster: roster, tasks: tasks,
+                                          excluding: author, workOf: reviewed).first else { return nil }
+        let complexity = complexity(of: reviewed ?? task)
         let reasons = ["\(complexity.rawValue) task", tierName(tier(of: best.agent)),
                        best.load == 1 ? "1 open task" : "\(best.load) open tasks"].compactMap { $0 }
         let reason = reasons.joined(separator: ", ")

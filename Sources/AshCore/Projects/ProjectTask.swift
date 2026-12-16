@@ -140,6 +140,11 @@ public enum ProjectTaskStore {
                     else { throw ProjectTaskError.forbidden }
                 }
                 try validate(&task, roster: roster)
+                if task.agentID == nil, isEnabled(autoAssignKey, project: project),
+                   let agent = autoAssignee(for: task, roster: roster, caller: caller, tasks: tasks) {
+                    task.agentID = agent.id
+                    try validate(&task, roster: roster)
+                }
                 task.updatedAt = Date()
                 tasks.append(task)
             } else {
@@ -163,6 +168,10 @@ public enum ProjectTaskStore {
                 task = ProjectTask(keeping: task, createdAt: old.createdAt)
                 task.updatedAt = Date()
                 tasks[index] = task
+                if old.status != .done, task.status == .done, isEnabled(autoReviewKey, project: project),
+                   let review = review(of: task, roster: roster, tasks: tasks) {
+                    tasks.append(review)
+                }
             }
             try encoder.encode(tasks).write(to: url(for: project), options: .atomic)
         }
@@ -194,6 +203,58 @@ public enum ProjectTaskStore {
         if let roomID = task.roomID { return roster.lead(of: roomID) }
         let leads = roster.rooms.compactMap { roster.lead(of: $0.id) }
         return leads.first { !roster.isPaused($0) } ?? leads.first
+    }
+
+    // MARK: - Automation
+
+    /// UserDefaults keys, followed by the project's path: when on, a new task without an agent
+    /// gets the best suited one, and a task that is done gets a review task for another agent.
+    static let autoAssignKey = "autoAssign:"
+    static let autoReviewKey = "autoReview:"
+
+    static func isEnabled(_ key: String, project: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key + project)
+    }
+
+    /// Whom a new task goes to on its own: the best suited agent of its room (of the caller's
+    /// room for a lead's task without one), and only one the caller could have assigned by
+    /// hand. Nil leaves the task for a manager or lead to assign.
+    private static func autoAssignee(for task: ProjectTask, roster: Roster, caller: RoomAgent?,
+                                     tasks: [ProjectTask]) -> RoomAgent? {
+        let scope = task.roomID ?? caller.flatMap { isManager($0) ? nil : roster.roomID(of: $0) }
+        let candidates = roster.agents.filter { agent in scope.map { roster.roomID(of: agent) == $0 } ?? true }
+        let visible = tasks.map { $0.normalized(in: roster) }
+        let reviewed = ProjectTaskCommand.reviewedTaskID(of: task).flatMap { id in visible.first { $0.id == id } }
+        let ranked = ProjectTaskCommand.rankedCandidates(for: task, among: candidates, roster: roster, tasks: visible,
+                                                         excluding: Set([reviewed?.agentID].compactMap { $0 }),
+                                                         workOf: reviewed)
+        return ranked.lazy.map(\.agent).first { agent in
+            var assigned = task
+            assigned.agentID = agent.id
+            return caller.map { canAccess(assigned, roster: roster, caller: $0) } ?? true
+        }
+    }
+
+    /// A review task for `task`, which has just been done: in its room, for another agent than
+    /// the one who did it, or for nobody when no one suits. Nil for a review itself (so reviews
+    /// never chain) and when the task already has a review, even a finished one.
+    private static func review(of task: ProjectTask, roster: Roster, tasks: [ProjectTask]) -> ProjectTask? {
+        guard ProjectTaskCommand.reviewedTaskID(of: task) == nil,
+              !tasks.contains(where: { ProjectTaskCommand.reviewedTaskID(of: $0) == task.id }) else { return nil }
+        let author = task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
+        let title = String(("Review: " + task.title).prefix(maxTitleLength))
+        let description = String((ProjectTaskCommand.reviewMarker + task.id + "."
+            + "\nCheck the work on \"\(task.title)\"" + (author.map { " done by \($0)" } ?? "")
+            + " independently and report what needs fixing.").prefix(maxDescriptionLength))
+        var review = ProjectTask(title: title, description: description, roomID: room(of: task, roster: roster))
+        while tasks.contains(where: { $0.id == review.id }) { review = ProjectTask(title: title, description: description, roomID: review.roomID) }
+        let candidates = roster.agents.filter { agent in review.roomID.map { roster.roomID(of: agent) == $0 } ?? true }
+        let ranked = ProjectTaskCommand.rankedCandidates(for: review, among: candidates, roster: roster,
+                                                         tasks: tasks.map { $0.normalized(in: roster) },
+                                                         excluding: Set([task.agentID].compactMap { $0 }),
+                                                         workOf: task)
+        review.agentID = ranked.first?.agent.id
+        return (try? validate(&review, roster: roster)).map { review }
     }
 
     // MARK: - Private

@@ -1,0 +1,189 @@
+import Foundation
+import Testing
+@testable import AshCore
+
+/// Auto-assignment of new tasks and auto-review of finished ones; both read UserDefaults
+/// keyed by the project's path, so every test uses its own folder and clears its keys.
+@Suite struct TaskAutomationTests {
+    private final class Project {
+        let path: String
+        init(assign: Bool = false, review: Bool = false) throws {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ashterm-task-automation-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            path = url.path
+            UserDefaults.standard.set(assign, forKey: ProjectTaskStore.autoAssignKey + path)
+            UserDefaults.standard.set(review, forKey: ProjectTaskStore.autoReviewKey + path)
+        }
+        deinit {
+            UserDefaults.standard.removeObject(forKey: ProjectTaskStore.autoAssignKey + path)
+            UserDefaults.standard.removeObject(forKey: ProjectTaskStore.autoReviewKey + path)
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    private func agent(_ name: String, role: String, model: String? = "sonnet", room: String = "a") -> RoomAgent {
+        RoomAgent(id: name, name: name, roleID: role, presetID: "claude", model: model, directory: "/p", roomID: room)
+    }
+
+    /// Room a: lead (architect, opus, leads), dev (backend, sonnet), art (designer), qa (qa);
+    /// room b: other (backend); pm manages from b.
+    private var roster: Roster {
+        var roster = Roster(rooms: [Room(id: "a", name: "A"), Room(id: "b", name: "B")],
+                            agents: [agent("lead", role: "architect", model: "opus"), agent("dev", role: "backend"),
+                                     agent("art", role: "дизайнер"), agent("qa", role: "qa"),
+                                     agent("other", role: "backend", room: "b"),
+                                     agent("pm", role: ProjectTaskStore.managerRoleID, room: "b")])
+        roster.appoint(roster.agents[0])
+        return roster
+    }
+
+    private func create(_ task: ProjectTask, _ project: Project, roster: Roster? = nil, as name: String? = nil) throws -> ProjectTask {
+        let roster = roster ?? self.roster
+        let caller = name.flatMap { name in roster.agents.first { $0.id == name } }
+        try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: caller, creating: true)
+        return try #require(ProjectTaskStore.load(project: project.path).first { $0.id == task.id })
+    }
+
+    private func finish(_ task: ProjectTask, _ project: Project, as name: String? = nil) throws -> [ProjectTask] {
+        let roster = roster
+        var done = try #require(ProjectTaskStore.load(project: project.path).first { $0.id == task.id })
+        done.status = .done
+        try ProjectTaskStore.save(done, project: project.path, roster: roster,
+                                  caller: name.flatMap { name in roster.agents.first { $0.id == name } }, creating: false)
+        return try ProjectTaskStore.load(project: project.path)
+    }
+
+    // MARK: - Assignment
+
+    @Test func offByDefault() throws {
+        let project = try Project()
+        #expect(try create(ProjectTask(title: "Fix the parser", roomID: "a"), project).agentID == nil)
+    }
+
+    @Test func codeGoesToADeveloperNeverToTheDesigner() throws {
+        let project = try Project(assign: true)
+        #expect(try create(ProjectTask(title: "Fix the parser", roomID: "a"), project).agentID == "dev")
+        // Even with the developer busy, the designer and QA do not get code.
+        var roster = roster
+        roster.agents[1].isPaused = true
+        roster.agents[0].isPaused = true
+        #expect(try create(ProjectTask(title: "Fix the lexer", roomID: "a"), project, roster: roster).agentID == nil)
+    }
+
+    @Test func designGoesToTheDesigner() throws {
+        let project = try Project(assign: true)
+        #expect(try create(ProjectTask(title: "Design the settings mockup", roomID: "a"), project).agentID == "art")
+    }
+
+    @Test func complexCodeGoesToTheStrongModel() throws {
+        let project = try Project(assign: true)
+        let task = ProjectTask(title: "Refactor the architecture for concurrency", roomID: "a")
+        #expect(try create(task, project).agentID == "lead")
+    }
+
+    @Test func anExplicitAgentIsKept() throws {
+        let project = try Project(assign: true)
+        #expect(try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "lead"), project).agentID == "lead")
+    }
+
+    @Test func aLeadsTaskStaysInItsRoom() throws {
+        let project = try Project(assign: true)
+        let task = try create(ProjectTask(title: "Fix the parser"), project, as: "lead")
+        #expect(task.agentID == "dev")
+    }
+
+    @Test func aRoomTaskStaysInItsRoom() throws {
+        let project = try Project(assign: true)
+        #expect(try create(ProjectTask(title: "Fix the parser", roomID: "b"), project).agentID == "other")
+    }
+
+    @Test func onlyNewTasksAreAssigned() throws {
+        let project = try Project()
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a"), project)
+        UserDefaults.standard.set(true, forKey: ProjectTaskStore.autoAssignKey + project.path)
+        var changed = task
+        changed.title = "Fix the parser again"
+        try ProjectTaskStore.save(changed, project: project.path, roster: roster, caller: nil, creating: false)
+        #expect(try ProjectTaskStore.load(project: project.path).first?.agentID == nil)
+    }
+
+    // MARK: - Review
+
+    @Test func doneTaskGetsAnIndependentReview() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev"), project)
+        let tasks = try finish(task, project, as: "dev")
+        #expect(tasks.count == 2)
+        let review = try #require(tasks.first { $0.id != task.id })
+        #expect(review.title == "Review: Fix the parser")
+        #expect(ProjectTaskCommand.reviewedTaskID(of: review) == task.id)
+        #expect(review.roomID == "a")
+        #expect(review.agentID == "qa")
+        #expect(review.status == .todo)
+    }
+
+    @Test func theAuthorNeverReviewsItself() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "qa"), project)
+        let review = try #require(try finish(task, project).first { $0.id != task.id })
+        #expect(review.agentID == "dev")
+    }
+
+    @Test func noReviewerLeavesTheReviewUnassigned() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "b", agentID: "other"), project)
+        let review = try #require(try finish(task, project).first { $0.id != task.id })
+        #expect(review.roomID == "b")
+        #expect(review.agentID == nil)
+    }
+
+    @Test func reviewsNeitherDuplicateNorChain() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev"), project)
+        var tasks = try finish(task, project)
+        // Reopened and done again: still one review.
+        var reopened = try #require(tasks.first { $0.id == task.id })
+        reopened.status = .inProgress
+        try ProjectTaskStore.save(reopened, project: project.path, roster: roster, caller: nil, creating: false)
+        tasks = try finish(task, project)
+        #expect(tasks.count == 2)
+        // The review done: no review of the review.
+        let review = try #require(tasks.first { $0.id != task.id })
+        tasks = try finish(review, project)
+        #expect(tasks.count == 2)
+        // Saving a done task again without a status change adds nothing.
+        try ProjectTaskStore.save(try #require(tasks.first { $0.id == task.id }), project: project.path,
+                                  roster: roster, caller: nil, creating: false)
+        #expect(try ProjectTaskStore.load(project: project.path).count == 2)
+    }
+
+    @Test func reviewIsOffByDefault() throws {
+        let project = try Project()
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev"), project)
+        #expect(try finish(task, project).count == 1)
+    }
+
+    @Test func designReviewGoesToAnotherDesignerOrQA() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Design the onboarding mockup", roomID: "a", agentID: "art"), project)
+        let review = try #require(try finish(task, project).first { $0.id != task.id })
+        #expect(review.agentID == "qa")
+    }
+
+    // MARK: - Roles
+
+    @Test func skillsAreReadFromRoleIDsAndTitles() {
+        func skill(_ role: String) -> ProjectTaskCommand.Skill {
+            ProjectTaskCommand.skill(of: agent("x", role: role))
+        }
+        #expect(skill("backend") == .code)
+        #expect(skill("программист") == .code)
+        #expect(skill("дизайнер") == .design)
+        #expect(skill("reviewer") == .review)
+        #expect(skill("qa") == .review)
+        #expect(skill("docs") == .docs)
+        #expect(skill("маркетолог") == .other)
+        #expect(skill(ProjectTaskStore.managerRoleID) == .manager)
+    }
+}

@@ -26,6 +26,9 @@ struct ProjectTasksView: View {
                 ForEach(tasks) { task in
                     MobileTaskRow(task: task, project: project)
                 }
+            } else if model.state != nil && project == nil {
+                ContentUnavailableView("Project unavailable", systemImage: "folder.badge.questionmark",
+                                       description: Text("Open this project in ashTerm on your Mac."))
             } else if error == nil {
                 ProgressView("Loading tasks…")
             }

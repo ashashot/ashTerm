@@ -740,16 +740,17 @@ final class SessionStore {
                 for session in sessions {
                     if let pid = session.shellPID, session.isRunning { shells[pid] = session.id }
                 }
+                let sampledAt = ContinuousClock.now
                 let summaries = await monitor.sample(shells: shells)
                 for session in sessions {
                     if let summary = summaries[session.id] {
-                        session.record(summary)
+                        session.record(summary, sampledAt: sampledAt)
                         recorder.record(session)
                         checkBudget(session)
                     }
                 }
-                await refreshTodaySpend()
                 deliverNotes()
+                await refreshTodaySpend()
                 rememberConversations()
                 refreshApprovals()
                 checkFallbacks()

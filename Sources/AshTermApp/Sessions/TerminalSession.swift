@@ -29,6 +29,15 @@ final class TerminalSession: Identifiable {
     private(set) var shellPID: Int32?
     private(set) var isRunning = false
     var summary = SessionSummary()
+
+    // Don't reuse an idle sample while Return is pending or the agent is starting its turn.
+    @ObservationIgnored private var pendingReturns = 0
+    @ObservationIgnored private var lastReturn: ContinuousClock.Instant?
+    @ObservationIgnored private var idleCheckAt: ContinuousClock.Instant?
+    var canReceiveNotice: Bool {
+        guard isRunning, !isFrozen, pendingReturns == 0, let idleCheckAt else { return false }
+        return idleCheckAt.duration(to: .now) < .seconds(2)
+    }
     /// What an agent that reports no status (Codex, Gemini CLI, Antigravity CLI) seems to be doing.
     private(set) var guessedActivity: AgentActivity?
     /// Every process of the session is stopped: its room agent is paused.
@@ -119,9 +128,13 @@ final class TerminalSession: Identifiable {
     /// in a newline that arrives at once is taken for a paste and not sent.
     func submit(_ text: String) {
         guard !isFrozen else { return }
+        idleCheckAt = nil
+        pendingReturns += 1
         terminalView.send(txt: text)
         Task {
             try? await Task.sleep(for: .milliseconds(300))
+            pendingReturns -= 1
+            lastReturn = .now
             terminalView.send(txt: "\r")
         }
     }
@@ -240,7 +253,11 @@ final class TerminalSession: Identifiable {
         return false
     }
 
-    func record(_ summary: SessionSummary) {
+    func record(_ summary: SessionSummary, sampledAt: ContinuousClock.Instant) {
+        // A sample begun before Return may still describe the previous idle prompt.
+        if pendingReturns == 0, lastReturn.map({ sampledAt >= $0.advanced(by: .milliseconds(300)) }) ?? true {
+            idleCheckAt = .now
+        }
         let previous = Dictionary(self.summary.agentInfos.map { ($0.agentSessionID, $0.activity) }, uniquingKeysWith: { a, _ in a })
         if summary != self.summary { self.summary = summary }
         for agent in summary.agentInfos {

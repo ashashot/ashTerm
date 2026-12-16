@@ -351,22 +351,34 @@ extension SessionStore {
         pendingNotes[agent.id] = notes
     }
 
-    /// Called on every monitor tick.
+    /// Try the recipient immediately. The monitor retries when a busy or paused agent returns.
+    private func notifyMail(_ agent: RoomAgent, project: String, note: String) {
+        tell(agent, note)
+        guard let roster = rooms[project],
+              let current = roster.agents.first(where: { $0.id == agent.id }),
+              current.sessionID == agent.sessionID else { return }
+        deliverNotes(to: current, project: project, roster: roster)
+    }
+
     func deliverNotes() {
         for (project, roster) in rooms {
             if roster.rooms.contains(where: { $0.isElecting == true }) { settleElections(project) }
             for agent in roster.agents {
-                // Only a waiting agent: otherwise the text would land in the middle of its work.
-                guard pendingNotes[agent.id] != nil || taskDeliveries[project]?.hasPending(for: agent) == true,
-                      !roster.isPaused(agent), let session = session(for: agent),
-                      isReadyForInput(agent, in: session) else { continue }
-                var notes = pendingNotes.removeValue(forKey: agent.id) ?? []
-                if let notice = taskDeliveries[project]?.takeNotice(for: agent) {
-                    notes.append(notice)
-                }
-                session.submit(notes.joined(separator: " "))
+                deliverNotes(to: agent, project: project, roster: roster)
             }
         }
+    }
+
+    private func deliverNotes(to agent: RoomAgent, project: String, roster: Roster) {
+        guard pendingNotes[agent.id] != nil || taskDeliveries[project]?.hasPending(for: agent) == true,
+              !roster.isPaused(agent), let session = session(for: agent), session.canReceiveNotice,
+              isReadyForInput(agent, in: session) else { return }
+        var notes = pendingNotes.removeValue(forKey: agent.id) ?? []
+        if let notice = taskDeliveries[project]?.takeNotice(for: agent) {
+            notes.append(notice)
+        }
+        guard !notes.isEmpty else { return }
+        session.submit(notes.joined(separator: " "))
     }
 
     // MARK: Chat
@@ -381,7 +393,7 @@ extension SessionStore {
             try RoomStore.send(project: project, from: nil, to: agents, text: text)
             reloadChat(project)
             for agent in agents {
-                tell(agent, "\(Self.mailNote) from the user: read it with ashterm inbox and answer with ashterm msg user \"<answer>\".")
+                notifyMail(agent, project: project, note: "\(Self.mailNote) from the user: read it with ashterm inbox and answer with ashterm msg user \"<answer>\".")
             }
             roomError = nil
         } catch {
@@ -591,8 +603,11 @@ extension SessionStore {
             case .rooms:
                 return ControlResponse(ok: true, message: roomsList(caller: caller, project: project, roster: roster))
             case .inbox:
-                pendingNotes[caller.id]?.removeAll { $0.hasPrefix(Self.mailNote) }
                 let mail = try RoomStore.unread(project: project, agent: caller, all: request.text == "--all")
+                if let notes = pendingNotes[caller.id] {
+                    let remaining = notes.filter { !$0.hasPrefix(Self.mailNote) }
+                    pendingNotes[caller.id] = remaining.isEmpty ? nil : remaining
+                }
                 rooms[project] = RoomStore.load(project: project)
                 return ControlResponse(ok: true, message: mail.isEmpty ? "No new mail." : mail)
             case .msg:
@@ -613,7 +628,7 @@ extension SessionStore {
                 }
                 try RoomStore.send(project: project, from: caller, fromTitle: title, to: [recipient], text: request.text)
                 reloadChat(project)
-                tell(recipient, "\(Self.mailNote) from \(caller.name): read it with ashterm inbox.")
+                notifyMail(recipient, project: project, note: "\(Self.mailNote) from \(caller.name): read it with ashterm inbox.")
                 return ControlResponse(ok: true, message: "Sent: \(recipient.name).")
             case .vote:
                 guard roster.room(of: caller)?.isElecting == true else { return refuse("no election is running") }
@@ -734,7 +749,7 @@ extension SessionStore {
             try RoomStore.sendCrossProject(project: destination, from: sender, fromTitle: title,
                                            to: recipient, text: text)
             reloadChat(destination)
-            tell(recipient, "\(Self.mailNote) from \(sender): read it with ashterm inbox.")
+            notifyMail(recipient, project: destination, note: "\(Self.mailNote) from \(sender): read it with ashterm inbox.")
             return ControlResponse(ok: true, message: "Sent: \(sender).")
         } catch {
             return refuse(error.localizedDescription)

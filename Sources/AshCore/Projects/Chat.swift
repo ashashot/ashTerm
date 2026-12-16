@@ -76,13 +76,43 @@ extension RoomStore {
 
     /// The latest messages of the project chat, oldest first.
     public static func chat(project: String, limit: Int = 500) -> [ChatMessage] {
-        guard let text = try? String(contentsOf: chatURL(for: project), encoding: .utf8) else { return [] }
+        guard limit > 0, let data = try? chatTail(at: chatURL(for: project), limit: limit) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         // A damaged line loses one message, not the whole chat.
-        return text.split(separator: "\n").suffix(limit).compactMap {
-            try? decoder.decode(ChatMessage.self, from: Data($0.utf8))
+        return data.split(separator: 0x0A).suffix(limit).compactMap {
+            try? decoder.decode(ChatMessage.self, from: $0)
         }
+    }
+
+    /// Scan backwards in blocks. Count complete nonempty lines before decoding so a
+    /// block boundary can safely fall inside a UTF-8 character or a long message.
+    private static func chatTail(at url: URL, limit: Int) throws -> Data {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var offset = try file.seekToEnd()
+        var blocks: [Data] = []
+        var remaining = limit
+        var inLine = false
+        while offset > 0 && remaining > 0 {
+            let size = min(offset, 64 * 1024)
+            offset -= size
+            try file.seek(toOffset: offset)
+            guard let block = try file.read(upToCount: Int(size)), block.count == Int(size) else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            blocks.append(block)
+            for byte in block.reversed() {
+                if byte != 0x0A {
+                    inLine = true
+                } else if inLine {
+                    inLine = false
+                    remaining -= 1
+                    if remaining == 0 { break }
+                }
+            }
+        }
+        return blocks.reversed().reduce(into: Data()) { $0.append($1) }
     }
 
     private static func append(_ message: ChatMessage, project: String) throws {

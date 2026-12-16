@@ -446,6 +446,25 @@ private func tempProject() throws -> String {
         #expect((RoomStore.load(project: project)?.agents.first?.inboxRead ?? 0) >= end)
     }
 
+    @Test func chatTailSpansBlocksAndToleratesMissingFinalNewline() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let long = String(repeating: "🌍Привет", count: 10_000)
+        for text in ["older", long, "latest"] {
+            try RoomStore.send(project: project, from: nil, to: [], text: text)
+        }
+        let url = RoomStore.chatURL(for: project)
+        var data = try Data(contentsOf: url)
+        data.removeLast()
+        let separator = try #require(data.lastIndex(of: 0x0A))
+        data.insert(0x0A, at: separator)
+        try data.write(to: url)
+        #expect(RoomStore.chat(project: project, limit: 2).map(\.text) == [long, "latest"])
+        #expect(RoomStore.chat(project: project, limit: 1).map(\.text) == ["latest"])
+        #expect(RoomStore.chat(project: project, limit: 0).isEmpty)
+        #expect(RoomStore.chat(project: project, limit: -1).isEmpty)
+    }
+
     @Test func damagedLineIsSkipped() throws {
         let project = try tempProject()
         defer { try? FileManager.default.removeItem(atPath: project) }

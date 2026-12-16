@@ -1,0 +1,267 @@
+import Foundation
+
+/// One task of a project: what to do, which room and agent it belongs to, and how far it got.
+public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
+    public enum Status: String, CaseIterable, Codable, Sendable {
+        case todo
+        case inProgress
+        case blocked
+        case done
+
+        public var label: String {
+            switch self {
+            case .todo: "To Do"
+            case .inProgress: "In Progress"
+            case .blocked: "Blocked"
+            case .done: "Done"
+            }
+        }
+    }
+
+    /// Short, file- and shell-safe: eight lowercase hex characters.
+    public let id: String
+    public var title: String
+    public var description: String
+    /// The room the task belongs to; `nil` for a task of the whole project.
+    public var roomID: String?
+    /// The agent doing the task; `nil` while nobody is assigned.
+    public var agentID: String?
+    public var status: Status
+    public let createdAt: Date
+    public var updatedAt: Date
+
+    public init(title: String, description: String = "", roomID: String? = nil, agentID: String? = nil,
+                status: ProjectTask.Status = .todo) {
+        id = Self.makeID()
+        self.title = title
+        self.description = description
+        self.roomID = roomID
+        self.agentID = agentID
+        self.status = status
+        createdAt = Date()
+        updatedAt = createdAt
+    }
+
+    static func makeID() -> String {
+        String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased()
+    }
+
+    /// The same task without bindings to rooms and agents that are gone, and without an agent
+    /// that has moved to another room than the task's.
+    public func normalized(in roster: Roster) -> ProjectTask {
+        var task = self
+        if let roomID, !roster.rooms.contains(where: { $0.id == roomID }) { task.roomID = nil }
+        if let agentID {
+            if let agent = roster.agents.first(where: { $0.id == agentID }) {
+                if let room = task.roomID, roster.roomID(of: agent) != room { task.agentID = nil }
+            } else {
+                task.agentID = nil
+            }
+        }
+        return task
+    }
+}
+
+public enum ProjectTaskError: Error, Equatable, LocalizedError {
+    case invalidID
+    case emptyTitle
+    case titleTooLong
+    case descriptionTooLong
+    case unknownRoom(String)
+    case unknownAgent(String)
+    case agentNotInRoom(agentID: String, roomID: String)
+    case notFound(String)
+    case alreadyExists(String)
+    case forbidden
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidID: "The task ID is not valid."
+        case .emptyTitle: "The task needs a title."
+        case .titleTooLong: "The task title is longer than \(ProjectTaskStore.maxTitleLength) characters."
+        case .descriptionTooLong: "The task description is longer than \(ProjectTaskStore.maxDescriptionLength) characters."
+        case .unknownRoom(let id): "There is no room \(id)."
+        case .unknownAgent(let id): "There is no agent \(id)."
+        case .agentNotInRoom(let agent, let room): "Agent \(agent) is not in room \(room)."
+        case .notFound(let id): "There is no task \(id)."
+        case .alreadyExists(let id): "Task \(id) already exists."
+        case .forbidden: "You may not change this task."
+        }
+    }
+}
+
+/// The tasks of a project in `.ashterm/tasks.json`, and who may see, change and receive them.
+///
+/// Rights: the user (`caller == nil`) and agents with the project-manager role reach every task;
+/// a lead reaches the tasks of its room and those bound to no room and no agent; any agent
+/// reaches the tasks assigned to it. Only managers and leads create tasks and change their room
+/// or agent, and a lead only within its reach.
+public enum ProjectTaskStore {
+    public static let managerRoleID = "project-manager"
+    public static let maxTitleLength = 200
+    public static let maxDescriptionLength = 10_000
+
+    public static func url(for project: String) -> URL {
+        RoomStore.directory(for: project).appendingPathComponent("tasks.json")
+    }
+
+    static func lockURL(for project: String) -> URL {
+        RoomStore.directory(for: project).appendingPathComponent("tasks.lock")
+    }
+
+    /// All tasks of the project; none when there is no file yet. A damaged file throws
+    /// rather than reading as empty, so a later save cannot wipe it.
+    public static func load(project: String) throws -> [ProjectTask] {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url(for: project))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+        return try decoder.decode([ProjectTask].self, from: data)
+    }
+
+    /// Creates (`creating`) or replaces a task after checking it and the caller's rights.
+    /// Reading and writing happen under a file lock, and the file is replaced atomically.
+    public static func save(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent?,
+                            creating: Bool) throws {
+        var task = task
+        let caller = try resolve(caller, in: roster)
+        // Rights come first, so a refused caller learns nothing about rooms and agents.
+
+        try FileManager.default.createDirectory(at: RoomStore.directory(for: project), withIntermediateDirectories: true)
+        try withLock(project: project) {
+            var tasks = try load(project: project)
+            let index = tasks.firstIndex { $0.id == task.id }
+            if creating {
+                guard index == nil else { throw ProjectTaskError.alreadyExists(task.id) }
+                if let caller {
+                    guard isManager(caller) || roster.isLead(caller), canAccess(task, roster: roster, caller: caller)
+                    else { throw ProjectTaskError.forbidden }
+                }
+                try validate(&task, roster: roster)
+                task.updatedAt = Date()
+                tasks.append(task)
+            } else {
+                guard let index else { throw ProjectTaskError.notFound(task.id) }
+                let old = tasks[index]
+                if let caller {
+                    guard canAccess(old, roster: roster, caller: caller) else { throw ProjectTaskError.forbidden }
+                    if old.roomID != task.roomID || old.agentID != task.agentID {
+                        guard isManager(caller) || roster.isLead(caller), canAccess(task, roster: roster, caller: caller)
+                        else { throw ProjectTaskError.forbidden }
+                    }
+                }
+                try validate(&task, roster: roster)
+                task = ProjectTask(keeping: task, createdAt: old.createdAt)
+                task.updatedAt = Date()
+                tasks[index] = task
+            }
+            try encoder.encode(tasks).write(to: url(for: project), options: .atomic)
+        }
+        RoomStore.ignoreInGit(project)
+    }
+
+    /// Whether `caller` may see and change the task.
+    public static func canAccess(_ task: ProjectTask, roster: Roster, caller: RoomAgent) -> Bool {
+        guard let caller = roster.agents.first(where: { $0.id == caller.id }) else { return false }
+        if isManager(caller) { return true }
+        let task = task.normalized(in: roster)
+        if let agentID = task.agentID, agentID == caller.id { return true }
+        guard roster.isLead(caller) else { return false }
+        guard let room = room(of: task, roster: roster) else { return task.agentID == nil }
+        return room == roster.roomID(of: caller)
+    }
+
+    /// Whom to tell about the task: its agent; without one, the project manager, then the lead
+    /// of its room, or the first lead of the project for a task without a room. Nobody for a
+    /// finished task.
+    public static func recipient(for task: ProjectTask, roster: Roster) -> RoomAgent? {
+        guard task.status != .done else { return nil }
+        let task = task.normalized(in: roster)
+        if let agentID = task.agentID, let agent = roster.agents.first(where: { $0.id == agentID }) { return agent }
+        if let manager = roster.agents.first(where: { isManager($0) && !roster.isPaused($0) })
+            ?? roster.agents.first(where: isManager) {
+            return manager
+        }
+        if let roomID = task.roomID { return roster.lead(of: roomID) }
+        return roster.rooms.lazy.compactMap { roster.lead(of: $0.id) }.first
+    }
+
+    // MARK: - Private
+
+    static func isManager(_ agent: RoomAgent) -> Bool { agent.roleID == managerRoleID }
+
+    /// The room the task belongs to: its own, or its agent's.
+    private static func room(of task: ProjectTask, roster: Roster) -> String? {
+        if let roomID = task.roomID { return roomID }
+        guard let agentID = task.agentID, let agent = roster.agents.first(where: { $0.id == agentID }) else { return nil }
+        return roster.roomID(of: agent)
+    }
+
+    /// The caller as the roster knows it, so a stale or made-up copy grants nothing.
+    private static func resolve(_ caller: RoomAgent?, in roster: Roster) throws -> RoomAgent? {
+        guard let caller else { return nil }
+        guard let known = roster.agents.first(where: { $0.id == caller.id }) else { throw ProjectTaskError.forbidden }
+        return known
+    }
+
+    private static func validate(_ task: inout ProjectTask, roster: Roster) throws {
+        guard task.id.count == 8, task.id.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else {
+            throw ProjectTaskError.invalidID
+        }
+        task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.description = task.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.title.isEmpty else { throw ProjectTaskError.emptyTitle }
+        guard task.title.count <= maxTitleLength else { throw ProjectTaskError.titleTooLong }
+        guard task.description.count <= maxDescriptionLength else { throw ProjectTaskError.descriptionTooLong }
+        if let roomID = task.roomID, !roster.rooms.contains(where: { $0.id == roomID }) {
+            throw ProjectTaskError.unknownRoom(roomID)
+        }
+        if let agentID = task.agentID {
+            guard let agent = roster.agents.first(where: { $0.id == agentID }) else {
+                throw ProjectTaskError.unknownAgent(agentID)
+            }
+            if let roomID = task.roomID, roster.roomID(of: agent) != roomID {
+                throw ProjectTaskError.agentNotInRoom(agentID: agentID, roomID: roomID)
+            }
+        }
+    }
+
+    /// Runs `body` holding an exclusive lock, so two processes cannot lose each other's changes.
+    private static func withLock<T>(project: String, _ body: () throws -> T) throws -> T {
+        let descriptor = open(lockURL(for: project).path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { flock(descriptor, LOCK_UN) }
+        return try body()
+    }
+
+    private static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    private static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}
+
+private extension ProjectTask {
+    /// `task` with the creation date it was first stored with, which a caller cannot rewrite.
+    init(keeping task: ProjectTask, createdAt: Date) {
+        id = task.id
+        title = task.title
+        description = task.description
+        roomID = task.roomID
+        agentID = task.agentID
+        status = task.status
+        self.createdAt = createdAt
+        updatedAt = task.updatedAt
+    }
+}

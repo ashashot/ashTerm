@@ -238,3 +238,97 @@ actor SessionMonitor {
         return status
     }
 }
+
+// ProjectDiskUsage begin
+/// How much disk the files of a project take: its root and the roots of its worktrees.
+///
+/// Counted like `du`: the blocks allocated to each file, not its logical length. Symbolic links
+/// are never followed (a link counts as itself), a file hard-linked several times counts once,
+/// a root inside another root is walked only once, and `.ashterm` folders are left out.
+/// Meant to run off the main actor: walking a large project takes a while.
+struct ProjectDiskUsage: Sendable, Equatable {
+    /// Bytes allocated on disk to the files found.
+    let bytes: UInt64
+    /// Some folder or file could not be read, or a root is missing: the real number is larger.
+    let partial: Bool
+
+    /// Measures `paths`. Roots that do not exist or cannot be opened are skipped and make the
+    /// result `partial`; so does every entry that cannot be read along the way.
+    ///
+    /// - Throws: `CancellationError` when the task it runs in is cancelled; nothing else, since
+    ///   read errors only make the result partial.
+    nonisolated static func measure(paths: [String]) throws -> ProjectDiskUsage {
+        var partial = false
+        // The real paths of the roots, so the same folder named twice or through a link is
+        // one root, and a root inside another is covered by the outer walk.
+        var roots: [String] = []
+        for path in paths where !path.isEmpty {
+            guard let real = realpath(path, nil) else { partial = true; continue }
+            roots.append(String(cString: real))
+            free(real)
+        }
+        roots = Array(Set(roots)).sorted()
+        roots = roots.filter { root in
+            !roots.contains { other in other != root && (other == "/" || root.hasPrefix(other + "/")) }
+        }
+
+        var bytes: UInt64 = 0
+        var seen = Set<FileIdentity>()
+        var visited = 0
+        for root in roots {
+            try Task.checkCancellation()
+            guard let stream = openWalk(root) else { partial = true; continue }
+            defer { fts_close(stream) }
+            while true {
+                // fts_read gives nil both at the end (errno 0) and on an error of its own.
+                errno = 0
+                guard let entry = fts_read(stream) else {
+                    if errno != 0 { partial = true }
+                    break
+                }
+                visited += 1
+                if visited % 512 == 0 { try Task.checkCancellation() }
+                let info = Int32(entry.pointee.fts_info)
+                switch info {
+                case FTS_D:
+                    if entry.pointee.fts_level > 0, name(of: entry) == ".ashterm" {
+                        fts_set(stream, entry, FTS_SKIP)
+                    }
+                case FTS_DP, FTS_DC:
+                    break
+                case FTS_DNR, FTS_ERR, FTS_NS:
+                    partial = true
+                default:
+                    // Files, links (not followed) and anything else that is not a folder.
+                    guard let stat = entry.pointee.fts_statp?.pointee else { partial = true; continue }
+                    if stat.st_nlink > 1, !seen.insert(FileIdentity(device: stat.st_dev, inode: stat.st_ino)).inserted {
+                        continue
+                    }
+                    bytes &+= UInt64(max(stat.st_blocks, 0)) * 512
+                }
+            }
+        }
+        return ProjectDiskUsage(bytes: bytes, partial: partial)
+    }
+
+    private struct FileIdentity: Hashable {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    /// A physical walk (links are not followed) of `root`, nil when it cannot be opened.
+    private nonisolated static func openWalk(_ root: String) -> UnsafeMutablePointer<FTS>? {
+        guard let path = strdup(root) else { return nil }
+        defer { free(path) }
+        var arguments: [UnsafeMutablePointer<CChar>?] = [path, nil]
+        // fts_open copies the path, so it can be freed right after.
+        return arguments.withUnsafeMutableBufferPointer { buffer in
+            fts_open(buffer.baseAddress, FTS_PHYSICAL | FTS_NOCHDIR, nil)
+        }
+    }
+
+    private nonisolated static func name(of entry: UnsafeMutablePointer<FTSENT>) -> String {
+        String(cString: entry.pointee.fts_path).split(separator: "/").last.map(String.init) ?? ""
+    }
+}
+// ProjectDiskUsage end

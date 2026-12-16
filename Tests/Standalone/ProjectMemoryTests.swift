@@ -26,7 +26,7 @@ func tempProject() -> String {
     static func main() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let project = tempProject()
-        
+
         expect((try ProjectMemory.load(project: project, root: root)).isEmpty, "a new project has an empty memory")
         expect(ProjectMemory.context(project: project, root: root) == "", "and no context")
 

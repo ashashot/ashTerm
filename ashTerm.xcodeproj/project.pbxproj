@@ -37,7 +37,7 @@
 		B71854E4233CAE3D3C1295F1 /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183A31652B8CF365DCBD1E61 /* MenuBarContent.swift */; };
 		B88B2F36227BD4EAC34059AC /* SessionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */; };
 		B9D125D189AF0DDF21A1AE00 /* HistoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B82748EC5D6D83422AD510 /* HistoryViews.swift */; };
-		C68A62730C7B1F997BF2466D /* ashterm-cli in Resources */ = {isa = PBXBuildFile; fileRef = BD7513E30ADE7108C7C3C2AE /* ashterm-cli */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C68A62730C7B1F997BF2466D /* ashterm in Resources */ = {isa = PBXBuildFile; fileRef = BD7513E30ADE7108C7C3C2AE /* ashterm */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C7EB35EACE631A2CAE420143 /* AshtermCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 426F4EF1364B573BC7C598B7 /* AshtermCLI.swift */; };
 		D2BF4B2FD0A23309E00B1BCC /* LaunchSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03EE0E33E518BB7346F712C4 /* LaunchSheets.swift */; };
 		D9F4D0470B1554E1A6CCC47F /* SessionStatusBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D1CB4CDF7DCD70296BE1D /* SessionStatusBar.swift */; };
@@ -93,7 +93,7 @@
 		A1E5C0010000000000000005 /* RemoteWebApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteWebApp.swift; sourceTree = "<group>"; };
 		A9E3173B54B5C32EC41DABD3 /* ProjectsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsSection.swift; sourceTree = "<group>"; };
 		B1B82748EC5D6D83422AD510 /* HistoryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryViews.swift; sourceTree = "<group>"; };
-		BD7513E30ADE7108C7C3C2AE /* ashterm-cli */ = {isa = PBXFileReference; includeInIndex = 0; name = "ashterm-cli"; path = ashterm; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD7513E30ADE7108C7C3C2AE /* ashterm */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = ashterm; sourceTree = BUILT_PRODUCTS_DIR; };
 		BDC2BD9D71FB140C7D45E745 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C831195C464F4F74877CDE37 /* ShellIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellIntegration.swift; sourceTree = "<group>"; };
 		CF2AFA30958C6ECBB75073C7 /* SessionStore+Rooms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SessionStore+Rooms.swift"; sourceTree = "<group>"; };
@@ -206,7 +206,7 @@
 		A861631A019EA4B84479A7FE /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				BD7513E30ADE7108C7C3C2AE /* ashterm-cli */,
+				BD7513E30ADE7108C7C3C2AE /* ashterm */,
 				4517168813EFDEB3A862336D /* AshTerm.app */,
 			);
 			name = Products;
@@ -285,7 +285,7 @@
 				AA2F44D2F00034E5A687277B /* AshCore */,
 			);
 			productName = "ashterm-cli";
-			productReference = BD7513E30ADE7108C7C3C2AE /* ashterm-cli */;
+			productReference = BD7513E30ADE7108C7C3C2AE /* ashterm */;
 			productType = "com.apple.product-type.tool";
 		};
 		E2B5D5734FC8656A03732EFD /* AshTerm */ = {
@@ -318,7 +318,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					4A28C39E0E3A764F84D95EEE = {
 						DevelopmentTeam = FK4KSS322U;
@@ -360,7 +360,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F663E64B9ED5908815AF9B7C /* Assets.xcassets in Resources */,
-				C68A62730C7B1F997BF2466D /* ashterm-cli in Resources */,
+				C68A62730C7B1F997BF2466D /* ashterm in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -455,7 +455,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
+				DEAD_CODE_STRIPPING = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
@@ -463,7 +464,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm;
 				PRODUCT_NAME = AshTerm;
 				SDKROOT = macosx;
@@ -475,7 +476,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 39;
+				CURRENT_PROJECT_VERSION = 40;
+				DEAD_CODE_STRIPPING = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
@@ -483,7 +485,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm;
 				PRODUCT_NAME = AshTerm;
 				SDKROOT = macosx;
@@ -495,6 +497,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
+				DEAD_CODE_STRIPPING = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -511,6 +514,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
+				DEAD_CODE_STRIPPING = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -559,6 +563,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = FK4KSS322U;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -578,6 +583,7 @@
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
@@ -621,6 +627,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = FK4KSS322U;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -646,6 +653,7 @@
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;

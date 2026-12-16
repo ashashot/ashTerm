@@ -1,3 +1,4 @@
+import AshCore
 import Foundation
 
 /// Who makes the agent; groups presets in menus.
@@ -118,11 +119,28 @@ struct AgentPreset: Identifiable, Hashable {
 /// Ollama (0.14+, port 11434) or LM Studio (0.4+, port 1234). Settings → Agents.
 enum LocalModels {
     static let defaultServer = "http://localhost:11434"
+    static let uzuServerURL = "http://127.0.0.1:\(LocalModelServer.defaultPort)"
+    static let builtinServer = LocalModelServer()
+
+    static var useBuiltinUzuServer: Bool {
+        UserDefaults.standard.bool(forKey: Preferences.useBuiltinUzuServer)
+    }
 
     static var server: String {
+        if useBuiltinUzuServer {
+            return uzuServerURL
+        }
         let value = (UserDefaults.standard.string(forKey: Preferences.localModelServer) ?? "")
             .trimmingCharacters(in: .whitespaces)
         return value.isEmpty ? defaultServer : value
+    }
+
+    static func syncBuiltinServer() async {
+        if useBuiltinUzuServer {
+            try? await builtinServer.start(port: LocalModelServer.defaultPort)
+        } else {
+            await builtinServer.stop()
+        }
     }
 
     /// Codex knows its local providers by name and reaches them at their standard addresses.
@@ -147,6 +165,10 @@ enum LocalModels {
             "ANTHROPIC_API_KEY": "",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         ]
+        if useBuiltinUzuServer {
+            variables["OPENAI_BASE_URL"] = "\(server)/v1"
+            variables["OPENAI_API_KEY"] = "local"
+        }
         if !effective.isEmpty {
             for alias in ["HAIKU", "SONNET", "OPUS"] { variables["ANTHROPIC_DEFAULT_\(alias)_MODEL"] = effective }
         }

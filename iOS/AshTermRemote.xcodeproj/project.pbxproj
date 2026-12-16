@@ -39,7 +39,7 @@
 		3C35C8E764F837F226FC26A7 /* VoiceInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceInput.swift; sourceTree = "<group>"; };
 		4147D922834989EC2E26237D /* MacView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacView.swift; sourceTree = "<group>"; };
 		5D2E28A20C8796EFCA280ADC /* AshTermRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AshTermRemoteApp.swift; sourceTree = "<group>"; };
-		6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AshTermRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6B707B65EC7F7A095FB9F805 /* ashTerm Remote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "ashTerm Remote.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6DCCB427D4D8D86868C3D690 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		7D42C7089B34B62F96EDDAB0 /* SessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsView.swift; sourceTree = "<group>"; };
 		85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AshTermRemoteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -68,7 +68,7 @@
 		45A045061F4A9D847297D4CE /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */,
+				6B707B65EC7F7A095FB9F805 /* ashTerm Remote.app */,
 				85754509EAA948CE7959D007 /* AshTermRemoteTests.xctest */,
 			);
 			name = Products;
@@ -153,7 +153,7 @@
 			packageProductDependencies = (
 			);
 			productName = AshTermRemote;
-			productReference = 6B707B65EC7F7A095FB9F805 /* AshTermRemote.app */;
+			productReference = 6B707B65EC7F7A095FB9F805 /* ashTerm Remote.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -344,6 +344,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AshTermRemote/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
@@ -358,6 +359,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm.remote;
 				PRODUCT_NAME = "ashTerm Remote";
 				SDKROOT = iphoneos;
@@ -437,6 +439,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 10;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AshTermRemote/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = ashTerm;
@@ -451,6 +454,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm.remote;
 				PRODUCT_NAME = "ashTerm Remote";
 				SDKROOT = iphoneos;

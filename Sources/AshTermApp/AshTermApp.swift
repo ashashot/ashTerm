@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when started as a bare executable (swift run) rather than from the .app bundle.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        Task { await LocalModels.syncBuiltinServer() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

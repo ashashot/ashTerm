@@ -334,9 +334,15 @@ extension SessionStore {
     func refreshTaskDelivery(_ project: String, roster: Roster) {
         do {
             let tasks = try ProjectTaskStore.load(project: project)
+            meteredTasks[project] = tasks.reduce(into: [String: [String]]()) { result, task in
+                if task.status == .inProgress, let id = task.normalized(in: roster).agentID {
+                    result[id, default: []].append(task.id)
+                }
+            }
             taskDeliveries[project, default: ProjectTaskDelivery()].update(tasks, roster: roster)
         } catch {
             taskDeliveries[project] = nil
+            meteredTasks[project] = nil
             roomError = "Cannot load project tasks: " + error.localizedDescription
         }
         taskRevision += 1

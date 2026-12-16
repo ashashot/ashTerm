@@ -818,7 +818,7 @@ private struct ProjectTasksView: View {
             } else {
                 List(sorted) { task in
                     Button { editing = TaskDraft(task: task, creating: false) } label: {
-                        TaskRow(task: task, roster: roster)
+                        TaskRow(task: task, roster: roster, project: projectPath)
                             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                             .contentShape(Rectangle())
                     }
@@ -928,6 +928,8 @@ private struct TaskRow: View {
     let task: ProjectTask
     let roster: Roster
 
+    let project: String
+
     private var assignee: String {
         let room = task.roomID.flatMap { id in roster.rooms.first { $0.id == id }?.name }
         let agent = task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
@@ -945,6 +947,7 @@ private struct TaskRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(task.title).font(.body.weight(.medium))
+                TaskSpendLabel(project: project, id: task.id)
                 if !task.description.isEmpty {
                     Text(task.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }
@@ -962,6 +965,25 @@ private struct TaskRow: View {
     }
 }
 
+private struct TaskSpendLabel: View {
+    @AppStorage private var amount: Double?
+    @AppStorage private var limit: Double
+
+    init(project: String, id: String) {
+        _amount = AppStorage(TaskMeter.costKey(project, id))
+        _limit = AppStorage(wrappedValue: 0, TaskMeter.budgetKey(project, id))
+    }
+
+    var body: some View {
+        let value = amount.map { "≈ " + Format.dollars($0) } ?? "No usage reported"
+        let budget = limit > 0 ? " / " + Format.dollars(limit) : ""
+        Text(value + budget)
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(TaskMeter.reached(amount ?? 0, limit: limit) ? Color.red : Color.secondary)
+            .help("Observed changes at API rates while In Progress. Concurrent tasks share usage equally.")
+    }
+}
+
 private struct TaskEditor: View {
     let projectPath: String
     let roster: Roster
@@ -970,6 +992,7 @@ private struct TaskEditor: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     /// The task as it was when the editor opened, or as last reloaded from disk.
+    @State private var budget: Double?
     @State private var base: ProjectTask
     @State private var task: ProjectTask
     @State private var error: String?
@@ -983,6 +1006,8 @@ private struct TaskEditor: View {
         self.roster = roster
         self.onSaved = onSaved
         creating = draft.creating
+        let limit = UserDefaults.standard.double(forKey: TaskMeter.budgetKey(projectPath, draft.task.id))
+        _budget = State(initialValue: limit > 0 ? limit : nil)
         _base = State(initialValue: draft.task)
         _task = State(initialValue: draft.task)
     }
@@ -1023,6 +1048,10 @@ private struct TaskEditor: View {
                 }
                 Text("New unassigned tasks use project automation first, then go to the project manager or room lead.")
                     .font(.callout).foregroundStyle(.secondary)
+                TextField("Task budget, $", value: $budget, format: .number.precision(.fractionLength(0...4)),
+                          prompt: Text("No limit"))
+                Text("Estimated at API rates while In Progress. Tasks running on the same agent split its usage equally.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Status", selection: $task.status) {
                     ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }
                 }
@@ -1079,6 +1108,10 @@ private struct TaskEditor: View {
     }
 
     private func save() {
+        if let budget, !budget.isFinite || budget < 0 {
+            error = "Enter a nonnegative budget."
+            return
+        }
         task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             // The task may have been changed from the CLI while the editor was open.
@@ -1093,6 +1126,7 @@ private struct TaskEditor: View {
                 }
             }
             try store.saveProjectTask(task, project: projectPath, creating: creating)
+            UserDefaults.standard.set(budget ?? 0, forKey: TaskMeter.budgetKey(projectPath, task.id))
             onSaved()
             dismiss()
         } catch {

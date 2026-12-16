@@ -41,3 +41,6 @@ for name in MissionProject ProjectHandoff; do
     run_check "$name" -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a" \
         -framework AudioToolbox -framework CoreAudio -lcompression -Xlinker -dead_strip
 done
+
+sed -n '/^enum TaskMeter {/,/^}/p' Sources/AshTermApp/Sessions/SessionStore.swift > "$tmp/source.swift"
+run_check TaskMeter

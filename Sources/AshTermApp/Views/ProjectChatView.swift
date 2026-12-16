@@ -13,8 +13,10 @@ struct ProjectChatView: View {
 
     private var roster: Roster { store.rooms[projectPath] ?? Roster() }
 
+    private var allMessages: [ChatMessage] { store.chats[projectPath] ?? [] }
+
     private var messages: [ChatMessage] {
-        let all = store.chats[projectPath] ?? []
+        let all = allMessages
         guard roster.rooms.contains(where: { $0.id == roomFilter }) else { return all }
         return all.filter { $0.roomIDs.contains(roomFilter) }
     }
@@ -45,11 +47,28 @@ struct ProjectChatView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 20)
             }
+            if let loop = ChatLoopDetector.detect(allMessages.map(ChatLoopDetector.Turn.init)) {
+                loopWarning(loop)
+            }
             transcript
             Divider()
             composer
         }
         .task { store.reloadChat(projectPath) }
+    }
+
+    /// A non-blocking hint: the agents keep sending each other the same letters and spend tokens.
+    private func loopWarning(_ loop: ChatLoopDetector.Loop) -> some View {
+        Label("\(loop.first) and \(loop.second) keep repeating the same messages to each other. "
+              + "Check whether they are stuck and step in if so.",
+              systemImage: "exclamationmark.triangle.fill")
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
+            .background(Color.orange.opacity(0.1))
+            .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -153,3 +172,57 @@ struct ProjectChatView: View {
         if store.roomError == nil { draft = "" }
     }
 }
+
+// MARK: ChatLoopDetector begin (self-contained: Tests/Standalone/ChatLoopDetectorTests.swift compiles this block alone)
+
+/// Spots two agents who keep answering each other with the same letters.
+enum ChatLoopDetector {
+    /// Rounds (a letter and its answer) that must repeat unchanged to count as a loop.
+    static let rounds = 3
+
+    /// The part of a chat message that matters here.
+    struct Turn: Equatable {
+        let from: String
+        /// Names of the recipients; a letter to the user or to several agents never counts.
+        let to: [String]
+        let text: String
+        let fromUser: Bool
+    }
+
+    struct Loop: Equatable {
+        let first: String
+        let second: String
+    }
+
+    /// A loop exists when the chat ends with `rounds` identical rounds between the same two agents:
+    /// each letter goes to one agent only, the senders alternate and nobody else (the user included)
+    /// has written in between.
+    static func detect(_ turns: [Turn]) -> Loop? {
+        let tail = Array(turns.suffix(rounds * 2))
+        guard tail.count == rounds * 2 else { return nil }
+        for turn in tail {
+            guard !turn.fromUser, turn.to.count == 1, turn.to[0] != "user", turn.to[0] != turn.from,
+                  !normalized(turn.text).isEmpty else { return nil }
+        }
+        let first = tail[0], second = tail[1]
+        guard first.from != second.from, first.to == [second.from], second.to == [first.from] else { return nil }
+        for (index, turn) in tail.enumerated() {
+            let model = index.isMultiple(of: 2) ? first : second
+            guard turn.from == model.from, turn.to == model.to,
+                  normalized(turn.text) == normalized(model.text) else { return nil }
+        }
+        return Loop(first: first.from, second: second.from)
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+extension ChatLoopDetector.Turn {
+    init(_ message: ChatMessage) {
+        self.init(from: message.from, to: message.to.map(\.name), text: message.text, fromUser: message.isFromUser)
+    }
+}
+
+// MARK: ChatLoopDetector end

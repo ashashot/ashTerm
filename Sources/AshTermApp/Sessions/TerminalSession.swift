@@ -277,11 +277,25 @@ final class TerminalSession: Identifiable {
         if history.count > Self.historyCapacity { history.removeFirst(history.count - Self.historyCapacity) }
     }
 
+    private(set) var geminiQuota: SidebarQuota?
+    @ObservationIgnored private var lastGeminiReading: Date?
+
     private func guessActivity() -> AgentActivity? {
         guard summary.agentInfos.isEmpty,
               summary.agents.contains(where: { ["Codex", "Gemini CLI", "Antigravity CLI"].contains($0.label) }) else { return nil }
         let now = Date()
-        let waiting = IdleHeuristic.isWaiting(screen: terminalView.screenText,
+        let screen = terminalView.screenText
+        if summary.agents.contains(where: { $0.label == "Gemini CLI" }),
+           lastGeminiReading != terminalView.lastOutputAt {
+            lastGeminiReading = terminalView.lastOutputAt
+            // A previous /stats block may remain visible through many redraws.
+            if let reading = SidebarQuota.gemini(screen: screen, at: terminalView.lastOutputAt),
+               reading.windows.first?.used != geminiQuota?.windows.first?.used
+                || reading.remainingDuration != geminiQuota?.remainingDuration {
+                geminiQuota = reading
+            }
+        }
+        let waiting = IdleHeuristic.isWaiting(screen: screen,
                                               sinceOutput: now.timeIntervalSince(terminalView.lastOutputAt),
                                               sinceInput: now.timeIntervalSince(terminalView.lastInputAt))
         return waiting ? .waitingForInput : .working

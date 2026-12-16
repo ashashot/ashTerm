@@ -15,37 +15,44 @@ struct SessionSidebar: View {
         .listStyle(.sidebar)
         .searchable(text: $store.historySearch, placement: .sidebar, prompt: showHistory ? "Search history" : "Search")
         .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button {
-                    store.newSessionFromCurrent()
-                } label: {
-                    HStack(spacing: DesignTokens.Spacing.xs) {
-                        Image(systemName: "plus")
-                        Text("New session")
-                        Spacer(minLength: 4)
-                        Text("⌘T").foregroundStyle(.secondary)
-                    }
-                    .font(.system(size: DesignTokens.TextSize.control, weight: .medium))
-                    .padding(.horizontal, DesignTokens.Spacing.sm)
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: DesignTokens.Radius.card))
-                    .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(.separator))
-                    .contentShape(Rectangle())
-                }
-                .help("Open a new shell session (⌘T)")
-                if showHistory {
-                    Button("Clear History", systemImage: "trash") {
-                        store.isConfirmingClearHistory = true
-                    }
-                    .labelStyle(.iconOnly)
-                    .help("Clear session history")
-                    .disabled(store.history.isEmpty)
-                }
+            VStack(spacing: 0) {
+                SidebarLimits()
+                sessionActions
             }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, DesignTokens.Spacing.md)
-            .padding(.vertical, DesignTokens.Spacing.sm)
         }
+    }
+
+    private var sessionActions: some View {
+        HStack {
+            Button {
+                store.newSessionFromCurrent()
+            } label: {
+                HStack(spacing: DesignTokens.Spacing.xs) {
+                    Image(systemName: "plus")
+                    Text("New session")
+                    Spacer(minLength: 4)
+                    Text("⌘T").foregroundStyle(.secondary)
+                }
+                .font(.system(size: DesignTokens.TextSize.control, weight: .medium))
+                .padding(.horizontal, DesignTokens.Spacing.sm)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(.separator))
+                .contentShape(Rectangle())
+            }
+            .help("Open a new shell session (⌘T)")
+            if showHistory {
+                Button("Clear History", systemImage: "trash") {
+                    store.isConfirmingClearHistory = true
+                }
+                .labelStyle(.iconOnly)
+                .help("Clear session history")
+                .disabled(store.history.isEmpty)
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, DesignTokens.Spacing.md)
+        .padding(.vertical, DesignTokens.Spacing.sm)
     }
 }
 
@@ -167,5 +174,220 @@ enum Format {
     static func abbreviatePath(_ path: String) -> String {
         let home = NSHomeDirectory()
         return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+// SidebarQuota begin
+struct SidebarQuota: Equatable, Sendable {
+    struct Window: Equatable, Sendable {
+        let label: String
+        let used: Double
+        let reset: Date?
+    }
+
+    let updated: Date
+    let windows: [Window]
+
+    var remainingDuration: Int? {
+        windows.first?.reset.map { Int($0.timeIntervalSince(updated).rounded()) }
+    }
+
+    func current(at now: Date) -> SidebarQuota? {
+        let valid = windows.filter {
+            (0...100).contains($0.used) && ($0.reset ?? updated.addingTimeInterval(3600)) > now
+        }
+        return valid.isEmpty ? nil : SidebarQuota(updated: updated, windows: valid)
+    }
+
+    // Ignore context usage, which Gemini also prints as a percentage.
+    static func gemini(screen: String, at now: Date) -> SidebarQuota? {
+        guard screen.localizedCaseInsensitiveContains("resets in") || screen.contains("Usage limit:") else { return nil }
+        let lines = screen.lowercased().split(separator: "\n")
+        for index in lines.indices.reversed() {
+            let line = lines[index]
+            guard let match = line.firstMatch(of: /\b(?:(\d{1,3})% used|limit reached)\b/) else { continue }
+            let suffix = line[match.range.upperBound...]
+            var reset: Date?
+            if let duration = suffix.prefixMatch(of: /(?: \(limit resets in |, resets in )(?:(\d{1,2})h)? *(?:(\d{1,2})m)?/),
+               duration.1 != nil || duration.2 != nil {
+                let hours = duration.1.flatMap { Int($0) } ?? 0
+                let minutes = duration.2.flatMap { Int($0) } ?? 0
+                guard hours <= 24, minutes < 60 else { continue }
+                reset = now.addingTimeInterval(Double(hours * 3600 + minutes * 60))
+            } else if lines.dropFirst(index + 1).first?.contains("usage limit:") != true {
+                continue
+            }
+            let used = match.1.flatMap { Double($0) } ?? 100
+            return SidebarQuota(updated: now, windows: [.init(label: "Day", used: used, reset: reset)]).current(at: now)
+        }
+        return nil
+    }
+
+    private struct Event: Decodable {
+        struct Payload: Decodable {
+            struct Limits: Decodable {
+                struct Value: Decodable {
+                    let used_percent: Double
+                    let window_minutes: Int
+                    let resets_at: Double?
+                }
+                let limit_id: String?
+                let primary: Value?
+                let secondary: Value?
+            }
+            let type: String
+            let rate_limits: Limits?
+        }
+        let timestamp: String
+        let payload: Payload
+    }
+
+    static func codex(tail: Data) -> SidebarQuota? {
+        let decoder = JSONDecoder()
+        let marker = Data("\"token_count\"".utf8)
+        for line in tail.split(separator: 10).reversed() {
+            guard line.range(of: marker) != nil,
+                  let event = try? decoder.decode(Event.self, from: line),
+                  event.payload.type == "token_count", let limits = event.payload.rate_limits,
+                  limits.limit_id == nil || limits.limit_id == "codex",
+                  let date = try? Date(event.timestamp, strategy: .iso8601) else { continue }
+            let windows = [limits.primary, limits.secondary].compactMap { value -> Window? in
+                guard let value, value.window_minutes > 0 else { return nil }
+                let minutes = value.window_minutes
+                let label = minutes.isMultiple(of: 1440) ? "\(minutes / 1440)d"
+                    : minutes.isMultiple(of: 60) ? "\(minutes / 60)h" : "\(minutes)m"
+                return Window(label: label, used: value.used_percent, reset: value.resets_at.map(Date.init(timeIntervalSince1970:)))
+            }
+            if !windows.isEmpty { return SidebarQuota(updated: date, windows: windows) }
+        }
+        return nil
+    }
+
+    // Resumed threads may still be in an older date directory. Only read bounded
+    // tails of recently modified rollouts, and never retain conversation text.
+    static func latestCodex(in directory: URL, now: Date) -> SidebarQuota? {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
+        guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys),
+                                                        options: [.skipsHiddenFiles]) else { return nil }
+        var recent: [(URL, Date)] = []
+        for case let url as URL in files where url.pathExtension == "jsonl" && url.lastPathComponent.hasPrefix("rollout-") {
+            guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                  values.isSymbolicLink == false, let date = values.contentModificationDate,
+                  now.timeIntervalSince(date) < 7 * 86400 else { continue }
+            recent.append((url, date))
+        }
+        var newest: SidebarQuota?
+        for (file, modified) in recent.sorted(by: { $0.1 > $1.1 }).prefix(8) {
+            if let newest, modified < newest.updated { break }
+            guard let handle = try? FileHandle(forReadingFrom: file) else { continue }
+            defer { try? handle.close() }
+            do {
+                let size = try handle.seekToEnd()
+                try handle.seek(toOffset: size - min(size, 512 * 1024))
+                guard let data = try handle.read(upToCount: 512 * 1024), let quota = codex(tail: data),
+                      quota.updated > (newest?.updated ?? .distantPast) else { continue }
+                newest = quota
+            } catch { continue }
+        }
+        return newest?.current(at: now)
+    }
+}
+// SidebarQuota end
+
+extension Preferences {
+    static let showClaudeLimits = "showClaudeLimits"
+    static let showCodexLimits = "showCodexLimits"
+    static let showGeminiLimits = "showGeminiLimits"
+}
+
+private struct SidebarLimits: View {
+    @Environment(SessionStore.self) private var store
+    @AppStorage(Preferences.showClaudeLimits) private var showClaude = true
+    @AppStorage(Preferences.showCodexLimits) private var showCodex = true
+    @AppStorage(Preferences.showGeminiLimits) private var showGemini = true
+    @State private var claude: SidebarQuota?
+    @State private var codex: SidebarQuota?
+    @State private var gemini: SidebarQuota?
+
+    var body: some View {
+        if showClaude || showCodex || showGemini {
+            VStack(alignment: .leading, spacing: 5) {
+                Divider()
+                Text("Limits used").fontWeight(.medium).foregroundStyle(.secondary)
+                if showClaude {
+                    QuotaRow(name: "Claude", quota: claude, hint: "Start Claude Code from ashTerm.")
+                }
+                if showCodex {
+                    QuotaRow(name: "Codex", quota: codex, hint: "Waiting for Codex to report usage in its session log.")
+                }
+                if showGemini {
+                    QuotaRow(name: "Gemini", quota: gemini, hint: "Run /stats in Gemini CLI to display quota usage.")
+                }
+            }
+            .font(.caption)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .task(id: [showClaude, showCodex, showGemini]) {
+                while !Task.isCancelled {
+                    let values = await Self.load(claude: showClaude, codex: showCodex)
+                    guard !Task.isCancelled else { return }
+                    (claude, codex) = values
+                    try? await Task.sleep(for: .seconds(30))
+                }
+            }
+            .task(id: showGemini) {
+                guard showGemini else { return }
+                while !Task.isCancelled {
+                    gemini = store.sessions.compactMap(\.geminiQuota).max { $0.updated < $1.updated }?.current(at: Date())
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
+        }
+    }
+
+    @concurrent private static func load(claude: Bool, codex: Bool) async -> (SidebarQuota?, SidebarQuota?) {
+        let now = Date()
+        var snapshot: SidebarQuota?
+        if claude, let limits = UsageLimits.load() {
+            let windows: [SidebarQuota.Window] = [
+                limits.fiveHour.map { .init(label: "5h", used: $0.usedPercent, reset: $0.resetsAt) },
+                limits.sevenDay.map { .init(label: "7d", used: $0.usedPercent, reset: $0.resetsAt) }
+            ].compactMap { $0 }
+            snapshot = SidebarQuota(updated: limits.updatedAt, windows: windows).current(at: now)
+        }
+        let home = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        return (snapshot, codex ? SidebarQuota.latestCodex(in: home.appendingPathComponent("sessions"), now: now) : nil)
+    }
+}
+
+private struct QuotaRow: View {
+    let name: String
+    let quota: SidebarQuota?
+    let hint: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name)
+            Spacer(minLength: 0)
+            if let quota {
+                ForEach(quota.windows, id: \.label) { window in
+                    Text("\(window.label) \(Int(window.used.rounded()))%")
+                        .foregroundStyle(window.used >= 100 ? Color.red : window.used >= 80 ? Color.orange : Color.primary)
+                }
+            } else {
+                Text("No data").foregroundStyle(.secondary)
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+        .help(details)
+    }
+
+    private var details: String {
+        guard let quota else { return hint }
+        let resets = quota.windows.compactMap { window in
+            window.reset.map { "\(window.label) resets \(Format.dateTime($0))" }
+        }
+        return (["Updated \(Format.dateTime(quota.updated))"] + resets).joined(separator: "\n")
     }
 }

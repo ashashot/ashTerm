@@ -56,3 +56,6 @@ agents=Sources/AshTermApp/Agents
 } > "$tmp/source.swift"
 run_check AgentLaunch -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a" \
     -framework AudioToolbox -framework CoreAudio -lcompression -Xlinker -dead_strip
+
+{ echo 'import Foundation'; sed -n '/SidebarQuota begin/,/SidebarQuota end/p' "$views/SessionSidebar.swift"; } > "$tmp/source.swift"
+run_check SidebarQuota -swift-version 6

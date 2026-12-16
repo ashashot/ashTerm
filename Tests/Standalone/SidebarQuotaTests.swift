@@ -1,0 +1,27 @@
+@main
+struct SidebarQuotaTests {
+    static func main() throws {
+        let now = Date(timeIntervalSince1970: 1000)
+        let event = #"{"timestamp":"1970-01-01T00:16:40.000Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":25,"window_minutes":300,"resets_at":1100},"secondary":{"used_percent":19,"window_minutes":10080,"resets_at":1500}}}}"#
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let other = event.replacingOccurrences(of: "codex", with: "review")
+        let data = Data("partial\n\(event)\n\(other)\n{".utf8)
+        try data.write(to: directory.appendingPathComponent("rollout-test.jsonl"))
+        let quota = SidebarQuota.latestCodex(in: directory, now: now)
+        precondition(quota?.updated == now)
+        precondition(quota?.windows.map(\.label) == ["5h", "7d"])
+        precondition(quota?.current(at: now.addingTimeInterval(100))?.windows.map(\.used) == [19])
+        precondition(quota?.current(at: now.addingTimeInterval(500)) == nil)
+        precondition(SidebarQuota.codex(tail: Data(other.utf8)) == nil)
+
+        func gemini(_ text: String) -> SidebarQuota? { SidebarQuota.gemini(screen: text, at: now) }
+        precondition(gemini("42% used\nUsage limit: 100")?.windows.first?.used == 42)
+        precondition(gemini("42% used\nUsage limit: 100")?.current(at: now.addingTimeInterval(3600)) == nil)
+        precondition(gemini("Context 87% used") == nil)
+        precondition(gemini("30% used (Limit resets in 2h 3m)")?.windows.first?.reset == now.addingTimeInterval(7380))
+        precondition(gemini("Limit reached, resets in 8m")?.windows.first?.used == 100)
+        precondition(gemini("101% used (Limit resets in 1h)") == nil)
+    }
+}

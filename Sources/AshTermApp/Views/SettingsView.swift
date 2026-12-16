@@ -89,6 +89,9 @@ private struct TerminalSettings: View {
 
 private struct AgentSettings: View {
     @Environment(SessionStore.self) private var store
+    @AppStorage(Preferences.showClaudeLimits) private var showClaude = true
+    @AppStorage(Preferences.showCodexLimits) private var showCodex = true
+    @AppStorage(Preferences.showGeminiLimits) private var showGemini = true
     @AppStorage(Preferences.notifyAgentFinished) private var notifyAgentFinished = true
     @AppStorage(Preferences.notifyAttention) private var notifyAttention = true
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
@@ -138,6 +141,15 @@ private struct AgentSettings: View {
                 Text("Local Models")
             } footer: {
                 Text("The “local model” presets run Claude Code or Codex against this server, without your login and free of charge. Ollama 0.14+: http://localhost:11434, LM Studio: http://localhost:1234 (Codex uses these standard addresses). Code work needs a model with tool support and a context of 32k or more, for example qwen3-coder or gpt-oss.")
+            }
+            Section {
+                Toggle("Claude", isOn: $showClaude)
+                Toggle("Codex", isOn: $showCodex)
+                Toggle("Gemini", isOn: $showGemini)
+            } header: {
+                Text("Sidebar Limits")
+            } footer: {
+                Text("Shows usage reported by Claude Code in ashTerm, local Codex session logs and Gemini CLI. Run /stats in Gemini to show its daily quota. Hover over a row for reset times.")
             }
             Section("Notifications") {
                 Toggle("Menu bar icon", isOn: $showMenuBarItem)

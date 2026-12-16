@@ -790,6 +790,11 @@ private struct ProjectTasksView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 ProjectAutomation(project: projectPath).id(projectPath)
+                VoiceTaskButton(project: projectPath, roster: roster) { task in
+                    editing = TaskDraft(task: task, creating: true)
+                }
+                .labelStyle(.iconOnly)
+                .fixedSize()
                 Button("Copy Brief", systemImage: "doc.on.doc") {
                     let brief = ProjectHandoff.brief(name: URL(fileURLWithPath: projectPath).lastPathComponent,
                                                      status: ProjectState.load(project: projectPath).note?.text,

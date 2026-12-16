@@ -7,10 +7,17 @@ struct ProjectsSection: View {
     @Environment(SessionStore.self) private var store
     @AppStorage("projectsSectionExpanded") private var isExpanded = true
 
+    @State private var showingMissionControl = false
+
     var body: some View {
         let nodes = filtered(store.projects, by: store.historySearch)
         if !store.projects.isEmpty {
             Section(isExpanded: $isExpanded) {
+                Button("Mission Control", systemImage: "rectangle.3.group") {
+                    showingMissionControl = true
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showingMissionControl) { MissionControl() }
                 ForEach(nodes) { node in
                     ProjectTreeRow(node: node)
                 }
@@ -298,5 +305,144 @@ private struct ProjectLabel: View {
         if markers.contains(.git) { parts.append("git") }
         if parts.isEmpty, markers.contains(.manifest) { parts.append("project") }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// A single snapshot of disk-backed data. Session activity and approvals stay live.
+private struct MissionProject: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let tasks: [ProjectTask]
+    let taskError: String?
+    let spend: Double
+    let budget: Double?
+    let status: String?
+
+    var overBudget: Bool { budget.map { $0 > 0 && spend >= $0 } ?? false }
+    var blocked: [ProjectTask] { tasks.filter { $0.status == .blocked } }
+
+    init(node: ProjectNode, roster: Roster, records: [UsageRecord], since start: Date) {
+        id = node.path
+        name = node.name
+        let state = ProjectState.load(project: node.path)
+        budget = state.monthlyBudgetUSD
+        status = state.note?.text
+        let directories = [node.path] + roster.agents.map(\.directory)
+        spend = ProjectSpend.of(records, directories: directories, since: start).totalUSD
+        do {
+            tasks = try ProjectTaskStore.load(project: node.path).map { $0.normalized(in: roster) }
+            taskError = nil
+        } catch {
+            tasks = []
+            taskError = error.localizedDescription
+        }
+    }
+}
+
+private struct MissionControl: View {
+    @Environment(SessionStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var projects: [MissionProject]?
+    @State private var attentionOnly = false
+    @State private var search = ""
+
+    private var visible: [MissionProject] {
+        (projects ?? []).filter { project in
+            let needsAttention = project.overBudget || project.taskError != nil ||
+                !project.blocked.isEmpty || !store.approvals(in: project.id).isEmpty
+            return (!attentionOnly || needsAttention) &&
+                (search.isEmpty || project.id.localizedCaseInsensitiveContains(search))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Mission Control").font(.title2.bold())
+                Spacer()
+                Toggle("Needs attention", isOn: $attentionOnly).toggleStyle(.button)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            TextField("Filter projects by name or path", text: $search)
+            if projects == nil {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if visible.isEmpty {
+                ContentUnavailableView("No matching projects", systemImage: "folder")
+            } else {
+                List(visible) { project in
+                    MissionProjectRow(project: project)
+                }
+                .listStyle(.inset)
+            }
+            Text("Monthly spend includes subscription usage estimated at API prices. Open a project to adjust its budget or pause agents.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .frame(minWidth: 650, idealWidth: 760, minHeight: 460, idealHeight: 560)
+        .task(id: store.taskRevision) {
+            while !Task.isCancelled {
+                let nodes = store.projects.flatMap(\.projectTree)
+                let rooms = store.rooms
+                let records = await store.agentUsage()
+                let start = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+                let snapshot = await Task.detached(priority: .utility) {
+                    nodes.map { MissionProject(node: $0, roster: rooms[$0.path] ?? Roster(), records: records, since: start) }
+                }.value
+                guard !Task.isCancelled else { return }
+                projects = snapshot
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+    }
+}
+
+private struct MissionProjectRow: View {
+    let project: MissionProject
+    @Environment(SessionStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let agents = store.rooms[project.id]?.agents ?? []
+        let working = agents.filter { store.activity(of: $0) == .working }
+        let approvals = store.approvals(in: project.id).count
+        let done = project.tasks.filter { $0.status == .done }.count
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(project.name).font(.headline)
+                Spacer()
+                let limit = project.budget.map { " / " + Format.dollars($0) } ?? ""
+                Text(Format.dollars(project.spend) + limit)
+                    .monospacedDigit().foregroundStyle(project.overBudget ? Color.red : Color.primary)
+                Button("Open") {
+                    store.sidebarSelection = project.id
+                    dismiss()
+                }
+            }
+            Text(Format.abbreviatePath(project.id)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 12) {
+                Label("\(working.count) of \(agents.count) working", systemImage: "person.2")
+                    .help(working.map(\.name).joined(separator: ", "))
+                if project.taskError == nil {
+                    Label("\(done) of \(project.tasks.count) done", systemImage: "checklist")
+                }
+                if approvals > 0 {
+                    Label("\(approvals) waiting", systemImage: "bell.badge").foregroundStyle(.orange)
+                }
+                if project.overBudget {
+                    Label("Budget reached", systemImage: "gauge.high").foregroundStyle(.red)
+                }
+            }
+            if let error = project.taskError {
+                Text("Could not load tasks: \(error)").foregroundStyle(.red)
+            }
+            ForEach(project.blocked) { task in
+                Label("Blocked · \(task.title)", systemImage: "exclamationmark.octagon")
+                    .foregroundStyle(.orange).lineLimit(1)
+            }
+            if let status = project.status {
+                Text(status).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .padding(.vertical, 7)
     }
 }

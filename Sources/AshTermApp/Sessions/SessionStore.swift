@@ -94,6 +94,7 @@ final class SessionStore {
         didSet {
             for (project, roster) in rooms where oldValue[project] != roster {
                 refreshTaskDelivery(project, roster: roster)
+                restoreUnreadMail(project, roster: roster)
             }
             for project in oldValue.keys where rooms[project] == nil {
                 taskDeliveries[project] = nil

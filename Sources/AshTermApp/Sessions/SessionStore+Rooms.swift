@@ -357,8 +357,8 @@ extension SessionStore {
     /// changes of the roster never repeat the note.
     func restoreUnreadMail(_ project: String, roster: Roster) {
         for agent in roster.agents {
-            let length = RoomStore.readInbox(project: project, agent: agent.name)?.count
-            guard MailBook.shared.ledger.shouldRestore(agentID: agent.id, read: agent.inboxRead, length: length),
+            guard MailBook.shared.ledger.shouldRestore(agentID: agent.id, read: agent.inboxRead,
+                                                       length: RoomStore.readInbox(project: project, agent: agent.name)?.count),
                   !(pendingNotes[agent.id] ?? []).contains(where: { $0.hasPrefix(Self.mailNote) }) else { continue }
             notifyMail(agent, project: project, note: "\(Self.mailNote): read it with ashterm inbox.")
         }
@@ -366,7 +366,8 @@ extension SessionStore {
 
     /// Notes when the letters an agent just read were sent, so the chat can show how long they waited.
     private func recordRead(of caller: RoomAgent, project: String, previousMark: Int) {
-        guard let mark = RoomStore.readInbox(project: project, agent: caller.name)?.count else { return }
+        guard let mark = rooms[project]?.agents.first(where: { $0.id == caller.id })?.inboxRead,
+              mark != previousMark else { return }
         let items = RoomStore.chat(project: project).flatMap { message in
             message.to.filter { $0.agentID == caller.id }.map {
                 MailLatency.Item(key: MailLatency.key(message: message.id, agent: caller.id),
@@ -628,17 +629,17 @@ extension SessionStore {
                 if result.changed { refreshTaskDelivery(project, roster: roster) }
                 return ControlResponse(ok: true, message: result.message)
             case .team:
-                return ControlResponse(ok: true, message: team(roster, caller: caller))
+                return ControlResponse(ok: true, message: team(roster, caller: caller, project: project))
             case .rooms:
                 return ControlResponse(ok: true, message: roomsList(caller: caller, project: project, roster: roster))
             case .inbox:
                 let mail = try RoomStore.unread(project: project, agent: caller, all: request.text == "--all")
-                recordRead(of: caller, project: project, previousMark: caller.inboxRead ?? 0)
                 if let notes = pendingNotes[caller.id] {
                     let remaining = notes.filter { !$0.hasPrefix(Self.mailNote) }
                     pendingNotes[caller.id] = remaining.isEmpty ? nil : remaining
                 }
                 rooms[project] = RoomStore.load(project: project)
+                recordRead(of: caller, project: project, previousMark: caller.inboxRead ?? 0)
                 return ControlResponse(ok: true, message: mail.isEmpty ? "No new mail." : mail)
             case .msg:
                 let title = role(id: caller.roleID)?.title
@@ -686,7 +687,7 @@ extension SessionStore {
 
     private static let mailNote = "You have mail"
 
-    private func team(_ roster: Roster, caller: RoomAgent) -> String {
+    private func team(_ roster: Roster, caller: RoomAgent, project: String) -> String {
         let own = roster.roomID(of: caller)
         func line(_ agent: RoomAgent) -> String {
             var parts = [role(id: agent.roleID)?.title ?? agent.roleID]
@@ -710,6 +711,8 @@ extension SessionStore {
             }
             lines.append("Rooms of other projects: ashterm rooms; a lead writes to a lead with ashterm msg <project>/<agent>.")
         }
+        let memory = ProjectMemory.context(project: project)
+        if !memory.isEmpty { lines.append(memory) }
         return lines.joined(separator: "\n")
     }
 
@@ -836,8 +839,8 @@ struct MailRestoreLedger {
 
     /// True only the first time an agent is seen, and only if its mailbox holds letters past the read mark.
     /// A mark beyond the end means the mailbox was rewritten, so it counts as unread like `ashterm inbox` shows it.
-    mutating func shouldRestore(agentID: String, read: Int?, length: Int?) -> Bool {
-        guard seen.insert(agentID).inserted, let length, length > 0 else { return false }
+    mutating func shouldRestore(agentID: String, read: Int?, length: @autoclosure () -> Int?) -> Bool {
+        guard seen.insert(agentID).inserted, let length = length(), length > 0 else { return false }
         let mark = read ?? 0
         return mark < 0 || mark > length || mark < length
     }

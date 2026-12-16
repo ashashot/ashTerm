@@ -34,6 +34,13 @@ For agents of a project room:
   ashterm inbox [--all]         read new mail, or all of it
   ashterm vote NAME             vote for the room lead during an election
   ashterm status TEXT           the lead sets the project status shown on the dashboard
+  ashterm tasks                 your tasks of the project
+  ashterm tasks ID              a task in detail (managers and leads also see whom it can go to)
+  ashterm tasks ID assign NAME|-      assign an agent, or nobody (managers and leads)
+  ashterm tasks ID room ROOM_ID|-     move to a room, or to none (managers and leads)
+  ashterm tasks ID status todo|inProgress|blocked|done
+  ashterm tasks ID title TEXT   change the title
+  ashterm tasks ID description TEXT   change the description
 """
 
 // MARK: - Output helpers
@@ -328,6 +335,24 @@ func room(_ command: ControlRequest.Command, _ arguments: [String]) {
     }
 }
 
+/// `ashterm tasks …`: the words after `tasks` go to the app as a JSON array.
+func tasksCommand(_ arguments: [String]) {
+    guard let sid = ProcessInfo.processInfo.environment[SessionResolver.environmentKey], !sid.isEmpty else {
+        fail("run this inside an ashTerm session")
+    }
+    guard let data = try? JSONEncoder().encode(arguments), let text = String(data: data, encoding: .utf8) else {
+        fail("cannot read the arguments")
+    }
+    let request = ControlRequest(sessionID: sid, command: .tasks, text: text, directory: nil)
+    do {
+        let response = try ControlSocket.send(request)
+        guard response.ok else { fail(response.message ?? "ashTerm refused the request") }
+        if let message = response.message { print(message) }
+    } catch {
+        fail(String(describing: error))
+    }
+}
+
 /// Status line of agents started from ashTerm: keeps the rate limits for the dashboard and
 /// hands the same input to the user's own status line, whose output is shown as before.
 func statusLine() {
@@ -400,6 +425,7 @@ enum AshtermCLI {
         case "inbox": room(.inbox, Array(arguments.dropFirst()))
         case "vote": room(.vote, Array(arguments.dropFirst()))
         case "status": room(.status, Array(arguments.dropFirst()))
+        case "tasks": tasksCommand(Array(arguments.dropFirst()))
         case "ps": ps(Array(arguments.dropFirst()))
         case "tree": treeCommand(Array(arguments.dropFirst()))
         case "git": gitCommand(Array(arguments.dropFirst()))

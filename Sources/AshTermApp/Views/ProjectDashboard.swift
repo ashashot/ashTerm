@@ -98,6 +98,7 @@ struct ProjectDashboard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 approvalsCard
+                ProjectResources(project: projectPath, roster: roster).id(projectPath)
                 // Two by two: cards of a row share its height.
                 Grid(horizontalSpacing: 14, verticalSpacing: 14) {
                     GridRow {
@@ -110,7 +111,6 @@ struct ProjectDashboard: View {
                     }
                 }
                 ForEach(roster.rooms) { roomCard($0) }
-                sessionsCard
             }
             .padding([.horizontal, .bottom], 20)
             .padding(.top, 4)
@@ -419,33 +419,6 @@ struct ProjectDashboard: View {
         }
     }
 
-    @ViewBuilder
-    private var sessionsCard: some View {
-        let sessions = store.sessions.filter {
-            let directory = $0.summary.workingDirectory ?? $0.workingDirectory
-            return directory == projectPath || directory.hasPrefix(projectPath + "/")
-        }
-        if !sessions.isEmpty {
-            DashboardCard(title: "Open Sessions", icon: "terminal") {
-                ForEach(sessions) { session in
-                    Button {
-                        store.sidebarSelection = session.id
-                    } label: {
-                        HStack {
-                            let label = store.label(for: session)
-                            Text(label.title)
-                            Text(label.detail ?? session.summary.activity ?? "").foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
     private func changes(_ git: GitStatus) -> String {
         guard git.isDirty else { return "No changes" }
         var parts: [String] = []
@@ -507,6 +480,185 @@ struct ProjectDashboard: View {
         allTime = ProjectSpend.of(records, directories: directories)
         limits = UsageLimits.load()
         loaded = true
+    }
+}
+
+// MARK: Project resources
+
+/// A room session belongs to its project even if the shell has changed directory.
+/// For a standalone terminal, use the longest matching project or worktree root.
+enum ProjectSessionScope {
+    static func owner(directory: String, assigned: String?, roots: [String: String]) -> String? {
+        if let assigned { return assigned }
+        var candidate = directory
+        while !candidate.isEmpty {
+            if let project = roots[candidate] { return project }
+            guard let slash = candidate.lastIndex(of: "/") else { break }
+            candidate.removeSubrange(slash...)
+        }
+        return roots["/"]
+    }
+}
+
+private struct ProjectResources: View {
+    let project: String
+    let roster: Roster
+    @Environment(SessionStore.self) private var store
+    @State private var showAll = false
+
+    private var sessions: [TerminalSession] {
+        var roots = Dictionary(store.projects.flatMap(\.projectTree).map { ($0.path, $0.path) },
+                               uniquingKeysWith: { first, _ in first })
+        roots[project] = project
+        for (path, room) in store.rooms {
+            for agent in room.agents where agent.worktree { roots[agent.directory] = path }
+        }
+        return store.sessions.filter { session in
+            guard session.isRunning else { return false }
+            let directory = session.summary.workingDirectory ?? session.workingDirectory
+            return ProjectSessionScope.owner(directory: directory, assigned: store.roomAgent(of: session)?.project,
+                                             roots: roots) == project
+        }
+    }
+
+    var body: some View {
+        let live = sessions
+        let summaries = live.map(\.summary)
+        let rows = summaries.flatMap(\.rows)
+        let ports = Set(summaries.flatMap(\.ports)).sorted()
+        let agents = summaries.flatMap(\.agents)
+        let models = Set(agents.compactMap { $0.agent?.model }).sorted()
+        let apps = InspectorDigest.topGroups(rows.map(InspectorDigest.Item.init))
+        let paths = [project] + roster.agents.filter(\.worktree).map(\.directory)
+        DashboardCard(title: "Project Resources", icon: "cpu") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), alignment: .leading)], alignment: .leading, spacing: 10) {
+                ResourceMetric(title: "Sessions", value: String(live.count))
+                ResourceMetric(title: "Agent processes", value: String(agents.count))
+                ResourceMetric(title: "Processes", value: String(rows.count))
+                ResourceMetric(title: "CPU", value: String(format: "%.1f%%", summaries.reduce(0) { $0 + $1.cpuPercent }))
+                    .help("100% is one fully used CPU core.")
+                ResourceMetric(title: "Memory", value: Format.bytes(summaries.reduce(0) { $0 + $1.footprintBytes }))
+                    .help("Combined memory footprint reported by macOS.")
+            }
+            if !agents.isEmpty {
+                LabeledContent("Reported models", value: models.isEmpty ? "Not reported" : models.joined(separator: ", "))
+            }
+            if !ports.isEmpty {
+                let list = ports.map { ":\($0)" }.joined(separator: "  ")
+                LabeledContent("Listening ports (\(ports.count))") {
+                    Text(list).lineLimit(1).help(list).textSelection(.enabled)
+                }
+            }
+            ProjectDiskRow(paths: paths).id(paths)
+            if !apps.isEmpty {
+                Divider()
+                Text("Top apps by CPU and memory").font(.subheadline.weight(.medium))
+                ForEach(apps, id: \.name) { app in
+                    LabeledContent("\(app.name) × \(app.count)") {
+                        Text(String(format: "%.1f%% CPU", app.cpu) + " · " + Format.bytes(app.bytes)).monospacedDigit()
+                    }
+                }
+            }
+            if !live.isEmpty {
+                Divider()
+                Text("Open sessions").font(.subheadline.weight(.medium))
+                ForEach(live.prefix(showAll ? live.count : 4)) { session in
+                    ProjectSessionLink(session: session)
+                }
+                if live.count > 4 {
+                    Button(showAll ? "Show less" : "Show all \(live.count) sessions") { showAll.toggle() }
+                        .buttonStyle(.link)
+                }
+            }
+            Text("Live usage covers running ashTerm sessions only. Open a session for its processes and port owners.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ResourceMetric: View {
+    let title: String
+    let value: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title3.weight(.semibold)).monospacedDigit()
+        }
+    }
+}
+
+private struct ProjectSessionLink: View {
+    let session: TerminalSession
+    @Environment(SessionStore.self) private var store
+
+    var body: some View {
+        let summary = session.summary
+        let label = store.label(for: session)
+        let configured = store.roomAgent(of: session)?.agent.model
+        Button {
+            store.focus(session)
+            store.isInspectorPresented = true
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label.title).lineLimit(1)
+                    if let detail = label.detail ?? summary.activity {
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if let configured, !summary.agents.isEmpty, summary.agentInfos.allSatisfy({ $0.model == nil }) {
+                        Text("Configured model: \(configured)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Text(String(format: "%.1f%% CPU", summary.cpuPercent) + " · " + Format.bytes(summary.footprintBytes))
+                    .monospacedDigit()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ProjectDiskRow: View {
+    let paths: [String]
+    @State private var scanning = false
+    @State private var usage: ProjectDiskUsage?
+    @State private var error: String?
+
+    var body: some View {
+        LabeledContent("Disk usage") {
+            if scanning {
+                ProgressView().controlSize(.small)
+                Button("Cancel") { scanning = false }
+            } else {
+                if let usage {
+                    Text(Format.bytes(usage.bytes))
+                    if usage.partial { Text("Partial result").foregroundStyle(.orange) }
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(usage == nil ? "Calculate" : "Recalculate") { scanning = true }
+            }
+        }
+        .help("Allocated file space in the project and agent worktrees, excluding ashTerm metadata. Shared APFS blocks can be counted more than once.")
+        .task(id: scanning) {
+            guard scanning else { return }
+            let roots = paths
+            let task = Task.detached(priority: .utility) { try ProjectDiskUsage.measure(paths: roots) }
+            do {
+                let result = try await withTaskCancellationHandler {
+                    try await task.value
+                } onCancel: { task.cancel() }
+                try Task.checkCancellation()
+                usage = result
+                error = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                self.error = error.localizedDescription
+            }
+            scanning = false
+        }
     }
 }
 

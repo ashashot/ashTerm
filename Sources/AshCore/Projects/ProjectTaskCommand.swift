@@ -30,7 +30,7 @@ public enum ProjectTaskCommand {
         guard let id = words.first else { return (list(tasks, roster: roster), false) }
         // The same answer for a task that does not exist and one the caller may not see.
         guard let task = tasks.first(where: { $0.id == id }) else { throw ProjectTaskError.notFound(id) }
-        guard words.count > 1 else { return (details(task, roster: roster, caller: caller), false) }
+        guard words.count > 1 else { return (details(task, roster: roster, caller: caller, tasks: tasks), false) }
 
         let value = words.dropFirst(2).joined(separator: " ")
         var changed = task
@@ -90,7 +90,7 @@ public enum ProjectTaskCommand {
         }.joined(separator: "\n")
     }
 
-    private static func details(_ task: ProjectTask, roster: Roster, caller: RoomAgent) -> String {
+    private static func details(_ task: ProjectTask, roster: Roster, caller: RoomAgent, tasks: [ProjectTask]) -> String {
         var lines = ["Task \(task.id): \(oneLine(task.title))",
                      "Status: \(task.status.rawValue)",
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
@@ -105,8 +105,91 @@ public enum ProjectTaskCommand {
             lines.append("Can be assigned to: " + (candidates.isEmpty ? "nobody" : candidates.map { describe($0, roster: roster) }.joined(separator: ", ")))
             let rooms = roster.rooms.filter { room in manager || room.id == roster.roomID(of: caller) }
             lines.append("Rooms: " + rooms.map { "\($0.name) (\($0.id))" }.joined(separator: ", "))
+            if let line = recommendation(for: task, among: candidates, roster: roster, tasks: tasks) { lines.append(line) }
         }
         return lines.joined(separator: "\n")
+    }
+
+    // MARK: - Recommendation
+
+    /// How much a task asks of the model that takes it.
+    enum Complexity: String { case simple, complex }
+
+    /// Words that point to work which needs a strong model, and to small, local edits.
+    private static let complexHints = ["architect", "refactor", "concurren", "race condition", "thread", "mutex", "migrat",
+                                       "performance", "optimi", "protocol", "security", "crypto", "algorithm",
+                                       "design system", "redesign", "investigat", "debug", "crash", "deadlock",
+                                       "архитект", "рефактор", "гонк", "производительн", "оптимиз", "миграц",
+                                       "протокол", "безопасн", "алгоритм", "расслед", "отлад", "падени"]
+    private static let simpleHints = ["typo", "rename", "copy", "wording", "label", "color", "colour", "icon",
+                                      "spacing", "padding", "readme", "comment", "bump", "tweak",
+                                      "опечат", "переимен", "текст", "надпис", "цвет", "иконк", "отступ", "коммент"]
+
+    /// A guess from the title and description: long or "hard" wording makes a task complex.
+    static func complexity(of task: ProjectTask) -> Complexity {
+        let text = (task.title + "\n" + task.description).lowercased()
+        var score = 0
+        score += complexHints.filter { text.contains($0) }.count * 2
+        score -= simpleHints.filter { text.contains($0) }.count
+        if task.description.count > 600 { score += 2 } else if task.description.count > 200 { score += 1 }
+        return score >= 2 ? .complex : .simple
+    }
+
+    /// The model family an agent runs on, as far as its model and preset tell.
+    private enum Tier { case strong, balanced, light, unknown }
+
+    private static func tier(of agent: RoomAgent) -> Tier {
+        let model = (agent.model ?? "").lowercased()
+        if model.contains("opus") || model.contains("fable") { return .strong }
+        if model.contains("sonnet") { return .balanced }
+        if model.contains("haiku") || agent.presetID.lowercased().contains("local") { return .light }
+        return .unknown
+    }
+
+    private static func tierName(_ tier: Tier) -> String? {
+        switch tier {
+        case .strong: "strong model"
+        case .balanced: "Sonnet"
+        case .light: "light model"
+        case .unknown: nil
+        }
+    }
+
+    /// How well a model suits a task: Sonnet for simple work, Opus (or Fable) for complex work.
+    private static func fit(_ tier: Tier, _ complexity: Complexity) -> Int {
+        switch (complexity, tier) {
+        case (.complex, .strong), (.simple, .balanced): 3
+        case (.complex, .balanced), (.complex, .unknown), (.simple, .unknown), (.simple, .light): 2
+        case (.simple, .strong): 1
+        case (.complex, .light): 0
+        }
+    }
+
+    /// Whom the task would best go to, with how to apply it. Only a suggestion: nothing is
+    /// assigned until a manager or lead runs `assign` themselves. Paused agents and managers
+    /// are left out; the load counts only open tasks the caller can see.
+    static func recommendation(for task: ProjectTask, among candidates: [RoomAgent],
+                               roster: Roster, tasks: [ProjectTask]) -> String? {
+        guard task.status != .done else { return nil }
+        let pool = candidates.filter { !roster.isPaused($0) && !ProjectTaskStore.isManager($0) }
+        guard !pool.isEmpty else { return nil }
+        let complexity = complexity(of: task)
+        func load(_ agent: RoomAgent) -> Int {
+            tasks.filter { $0.id != task.id && $0.agentID == agent.id && $0.status != .done }.count
+        }
+        let ranked = pool.map { (agent: $0, fit: fit(tier(of: $0), complexity), load: load($0)) }
+            .sorted { lhs, rhs in
+                let left = lhs.fit * 2 - lhs.load, right = rhs.fit * 2 - rhs.load
+                if left != right { return left > right }
+                if lhs.load != rhs.load { return lhs.load < rhs.load }
+                return lhs.agent.name < rhs.agent.name
+            }
+        let best = ranked[0]
+        let reasons = ["\(complexity.rawValue) task", tierName(tier(of: best.agent)),
+                       best.load == 1 ? "1 open task" : "\(best.load) open tasks"].compactMap { $0 }
+        let reason = reasons.joined(separator: ", ")
+        if best.agent.id == task.agentID { return "Recommended: keep \(best.agent.name) (\(reason))" }
+        return "Recommended: \(best.agent.name) (\(reason)); apply with: ashterm tasks \(task.id) assign \(best.agent.name)"
     }
 
     /// "name (Role)", with ", paused" when the agent or its room is paused.

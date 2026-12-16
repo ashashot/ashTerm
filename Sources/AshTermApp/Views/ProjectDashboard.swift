@@ -24,6 +24,7 @@ struct ProjectDashboard: View {
         case overview = "Overview"
         case tasks = "Tasks"
         case chat = "Chat"
+        case memory = "Memory"
         var id: String { rawValue }
     }
 
@@ -66,6 +67,11 @@ struct ProjectDashboard: View {
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
             switch tab {
+            case .memory:
+                ProjectMemoryView(project: projectPath)
+                    .id(projectPath)
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity)
             case .chat:
                 ProjectChatView(projectPath: projectPath)
                     .frame(maxWidth: 1100)
@@ -736,6 +742,28 @@ private extension ProjectTask.Status {
     }
 }
 
+private struct ProjectAutomation: View {
+    @AppStorage private var assign: Bool
+    @AppStorage private var review: Bool
+    @AppStorage private var pause: Bool
+
+    init(project: String) {
+        _assign = AppStorage(wrappedValue: false, "autoAssign:" + project)
+        _review = AppStorage(wrappedValue: false, "autoReview:" + project)
+        _pause = AppStorage(wrappedValue: false, "pauseOnBudget:" + project)
+    }
+
+    var body: some View {
+        Menu("Automation", systemImage: "gearshape") {
+            Toggle("Auto-assign new tasks", isOn: $assign)
+            Toggle("Request review on completion", isOn: $review)
+            Toggle("Pause agents at budget limits", isOn: $pause)
+        }
+        .fixedSize()
+        .help("Applies to this project. A task budget pauses its assignee. The monthly budget pauses all project agents.")
+    }
+}
+
 /// The project's task list: create, edit and set the status of tasks.
 private struct ProjectTasksView: View {
     let projectPath: String
@@ -761,12 +789,13 @@ private struct ProjectTasksView: View {
                 Text("\(tasks.count) \(tasks.count == 1 ? "task" : "tasks")")
                     .foregroundStyle(.secondary)
                 Spacer()
+                ProjectAutomation(project: projectPath).id(projectPath)
                 Button("Copy Brief", systemImage: "doc.on.doc") {
                     let brief = ProjectHandoff.brief(name: URL(fileURLWithPath: projectPath).lastPathComponent,
                                                      status: ProjectState.load(project: projectPath).note?.text,
                                                      tasks: tasks, roster: roster)
                     NSPasteboard.general.clearContents()
-                    if !NSPasteboard.general.setString(brief, forType: .string) {
+                    if !NSPasteboard.general.setString([brief, ProjectMemory.context(project: projectPath)].filter { !$0.isEmpty }.joined(separator: "\n\n"), forType: .string) {
                         loadError = "Could not copy the project brief."
                     }
                 }
@@ -851,7 +880,7 @@ private struct ProjectTasksView: View {
 
 enum ProjectHandoff {
     static func reviewers(for task: ProjectTask, roster: Roster) -> [RoomAgent] {
-        guard task.status == .done else { return [] }
+        guard task.status == .done, !task.description.hasPrefix("Review of task ") else { return [] }
         let author = roster.agents.first { $0.id == task.agentID }
         let room = task.roomID ?? author.map { roster.roomID(of: $0) }
         return roster.agents.filter { agent in
@@ -862,7 +891,7 @@ enum ProjectHandoff {
 
     static func review(_ task: ProjectTask, by reviewer: RoomAgent, roster: Roster) -> ProjectTask {
         let author = roster.agents.first { $0.id == task.agentID }
-        var lines = ["Review task \(task.id) — \(task.title)"]
+        var lines = ["Review of task \(task.id). \(task.title)"]
         if let author, author.worktree { lines.append("Author’s worktree: \(author.directory)") }
         lines.append("Check the changes against the requirements and run relevant tests. Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
         if !task.description.isEmpty { lines.append("Requirements:\n" + task.description) }
@@ -992,7 +1021,7 @@ private struct TaskEditor: View {
                 if let hint {
                     Text(hint).font(.callout).foregroundStyle(.orange)
                 }
-                Text("Unassigned tasks go to the project manager, or the room lead if there is none.")
+                Text("New unassigned tasks use project automation first, then go to the project manager or room lead.")
                     .font(.callout).foregroundStyle(.secondary)
                 Picker("Status", selection: $task.status) {
                     ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }

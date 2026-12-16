@@ -56,6 +56,7 @@ ashterm tasks                         # список доступных зада
 ashterm tasks ID                      # детали и кандидаты
 ashterm tasks ID assign NAME          # назначить (менеджер или лидер)
 ashterm tasks ID status inProgress    # todo, inProgress, blocked, done
+ashterm tasks ID rework "Добавь тест на пустой ввод"
 ```
 
 ## Горячие клавиши

@@ -42,6 +42,7 @@ For agents of a project room:
   ashterm tasks ID title TEXT   change the title
   ashterm tasks ID description TEXT   change the description
   ashterm tasks ID result TEXT        record the result, or "" to clear
+  ashterm tasks ID rework TEXT        reopen a completed task with requested changes
 """
 
 // MARK: - Output helpers

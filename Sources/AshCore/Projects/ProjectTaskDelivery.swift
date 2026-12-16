@@ -6,6 +6,7 @@ public struct ProjectTaskDelivery {
     private struct Route: Equatable {
         let agentID: String
         let sessionID: String?
+        let revisionCount: Int
         let distributing: Bool
         let roomID: String?
     }
@@ -23,7 +24,7 @@ public struct ProjectTaskDelivery {
             guard task.id.utf8.count == 8, task.id.allSatisfy({ $0.isASCII && $0.isHexDigit }),
                   let agent = ProjectTaskStore.recipient(for: task, roster: roster) else { continue }
             let route = Route(agentID: agent.id, sessionID: agent.sessionID,
-                              distributing: task.agentID == nil, roomID: task.roomID)
+                              revisionCount: task.revisions?.count ?? 0, distributing: task.agentID == nil, roomID: task.roomID)
             next[task.id] = route
             if routes[task.id] != route { pending.insert(task.id) }
         }
@@ -46,7 +47,7 @@ public struct ProjectTaskDelivery {
             lines.append("Distribute unassigned tasks \(triage.joined(separator: ", ")). Inspect candidates with ashterm tasks ID and assign each with ashterm tasks ID assign NAME.")
         }
         if !work.isEmpty {
-            lines.append("Your assigned tasks: \(work.joined(separator: ", ")). Check each with ashterm tasks ID and update progress with ashterm tasks ID status inProgress|blocked|done. Before marking a task done, record the outcome with ashterm tasks ID result TEXT.")
+            lines.append("Your assigned tasks: \(work.joined(separator: ", ")). Check each with ashterm tasks ID now. Start todo tasks and resume inProgress tasks, including requested changes. Leave blocked tasks on hold until resolved. Update progress with ashterm tasks ID status inProgress|blocked|done. Before marking a task done, record the outcome with ashterm tasks ID result TEXT.")
         }
         return lines.joined(separator: " ")
     }

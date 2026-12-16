@@ -847,6 +847,9 @@ private struct ProjectTasksView: View {
                             .disabled(roster.isPaused(agent))
                         }
                         if task.status == .done {
+                            Button("Request Changes…", systemImage: "arrow.uturn.backward") {
+                                editing = TaskDraft(task: task, creating: false, requestingChanges: true)
+                            }
                             let reviewers = ProjectHandoff.reviewers(for: task, roster: roster)
                             Menu("Request Review") {
                                 ForEach(reviewers) { reviewer in
@@ -928,7 +931,7 @@ enum ProjectHandoff {
         var lines = ["Review of task \(task.id). \(task.title)"]
         if let author, author.worktree { lines.append("Author’s worktree: \(author.directory)") }
         lines.append("Check the changes against the requirements and run relevant tests. Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
-        if !task.description.isEmpty { lines.append("Requirements:\n" + task.description) }
+        if !task.requirements.isEmpty { lines.append("Requirements:\n" + task.requirements) }
         if let result = task.result { lines.append("Result:\n" + result) }
         return ProjectTask(title: String("Review · \(task.title)".prefix(ProjectTaskStore.maxTitleLength)),
                            description: String(lines.joined(separator: "\n\n").prefix(ProjectTaskStore.maxDescriptionLength)),
@@ -957,6 +960,7 @@ private struct TaskDraft: Identifiable {
     let id = UUID()
     var task: ProjectTask
     let creating: Bool
+    var requestingChanges = false
 }
 
 private struct TaskRow: View {
@@ -1038,6 +1042,8 @@ private struct TaskEditor: View {
     @Environment(\.dismiss) private var dismiss
     /// The task as it was when the editor opened, or as last reloaded from disk.
     @State private var budget: Double?
+    @State private var requestingChanges: Bool
+    @State private var changes = ""
     @State private var base: ProjectTask
     @State private var task: ProjectTask
     @State private var error: String?
@@ -1051,6 +1057,7 @@ private struct TaskEditor: View {
         self.roster = roster
         self.onSaved = onSaved
         creating = draft.creating
+        _requestingChanges = State(initialValue: draft.requestingChanges)
         let limit = UserDefaults.standard.double(forKey: TaskMeter.budgetKey(projectPath, draft.task.id))
         _budget = State(initialValue: limit > 0 ? limit : nil)
         _base = State(initialValue: draft.task)
@@ -1068,7 +1075,10 @@ private struct TaskEditor: View {
         return "\(agent.name) · \(room.name)"
     }
 
-    private var canSave: Bool { !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSave: Bool {
+        !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            (!requestingChanges || !changes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1076,6 +1086,25 @@ private struct TaskEditor: View {
                 .font(.title3.weight(.semibold))
                 .padding([.horizontal, .top], 20)
             Form {
+                if !creating && base.status == .done {
+                    Toggle("Request Changes", isOn: $requestingChanges)
+                    if requestingChanges {
+                        TextField("Changes needed", text: $changes, axis: .vertical)
+                            .lineLimit(3...8)
+                        Text("Returns this task to To Do and keeps the previous result in its history.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let revisions = task.revisions {
+                    DisclosureGroup("Change history (\(revisions.count))") {
+                        ForEach(revisions.indices, id: \.self) { index in
+                            if let result = revisions[index].previousResult {
+                                Text("Previous result: \(result)")
+                            }
+                            Text("Requested changes: \(revisions[index].request)")
+                        }
+                    }
+                }
                 TextField("Title", text: $task.title)
                     .focused($titleFocused)
                 TextField("Description", text: $task.description, axis: .vertical)
@@ -1099,8 +1128,10 @@ private struct TaskEditor: View {
                           prompt: Text("No limit"))
                 Text("Estimated at API rates while In Progress. Tasks running on the same agent split its usage equally.")
                     .font(.caption).foregroundStyle(.secondary)
-                Picker("Status", selection: $task.status) {
-                    ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }
+                if !requestingChanges {
+                    Picker("Status", selection: $task.status) {
+                        ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -1111,6 +1142,7 @@ private struct TaskEditor: View {
                     Button("Reload") {
                         base = conflict
                         task = conflict
+                        requestingChanges = false
                         self.conflict = nil
                         error = nil
                     }
@@ -1119,6 +1151,7 @@ private struct TaskEditor: View {
                         self.conflict = nil
                         save()
                     }
+                    .disabled(requestingChanges)
                 }
                 .padding(.horizontal, 20)
             }
@@ -1130,7 +1163,7 @@ private struct TaskEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save() }
+                Button(requestingChanges ? "Request Changes" : "Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
             }
@@ -1138,7 +1171,7 @@ private struct TaskEditor: View {
             .padding(20)
         }
         .frame(width: 480)
-        .onAppear { titleFocused = true }
+        .onAppear { titleFocused = !requestingChanges }
     }
 
     /// Changing the room drops an assignee who is not in the new one, and says so.
@@ -1172,7 +1205,12 @@ private struct TaskEditor: View {
                     return
                 }
             }
-            try store.saveProjectTask(task, project: projectPath, creating: creating)
+            var updated = task
+            if requestingChanges {
+                updated.status = base.status
+                updated = try updated.requestingChanges(changes)
+            }
+            try store.saveProjectTask(updated, project: projectPath, creating: creating)
             UserDefaults.standard.set(budget ?? 0, forKey: TaskMeter.budgetKey(projectPath, task.id))
             onSaved()
             dismiss()

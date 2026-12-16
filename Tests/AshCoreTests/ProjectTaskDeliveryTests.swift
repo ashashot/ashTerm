@@ -80,4 +80,41 @@ import Testing
         let cancelled = delivery.takeNotice(for: worker)
         #expect(cancelled == nil)
     }
+
+    @Test func revisionsKeepAssignmentAndNotifyOnce() throws {
+        let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: project) }
+        let roster = Roster(agents: [worker])
+        var task = ProjectTask(title: "Fix", description: "Original", agentID: worker.id, status: .done)
+        task.result = "First result"
+        #expect(throws: ProjectTaskError.invalidRevision) { try task.requestingChanges("   ") }
+        try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil, creating: true)
+        func command(_ args: [String]) throws -> String {
+            let text = String(decoding: try JSONEncoder().encode([task.id] + args), as: UTF8.self)
+            return try ProjectTaskCommand.run(text: text, project: project.path, roster: roster, caller: worker).message
+        }
+        _ = try command(["rework", "  Add coverage  "])
+        let tasks = try ProjectTaskStore.load(project: project.path)
+        let reopened = try #require(tasks.first)
+        #expect(tasks.count == 1 && reopened.id == task.id)
+        #expect(reopened.status == .todo && reopened.agentID == worker.id)
+        #expect(reopened.result == nil && reopened.description == "Original")
+        #expect(reopened.revisions?.last?.request == "Add coverage")
+        #expect(throws: ProjectTaskError.invalidRevision) { try reopened.requestingChanges("Again") }
+        var delivery = ProjectTaskDelivery()
+        delivery.update(tasks, roster: roster)
+        let queued = delivery.takeNotice(for: worker)
+        let notice = try #require(queued)
+        #expect(notice.contains(task.id) && !notice.contains("Add coverage"))
+        delivery.update(tasks, roster: roster)
+        #expect(!delivery.hasPending(for: worker))
+        _ = try command(["result", "Second result"])
+        _ = try command(["status", "done"])
+        _ = try command(["rework", "Check layout"])
+        let details = try command([])
+        #expect(details.contains("First result") && details.contains("Second result"))
+        #expect(details.contains("Check layout") && details.contains("Add coverage"))
+        delivery.update(try ProjectTaskStore.load(project: project.path), roster: roster)
+        #expect(delivery.hasPending(for: worker))
+    }
 }

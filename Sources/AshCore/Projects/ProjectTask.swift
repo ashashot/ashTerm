@@ -23,6 +23,31 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     public var title: String
     public var description: String
     public var result: String?
+
+    public struct Revision: Codable, Equatable, Sendable {
+        public let previousResult: String?
+        public let request: String
+    }
+
+    // Optional so tasks created before revision history still decode.
+    public private(set) var revisions: [Revision]?
+
+    public func requestingChanges(_ text: String) throws -> Self {
+        let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard status == .done, !request.isEmpty else { throw ProjectTaskError.invalidRevision }
+        guard request.count <= ProjectTaskStore.maxDescriptionLength else { throw ProjectTaskError.descriptionTooLong }
+        var next = self
+        next.revisions = (revisions ?? []) + [Revision(previousResult: result, request: request)]
+        next.result = nil
+        next.status = .todo
+        return next
+    }
+
+    public var requirements: String {
+        ([description] + (revisions ?? []).map { "Requested changes:\n" + $0.request })
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     /// The room the task belongs to; `nil` for a task of the whole project.
     public var roomID: String?
     /// The agent doing the task; `nil` while nobody is assigned.
@@ -66,6 +91,7 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
 public enum ProjectTaskError: Error, Equatable, LocalizedError {
     case invalidID
     case emptyTitle
+    case invalidRevision
     case titleTooLong
     case descriptionTooLong
     case resultTooLong
@@ -79,6 +105,7 @@ public enum ProjectTaskError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidID: "The task ID is not valid."
+        case .invalidRevision: "Describe the changes needed for a completed task."
         case .emptyTitle: "The task needs a title."
         case .titleTooLong: "The task title is longer than \(ProjectTaskStore.maxTitleLength) characters."
         case .descriptionTooLong: "The task description is longer than \(ProjectTaskStore.maxDescriptionLength) characters."
@@ -273,12 +300,13 @@ public enum ProjectTaskStore {
         lines.append("Check the changes independently against the requirements and run the relevant tests. "
             + "Report findings with file locations, test results and any remaining risks. Leave the code unchanged.")
         var text = lines.joined(separator: "\n\n")
-        if !task.description.isEmpty {
+        let requirementsText = task.requirements
+        if !requirementsText.isEmpty {
             let heading = "\n\nRequirements:\n"
             let room = maxDescriptionLength - text.count - heading.count
             if room > 0 {
-                let requirements = task.description.count > room
-                    ? String(task.description.prefix(max(room - 1, 0))) + "…" : task.description
+                let requirements = requirementsText.count > room
+                    ? String(requirementsText.prefix(max(room - 1, 0))) + "…" : requirementsText
                 text += heading + requirements
             }
         }
@@ -361,6 +389,7 @@ private extension ProjectTask {
         title = task.title
         description = task.description
         result = task.result
+        revisions = task.revisions
         roomID = task.roomID
         agentID = task.agentID
         status = task.status

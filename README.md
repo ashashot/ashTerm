@@ -63,6 +63,7 @@ unassigned project-wide tasks. Other agents can read and edit their own tasks.
 ```sh
 ashterm tasks ID assign NAME          # manager or lead
 ashterm tasks ID status inProgress    # todo, inProgress, blocked, done
+ashterm tasks ID rework "Add a test for empty input"
 ```
 
 Notes on accuracy: Codex and Gemini do not report their own status — "waiting for a task"

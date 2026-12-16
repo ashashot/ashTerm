@@ -104,6 +104,7 @@ final class SessionStore {
     }
     @ObservationIgnored var taskDeliveries: [String: ProjectTaskDelivery] = [:]
     @ObservationIgnored var meteredTasks: [String: [String: [String]]] = [:]
+    @ObservationIgnored private var checkedRecovery = Set<String>()
     @ObservationIgnored private var warnedLimits: [String: Double] = [:]
     var taskRevision = 0
     @ObservationIgnored let roleStore = RoleStore(url: HistoryRecorder.supportDirectory.appendingPathComponent("roles.json"))
@@ -415,6 +416,20 @@ final class SessionStore {
             }.value
             if scan.nodes != projects { projects = scan.nodes }
             if scan.rooms != rooms { rooms = scan.rooms }
+            for project in scan.rooms.keys where checkedRecovery.insert(project).inserted {
+                guard UserDefaults.standard.bool(forKey: "recoverWork:" + project),
+                      let roster = rooms[project], let assigned = meteredTasks[project] else { continue }
+                let selection = selectedID
+                for agent in roster.agents where assigned[agent.id] != nil && !roster.isPaused(agent) {
+                    guard session(for: agent) == nil else { continue }
+                    if agent.worktree && !FileManager.default.fileExists(atPath: agent.directory) {
+                        roomError = "Cannot resume \(agent.name). The task worktree is missing."
+                        continue
+                    }
+                    relaunch(agent, project: project, resume: true)
+                }
+                selectedID = selection
+            }
         }
     }
 

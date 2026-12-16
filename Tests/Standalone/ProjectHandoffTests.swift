@@ -11,7 +11,9 @@
         var task = ProjectTask(title: String(repeating: "a", count: 200),
                                description: String(repeating: "x", count: 10_000), agentID: author.id)
         precondition(ProjectHandoff.reviewers(for: task, roster: roster).isEmpty)
+        precondition(ProjectHandoff.worktreeBranch(for: task) == "task/" + task.id)
         task.status = .done
+        precondition(ProjectHandoff.worktreeBranch(for: task) == nil)
         precondition(ProjectHandoff.reviewers(for: task, roster: roster) == [peer])
         let review = ProjectHandoff.review(task, by: peer, roster: roster)
         precondition(review.agentID == peer.id && review.status == .todo && review.id != task.id)

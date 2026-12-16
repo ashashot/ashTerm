@@ -746,10 +746,12 @@ private struct ProjectAutomation: View {
     @AppStorage private var assign: Bool
     @AppStorage private var review: Bool
     @AppStorage private var pause: Bool
+    @AppStorage private var recover: Bool
 
     init(project: String) {
         _assign = AppStorage(wrappedValue: false, "autoAssign:" + project)
         _review = AppStorage(wrappedValue: false, "autoReview:" + project)
+        _recover = AppStorage(wrappedValue: false, "recoverWork:" + project)
         _pause = AppStorage(wrappedValue: false, "pauseOnBudget:" + project)
     }
 
@@ -758,6 +760,7 @@ private struct ProjectAutomation: View {
             Toggle("Auto-assign new tasks", isOn: $assign)
             Toggle("Request review on completion", isOn: $review)
             Toggle("Pause agents at budget limits", isOn: $pause)
+            Toggle("Resume in-progress work at launch", isOn: $recover)
         }
         .fixedSize()
         .help("Applies to this project. A task budget pauses its assignee. The monthly budget pauses all project agents.")
@@ -771,6 +774,7 @@ private struct ProjectTasksView: View {
     @State private var tasks: [ProjectTask] = []
     @State private var loadError: String?
     @State private var editing: TaskDraft?
+    @State private var isolatedTask: ProjectTask?
 
     private var roster: Roster { store.rooms[projectPath] ?? Roster() }
 
@@ -829,6 +833,19 @@ private struct ProjectTasksView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        if ProjectHandoff.worktreeBranch(for: task) != nil {
+                            Button("Assign to New Worktree Agent…", systemImage: "arrow.triangle.branch") {
+                                isolatedTask = task
+                            }
+                            Divider()
+                        }
+                        if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
+                           store.session(for: agent) == nil {
+                            Button("Resume Assigned Agent", systemImage: "play") {
+                                store.relaunch(agent, project: projectPath, resume: true)
+                            }
+                            .disabled(roster.isPaused(agent))
+                        }
                         if task.status == .done {
                             let reviewers = ProjectHandoff.reviewers(for: task, roster: roster)
                             Menu("Request Review") {
@@ -852,6 +869,12 @@ private struct ProjectTasksView: View {
         }
         .padding([.horizontal, .bottom], 20)
         .task(id: store.taskRevision) { reload() }
+        .sheet(item: $isolatedTask) { task in
+            NavigationStack {
+                AddAgentSheet(projectPath: projectPath, roomID: task.roomID ?? roster.rooms.first?.id ?? Room.mainID,
+                              linkedTask: task)
+            }
+        }
         .sheet(item: $editing) { draft in
             TaskEditor(draft: draft, projectPath: projectPath, roster: roster) { reload() }
         }
@@ -884,6 +907,12 @@ private struct ProjectTasksView: View {
 }
 
 enum ProjectHandoff {
+    static func worktreeBranch(for task: ProjectTask) -> String? {
+        guard task.status == .todo, task.id.count == 8,
+              task.id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        return "task/" + task.id
+    }
+
     static func reviewers(for task: ProjectTask, roster: Roster) -> [RoomAgent] {
         guard task.status == .done, !task.description.hasPrefix("Review of task ") else { return [] }
         let author = roster.agents.first { $0.id == task.agentID }

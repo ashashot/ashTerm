@@ -7,6 +7,7 @@ import SwiftUI
 struct AddAgentSheet: View {
     let projectPath: String
     @State var roomID: String
+    var linkedTask: ProjectTask? = nil
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var roleID = RoleCatalog.builtin[0].id
@@ -35,7 +36,7 @@ struct AddAgentSheet: View {
     var body: some View {
         Form {
             Section {
-                if let rooms = store.rooms[projectPath]?.rooms, rooms.count > 1 {
+                if linkedTask?.roomID == nil, let rooms = store.rooms[projectPath]?.rooms, rooms.count > 1 {
                     Picker("Room", selection: $roomID) {
                         ForEach(rooms) { Text($0.name).tag($0.id) }
                     }
@@ -71,9 +72,14 @@ struct AddAgentSheet: View {
                 }
                 TextField("Agent name", text: $agentName, prompt: Text(role.id))
                     .help("What the agent is called in the room; its mail is in .ashterm/inbox/<name>.md")
-                TextField("First task (optional)", text: $prompt, axis: .vertical)
-                    .lineLimit(2...5)
+                if let linkedTask {
+                    LabeledContent("Task", value: linkedTask.title)
+                } else {
+                    TextField("First task (optional)", text: $prompt, axis: .vertical)
+                        .lineLimit(2...5)
+                }
                 Toggle("In a separate git worktree", isOn: $useWorktree)
+                    .disabled(linkedTask != nil)
                     .help("A new branch and folder next to the repository: agents do not get in your way or each other's.")
                 if useWorktree {
                     TextField("Branch", text: $branch)
@@ -120,6 +126,10 @@ struct AddAgentSheet: View {
             .environment(store)
         }
         .onAppear {
+            if let linkedTask, let taskBranch = ProjectHandoff.worktreeBranch(for: linkedTask) {
+                useWorktree = true
+                branch = taskBranch
+            }
             fillRoleDefaults()
         }
     }
@@ -149,6 +159,13 @@ struct AddAgentSheet: View {
         let base = RoomStore.sanitize(agentName.trimmingCharacters(in: .whitespaces).isEmpty ? role.id : agentName)
         let name = RoomStore.uniqueName(project: projectPath, base: base)
         do {
+            if let linkedTask {
+                guard linkedTask.status == .todo,
+                      try store.projectTasks(projectPath).first(where: { $0.id == linkedTask.id }) == linkedTask else {
+                    error = "The task changed. Reopen it before launching an agent."
+                    return
+                }
+            }
             let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name,
                                                           roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name)
             var target = projectPath
@@ -158,13 +175,22 @@ struct AddAgentSheet: View {
             let command = preset.command(prompt: prompt, model: model, instructions: instructions,
                                          arguments: try RoleLauncher.roomArguments(for: preset))
             let session = store.launch(command: command, in: target)
-            _ = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: preset.id,
+            let added = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: preset.id,
                                        model: preset.usesLocalModel ? LocalModels.model : (model.isEmpty ? nil : model),
                                        worktree: useWorktree, directory: target,
                                        sessionID: session.id,
                                        task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
                                        roomID: roomID)
             store.changeRoster(projectPath) {}
+            if var task = linkedTask {
+                do {
+                    task.agentID = added.id
+                    task.roomID = roomID
+                    try store.saveProjectTask(task, project: projectPath, creating: false)
+                } catch {
+                    store.roomError = "Agent launched in \(target), but task assignment failed: \(error.localizedDescription)"
+                }
+            }
             dismiss()
         } catch {
             self.error = error.localizedDescription

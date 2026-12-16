@@ -125,6 +125,18 @@ public enum RoleCatalog {
             - never exploiting vulnerabilities or taking data outside.
             """
         ),
+        AgentRole(
+            id: ProjectTaskStore.managerRoleID, title: "Project Manager", icon: "list.clipboard",
+            summary: "Review incoming tasks and distribute work across project rooms",
+            suggestedModel: "sonnet",
+            instructions: """
+            You manage tasks across the project. Check open tasks with ashterm tasks.
+            For each unassigned task, inspect its details and eligible agents with ashterm tasks ID.
+            Choose one available agent whose skills fit the task, respecting its room.
+            Use ashterm tasks ID assign NAME. The app notifies the assignee automatically.
+            If nobody is suitable, explain the blocker to the user and mark the task blocked.
+            """
+        ),
     ]
 
     public static func role(id: String) -> AgentRole? {

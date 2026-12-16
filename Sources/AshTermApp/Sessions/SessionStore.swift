@@ -90,7 +90,18 @@ final class SessionStore {
     /// Projects and grouping folders under the projects folder.
     private(set) var projects: [ProjectNode] = []
     /// Rooms of the projects that have one, by folder; refreshed with the scan.
-    var rooms: [String: Roster] = [:]
+    var rooms: [String: Roster] = [:] {
+        didSet {
+            for (project, roster) in rooms where oldValue[project] != roster {
+                refreshTaskDelivery(project, roster: roster)
+            }
+            for project in oldValue.keys where rooms[project] == nil {
+                taskDeliveries[project] = nil
+            }
+        }
+    }
+    @ObservationIgnored var taskDeliveries: [String: ProjectTaskDelivery] = [:]
+    var taskRevision = 0
     @ObservationIgnored let roleStore = RoleStore(url: HistoryRecorder.supportDirectory.appendingPathComponent("roles.json"))
     /// Built-in roles with the user's edits, and the user's own.
     private(set) var roles: [AgentRole] = []
@@ -624,7 +635,7 @@ final class SessionStore {
             return ControlResponse(ok: false, message: "session \(request.sessionID) not found")
         }
         switch request.command {
-        case .msg, .team, .inbox, .vote, .status, .rooms:
+        case .msg, .team, .inbox, .vote, .status, .rooms, .tasks:
             return handleRoom(request)
         case .notify:
             session.notify(request.text)

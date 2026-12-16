@@ -349,6 +349,9 @@ public enum RoomStore {
         - `ashterm inbox`: read new mail; do it at the start of every task;
         - `ashterm msg <name> "<text>"`: write to an agent;
         - `ashterm msg user "<text>"`: answer the user in the project chat: what you only write in your terminal is not seen there;
+        - `ashterm tasks` lists accessible tasks. Use `ashterm tasks ID` for details and candidates.
+        - Managers and room leads distribute unassigned work with `ashterm tasks ID assign NAME`.
+        - Update progress with `ashterm tasks ID status todo|inProgress|blocked|done`.
         - `ashterm vote <name>`: vote for the room lead while an election runs;
         - `ashterm status "<one or two sentences>"`: the lead updates the project status after notable milestones.
 

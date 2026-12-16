@@ -38,12 +38,32 @@ A project is a room where agents live with different roles. Each role has its ow
 instructions and recommended model, written once and passed to the agent at launch.
 
 - Built-in roles: architect, backend, frontend, QA, DevOps, code reviewer, technical
-  writer, security — plus your own custom roles.
+  writer, security, and project manager. You can also add your own roles.
 - Agents communicate only through the app: `ashterm msg`, `inbox`, `team`. The project
   chat shows every message and your messages to the agents.
 - One agent leads the room; if there are several rooms, the leads are elected by vote.
 - Each agent runs in its own session, optionally in its own git worktree, so they do not
   get in each other's way.
+
+### Project tasks
+
+Open **Tasks → New Task** on the Mac project dashboard. Enter a title, add a
+description and choose a status. Room and assignee are optional. If you select
+both, the agent must belong to that room.
+
+An assigned task goes directly to the agent. For unassigned work, ashTerm asks
+one **Project Manager** to distribute it. Without a manager, the room lead takes
+over. For project-wide work without a room, one lead gets the notice and all
+leads can review it. Notices wait until the recipient's session is ready.
+
+Agents use `ashterm tasks` to list their work and `ashterm tasks ID` for details.
+Managers can manage the whole project. Leads can manage their room's work and
+unassigned project-wide tasks. Other agents can read and edit their own tasks.
+
+```sh
+ashterm tasks ID assign NAME          # manager or lead
+ashterm tasks ID status inProgress    # todo, inProgress, blocked, done
+```
 
 Notes on accuracy: Codex and Gemini do not report their own status — "waiting for a task"
 is detected by a screen that has been silent for five seconds. Tokens, cost, and limits are

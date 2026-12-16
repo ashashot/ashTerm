@@ -318,6 +318,30 @@ extension SessionStore {
         }
     }
 
+    // MARK: Project tasks
+
+    func projectTasks(_ project: String) throws -> [ProjectTask] {
+        let roster = rooms[project] ?? Roster()
+        return try ProjectTaskStore.load(project: project).map { $0.normalized(in: roster) }
+    }
+
+    func saveProjectTask(_ task: ProjectTask, project: String, creating: Bool) throws {
+        let roster = rooms[project] ?? Roster()
+        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating)
+        refreshTaskDelivery(project, roster: roster)
+    }
+
+    func refreshTaskDelivery(_ project: String, roster: Roster) {
+        do {
+            let tasks = try ProjectTaskStore.load(project: project)
+            taskDeliveries[project, default: ProjectTaskDelivery()].update(tasks, roster: roster)
+        } catch {
+            taskDeliveries[project] = nil
+            roomError = "Cannot load project tasks: " + error.localizedDescription
+        }
+        taskRevision += 1
+    }
+
     // MARK: Mail
 
     /// Queues a line for the agent; it is typed into its session once the agent waits for input.
@@ -333,9 +357,13 @@ extension SessionStore {
             if roster.rooms.contains(where: { $0.isElecting == true }) { settleElections(project) }
             for agent in roster.agents {
                 // Only a waiting agent: otherwise the text would land in the middle of its work.
-                guard let notes = pendingNotes[agent.id], let session = session(for: agent),
+                guard pendingNotes[agent.id] != nil || taskDeliveries[project]?.hasPending(for: agent) == true,
+                      !roster.isPaused(agent), let session = session(for: agent),
                       isReadyForInput(agent, in: session) else { continue }
-                pendingNotes[agent.id] = nil
+                var notes = pendingNotes.removeValue(forKey: agent.id) ?? []
+                if let notice = taskDeliveries[project]?.takeNotice(for: agent) {
+                    notes.append(notice)
+                }
                 session.submit(notes.joined(separator: " "))
             }
         }
@@ -552,6 +580,12 @@ extension SessionStore {
 
         do {
             switch request.command {
+            case .tasks:
+                guard caller.sessionID == request.sessionID else { return refuse("session has changed") }
+                let result = try ProjectTaskCommand.run(text: request.text, project: project,
+                                                        roster: roster, caller: caller)
+                if result.changed { refreshTaskDelivery(project, roster: roster) }
+                return ControlResponse(ok: true, message: result.message)
             case .team:
                 return ControlResponse(ok: true, message: team(roster, caller: caller))
             case .rooms:

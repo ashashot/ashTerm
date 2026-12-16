@@ -1,6 +1,9 @@
 import AppKit
 import AshCore
+import AVFoundation
+import Speech
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Sidebar section with the projects found in the projects folder, grouped as on disk.
 struct ProjectsSection: View {
@@ -470,3 +473,318 @@ private struct MissionProjectRow: View {
         .padding(.vertical, 7)
     }
 }
+
+// MARK: - Voice tasks
+
+/// Turns a voice recording into a task draft: the recording is picked from a file and
+/// transcribed on this Mac, then handed to `onDraft` for editing. Nothing is saved here.
+struct VoiceTaskButton: View {
+    let project: String
+    let roster: Roster
+    let onDraft: (ProjectTask) -> Void
+
+    @State private var language = VoiceTaskLanguage.current
+    @State private var choosingFile = false
+    @State private var progress: VoiceTaskProgress?
+    @State private var job: Task<Void, Never>?
+    @State private var failure: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let progress {
+                ProgressView(value: progress.fraction) {
+                    Text(progress.label).font(.caption)
+                }
+                .frame(width: 140)
+                Button("Cancel", systemImage: "xmark.circle") { job?.cancel() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Stop transcribing")
+            } else {
+                Menu {
+                    ForEach(VoiceTaskLanguage.allCases) { option in
+                        Button(option.title) {
+                            language = option
+                            choosingFile = true
+                        }
+                    }
+                } label: {
+                    Label("Task from Recording", systemImage: "waveform")
+                }
+                .help("Transcribe a voice recording on this Mac into a task draft")
+            }
+        }
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.audio]) { result in
+            switch result {
+            case .success(let url): transcribe(url)
+            case .failure(let error): failure = error.localizedDescription
+            }
+        }
+        .alert("Could Not Make a Task from the Recording", isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
+        }
+        .onDisappear { job?.cancel() }
+    }
+
+    private func transcribe(_ url: URL) {
+        job?.cancel()
+        progress = .preparing
+        let locale = language.locale
+        let names = roster.agents.map(\.name)
+        let roster = roster
+        job = Task {
+            defer { progress = nil; job = nil }
+            do {
+                let text = try await VoiceTranscription.transcribe(url: url, locale: locale) { update in
+                    Task { @MainActor in if progress != nil { progress = update } }
+                }
+                let draft = try VoiceTaskDraft.make(from: text, agentNames: names,
+                                                    maxTitle: ProjectTaskStore.maxTitleLength,
+                                                    maxDescription: ProjectTaskStore.maxDescriptionLength)
+                let agent = draft.agentName.flatMap { name in roster.agents.first { $0.name == name } }
+                onDraft(ProjectTask(title: draft.title, description: draft.description,
+                                    roomID: agent.flatMap { roster.roomID(of: $0) }, agentID: agent?.id))
+            } catch is CancellationError {
+                // Stopped by the user: nothing to report.
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// The language a recording is in.
+enum VoiceTaskLanguage: String, CaseIterable, Identifiable {
+    case current, english, russian
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .current: "Current Language"
+        case .english: "English"
+        case .russian: "Russian"
+        }
+    }
+
+    var locale: Locale {
+        switch self {
+        case .current: .current
+        case .english: Locale(identifier: "en-US")
+        case .russian: Locale(identifier: "ru-RU")
+        }
+    }
+}
+
+/// How far a transcription has got.
+enum VoiceTaskProgress: Equatable, Sendable {
+    case preparing
+    case downloading(Double)
+    case transcribing(Double)
+
+    var fraction: Double? {
+        switch self {
+        case .preparing: nil
+        case .downloading(let value), .transcribing(let value): min(max(value, 0), 1)
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .preparing: "Preparing…"
+        case .downloading: "Downloading language…"
+        case .transcribing: "Transcribing…"
+        }
+    }
+}
+
+/// Speech to text on this Mac with SpeechAnalyzer and DictationTranscriber. The language model
+/// is downloaded once by the system when it is missing; the audio never leaves the Mac.
+enum VoiceTranscription {
+    enum Failure: LocalizedError {
+        case unsupportedLanguage(String)
+        case unreadable(String)
+        case nothingHeard
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupportedLanguage(let name): "Transcription in \(name) is not available on this Mac."
+            case .unreadable(let reason): "The recording could not be read: \(reason)"
+            case .nothingHeard: "No speech was recognized in the recording."
+            }
+        }
+    }
+
+    /// The text of the recording at `url`.
+    ///
+    /// - Throws: `Failure` for an unsupported language, an unreadable file or silence;
+    ///   `CancellationError` when the task is cancelled; errors of the Speech framework
+    ///   (for instance when the language model cannot be downloaded).
+    nonisolated static func transcribe(url: URL, locale: Locale,
+                                       progress: @escaping @Sendable (VoiceTaskProgress) -> Void) async throws -> String {
+        guard let supported = await DictationTranscriber.supportedLocale(equivalentTo: locale) else {
+            throw Failure.unsupportedLanguage(Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier)
+        }
+        let transcriber = DictationTranscriber(locale: supported, preset: .longDictation)
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            progress(.downloading(0))
+            let observation = request.progress.observe(\.fractionCompleted) { value, _ in
+                progress(.downloading(value.fractionCompleted))
+            }
+            defer { observation.invalidate() }
+            try await request.downloadAndInstall()
+        }
+        try Task.checkCancellation()
+
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let file: AVAudioFile
+        do {
+            file = try AVAudioFile(forReading: url)
+        } catch {
+            throw Failure.unreadable(error.localizedDescription)
+        }
+        let duration = Double(file.length) / max(file.fileFormat.sampleRate, 1)
+        progress(.transcribing(0))
+
+        let collector = Task {
+            var parts: [String] = []
+            for try await result in transcriber.results where result.isFinal {
+                parts.append(String(result.text.characters))
+                if duration > 0 { progress(.transcribing(result.range.end.seconds / duration)) }
+            }
+            return parts.joined(separator: " ")
+        }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        do {
+            try await withTaskCancellationHandler {
+                if let end = try await analyzer.analyzeSequence(from: file) {
+                    try await analyzer.finalizeAndFinish(through: end)
+                } else {
+                    await analyzer.cancelAndFinishNow()
+                }
+            } onCancel: {
+                collector.cancel()
+                Task { await analyzer.cancelAndFinishNow() }
+            }
+        } catch {
+            collector.cancel()
+            await analyzer.cancelAndFinishNow()
+            throw error
+        }
+        let text = try await collector.value
+        try Task.checkCancellation()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw Failure.nothingHeard }
+        return trimmed
+    }
+}
+
+// VoiceTaskDraft begin
+/// A task draft read from dictated text: the first sentence is the title, everything is the
+/// description, "@name" (or "agent name", "агент name" …) names the agent, and words such as
+/// "urgent" or "срочно" mark the title as urgent.
+struct VoiceTaskDraft: Equatable, Sendable {
+    enum Failure: LocalizedError, Equatable {
+        case empty
+        var errorDescription: String? { "The recording has no words to make a task from." }
+    }
+
+    var title: String
+    var description: String
+    var agentName: String?
+    var urgent: Bool
+
+    static let urgentPrefix = "Urgent: "
+    private static let urgentWords = ["urgent", "urgently", "asap", "critical", "immediately",
+                                      "срочно", "срочная", "срочный", "срочное", "немедленно", "критично", "критическая"]
+    private static let agentLeads = ["agent", "assign to", "for", "агент", "агенту", "назначь", "назначить", "для"]
+
+    static func make(from transcript: String, agentNames: [String],
+                     maxTitle: Int = 200, maxDescription: Int = 10_000) throws -> VoiceTaskDraft {
+        var text = transcript.replacingOccurrences(of: "\r\n", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw Failure.empty }
+
+        let (agent, withoutMention) = mention(in: text, agentNames: agentNames)
+        text = withoutMention
+
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let urgent = words.contains { urgentWords.contains($0) }
+        // An opening "Urgent," is said for the title only: the prefix replaces it.
+        if urgent, let first = words.first, urgentWords.contains(first),
+           let range = text.range(of: first, options: [.caseInsensitive, .anchored]) {
+            text = String(text[range.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: " ,.:;!—-").union(.whitespacesAndNewlines))
+        }
+        guard !text.isEmpty else { throw Failure.empty }
+
+        let sentence = firstSentence(of: text)
+        let base = capitalizedFirst(sentence)
+        let title = clip((urgent ? urgentPrefix : "") + base, to: maxTitle)
+        let description = text == sentence ? "" : clip(capitalizedFirst(text), to: maxDescription)
+        return VoiceTaskDraft(title: title, description: description, agentName: agent, urgent: urgent)
+    }
+
+    /// The agent named in the text, and the text without the mention. "@name" wins; a name
+    /// after "agent", "for", "агенту" … counts only when it is an agent of the room.
+    static func mention(in text: String, agentNames: [String]) -> (String?, String) {
+        let names = agentNames.sorted { $0.count > $1.count }
+        func agent(named word: String) -> String? {
+            let key = word.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,:;!?"))
+            return names.first { $0.lowercased() == key }
+        }
+        var tokens = text.components(separatedBy: " ")
+        for (index, token) in tokens.enumerated() where token.hasPrefix("@") {
+            if let name = agent(named: String(token.dropFirst())) {
+                tokens.remove(at: index)
+                return (name, tidy(tokens.joined(separator: " ")))
+            }
+        }
+        for lead in agentLeads {
+            let leadWords = lead.split(separator: " ").map(String.init)
+            for index in tokens.indices where index + leadWords.count < tokens.count {
+                let slice = tokens[index..<(index + leadWords.count)].map {
+                    $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".,:;!?"))
+                }
+                guard slice == leadWords, let name = agent(named: tokens[index + leadWords.count]) else { continue }
+                tokens.removeSubrange(index...(index + leadWords.count))
+                return (name, tidy(tokens.joined(separator: " ")))
+            }
+        }
+        return (nil, text)
+    }
+
+    private static func tidy(_ text: String) -> String {
+        var text = text
+        while text.contains("  ") { text = text.replacingOccurrences(of: "  ", with: " ") }
+        for mark in [",", ".", "!", "?", ":", ";"] { text = text.replacingOccurrences(of: " " + mark, with: mark) }
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:").union(.whitespacesAndNewlines))
+    }
+
+    private static func firstSentence(of text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        guard let end = line.firstIndex(where: { ".!?".contains($0) }) else {
+            return line.trimmingCharacters(in: .whitespaces)
+        }
+        let sentence = line[..<end].trimmingCharacters(in: .whitespaces)
+        return sentence.isEmpty ? line.trimmingCharacters(in: .whitespaces) : sentence
+    }
+
+    private static func capitalizedFirst(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst()
+    }
+
+    /// `text` within `limit` characters, cut at a word where possible and marked with "…".
+    static func clip(_ text: String, to limit: Int) -> String {
+        guard text.count > limit, limit > 1 else { return String(text.prefix(max(limit, 0))) }
+        let head = text.prefix(limit - 1)
+        let cut = head.lastIndex(of: " ").map { head[..<$0] } ?? head
+        return cut.trimmingCharacters(in: .whitespaces) + "…"
+    }
+}
+// VoiceTaskDraft end

@@ -124,7 +124,13 @@ struct ProjectChatView: View {
             guard let agent = roster.agents.first(where: { $0.id == recipient.agentID }) else {
                 return (recipient.name, "removed from the room")
             }
-            if (agent.inboxRead ?? 0) >= recipient.mailboxEnd { return (recipient.name, "read") }
+            if (agent.inboxRead ?? 0) >= recipient.mailboxEnd {
+                // Only letters read in this run have a time.
+                guard let readAt = MailBook.shared.readAt[MailLatency.key(message: message.id, agent: agent.id)] else {
+                    return (recipient.name, "read")
+                }
+                return (recipient.name, "read after " + MailLatency.describe(readAt.timeIntervalSince(message.date)))
+            }
             let state = switch store.activity(of: agent) {
             case .closed, .idle: "not delivered, the agent is not running"
             case .paused: "waits until the agent is resumed"

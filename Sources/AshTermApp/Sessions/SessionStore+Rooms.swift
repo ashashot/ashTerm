@@ -351,6 +351,35 @@ extension SessionStore {
         pendingNotes[agent.id] = notes
     }
 
+    /// After a restart the queue of notes is gone, but letters may still wait unread. Queues one
+    /// note for each agent that has unread mail the first time this run sees it; the agent's own
+    /// `ashterm inbox` marks the mail read, so old read letters never come back, and later
+    /// changes of the roster never repeat the note.
+    func restoreUnreadMail(_ project: String, roster: Roster) {
+        for agent in roster.agents {
+            let length = RoomStore.readInbox(project: project, agent: agent.name)?.count
+            guard MailBook.shared.ledger.shouldRestore(agentID: agent.id, read: agent.inboxRead, length: length),
+                  !(pendingNotes[agent.id] ?? []).contains(where: { $0.hasPrefix(Self.mailNote) }) else { continue }
+            notifyMail(agent, project: project, note: "\(Self.mailNote): read it with ashterm inbox.")
+        }
+    }
+
+    /// Notes when the letters an agent just read were sent, so the chat can show how long they waited.
+    private func recordRead(of caller: RoomAgent, project: String, previousMark: Int) {
+        guard let mark = RoomStore.readInbox(project: project, agent: caller.name)?.count else { return }
+        let items = RoomStore.chat(project: project).flatMap { message in
+            message.to.filter { $0.agentID == caller.id }.map {
+                MailLatency.Item(key: MailLatency.key(message: message.id, agent: caller.id),
+                                 mailboxEnd: $0.mailboxEnd, sent: message.date)
+            }
+        }
+        let now = Date()
+        for key in MailLatency.newlyRead(items, previousMark: previousMark, mark: mark,
+                                         logged: Set(MailBook.shared.readAt.keys)) {
+            MailBook.shared.readAt[key] = now
+        }
+    }
+
     /// Try the recipient immediately. The monitor retries when a busy or paused agent returns.
     private func notifyMail(_ agent: RoomAgent, project: String, note: String) {
         tell(agent, note)
@@ -604,6 +633,7 @@ extension SessionStore {
                 return ControlResponse(ok: true, message: roomsList(caller: caller, project: project, roster: roster))
             case .inbox:
                 let mail = try RoomStore.unread(project: project, agent: caller, all: request.text == "--all")
+                recordRead(of: caller, project: project, previousMark: caller.inboxRead ?? 0)
                 if let notes = pendingNotes[caller.id] {
                     let remaining = notes.filter { !$0.hasPrefix(Self.mailNote) }
                     pendingNotes[caller.id] = remaining.isEmpty ? nil : remaining
@@ -796,4 +826,55 @@ extension SessionStore {
         }
         return nil
     }
+}
+
+// MARK: Mail ledger begin (self-contained: Tests/Standalone/MailLedgerTests.swift compiles this block alone)
+
+/// When unread mail needs a reminder after a restart.
+struct MailRestoreLedger {
+    private var seen: Set<String> = []
+
+    /// True only the first time an agent is seen, and only if its mailbox holds letters past the read mark.
+    /// A mark beyond the end means the mailbox was rewritten, so it counts as unread like `ashterm inbox` shows it.
+    mutating func shouldRestore(agentID: String, read: Int?, length: Int?) -> Bool {
+        guard seen.insert(agentID).inserted, let length, length > 0 else { return false }
+        let mark = read ?? 0
+        return mark < 0 || mark > length || mark < length
+    }
+}
+
+/// How long letters waited before the recipient read them.
+enum MailLatency {
+    struct Item: Equatable {
+        let key: String
+        /// Length of the mailbox right after the letter.
+        let mailboxEnd: Int
+        let sent: Date
+    }
+
+    static func key(message: String, agent: String) -> String { message + ":" + agent }
+
+    /// Keys of the letters read by this `inbox` call: past the old mark, up to the new one, not logged yet.
+    static func newlyRead(_ items: [Item], previousMark: Int, mark: Int, logged: Set<String>) -> [String] {
+        items.filter { $0.mailboxEnd > max(previousMark, 0) && $0.mailboxEnd <= mark && !logged.contains($0.key) }.map(\.key)
+    }
+
+    /// "4 s", "2 min 5 s", "1 h 4 min"; never negative.
+    static func describe(_ seconds: TimeInterval) -> String {
+        let total = Int(max(seconds, 0).rounded())
+        if total < 60 { return "\(total) s" }
+        if total < 3600 { return total % 60 == 0 ? "\(total / 60) min" : "\(total / 60) min \(total % 60) s" }
+        return total % 3600 / 60 == 0 ? "\(total / 3600) h" : "\(total / 3600) h \(total % 3600 / 60) min"
+    }
+}
+
+// MARK: Mail ledger end
+
+/// Mail bookkeeping of this run: which agents were checked for unread mail, and when letters were read.
+@MainActor @Observable
+final class MailBook {
+    static let shared = MailBook()
+    @ObservationIgnored var ledger = MailRestoreLedger()
+    /// When each letter was read by each recipient, by `MailLatency.key`.
+    var readAt: [String: Date] = [:]
 }

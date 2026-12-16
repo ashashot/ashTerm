@@ -44,3 +44,5 @@ done
 
 sed -n '/^enum TaskMeter {/,/^}/p' Sources/AshTermApp/Sessions/SessionStore.swift > "$tmp/source.swift"
 run_check TaskMeter
+{ echo 'import Foundation'; sed -n '/VoiceTaskDraft begin/,/VoiceTaskDraft end/p' "$views/ProjectsSection.swift"; } > "$tmp/source.swift"
+run_check VoiceTaskDraft

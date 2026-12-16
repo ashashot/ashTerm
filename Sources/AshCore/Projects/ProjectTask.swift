@@ -269,12 +269,16 @@ public enum ProjectTaskStore {
     /// A review task for `task`, which has just been done: in its room, for another agent than
     /// the one who did it, or for nobody when no one suits. A task without a room keeps its
     /// review in the room of a lead who finished it, so it never reaches a room the caller
-    /// cannot. Nil for a review itself (so reviews never chain) and when the task already has
-    /// a review, even a finished one.
+    /// cannot. Nil for a review itself (so reviews never chain) and when this round of the
+    /// task already has a review, even a finished one.
     private static func review(of task: ProjectTask, roster: Roster, caller: RoomAgent?,
                                tasks: [ProjectTask]) -> ProjectTask? {
+        let round = task.revisions?.count ?? 0
+        let marker = ProjectTaskCommand.reviewMarker + "\(task.id) (revision \(round))."
         guard ProjectTaskCommand.reviewedTaskID(of: task) == nil,
-              !tasks.contains(where: { ProjectTaskCommand.reviewedTaskID(of: $0) == task.id }) else { return nil }
+              !tasks.contains(where: {
+                  round == 0 ? ProjectTaskCommand.reviewedTaskID(of: $0) == task.id : $0.description.hasPrefix(marker)
+              }) else { return nil }
         let room = room(of: task, roster: roster)
             ?? caller.flatMap { isManager($0) ? nil : roster.roomID(of: $0) }
         let title = String(("Review: " + task.title).prefix(maxTitleLength))
@@ -302,9 +306,11 @@ public enum ProjectTaskStore {
         return reviewText(lines, for: task)
     }
 
-    /// The first line of a review task.
+    /// The first line of a review task. It names the round of rework, so that a reworked task
+    /// can be reviewed again.
     public static func reviewHeader(for task: ProjectTask) -> String {
-        ProjectTaskCommand.reviewMarker + task.id + ". " + task.title
+        let round = task.revisions?.count ?? 0
+        return ProjectTaskCommand.reviewMarker + task.id + (round > 0 ? " (revision \(round))" : "") + ". " + task.title
     }
 
     /// `intro` followed by the task's requirements and result, within the description limit.

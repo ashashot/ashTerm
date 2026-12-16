@@ -168,6 +168,26 @@ import Testing
         #expect(try ProjectTaskStore.load(project: project.path).count == 2)
     }
 
+    @Test func aReworkedTaskIsReviewedOncePerRound() throws {
+        let project = try Project(review: true)
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev"), project)
+        var tasks = try finish(task, project)
+        for round in 1...2 {
+            let done = try #require(tasks.first { $0.id == task.id })
+            try ProjectTaskStore.save(try done.requestingChanges("Round \(round)"), project: project.path,
+                                      roster: roster, caller: nil, creating: false)
+            tasks = try finish(task, project)
+            #expect(tasks.count == round + 2)
+            #expect(tasks.last?.description.hasPrefix("Review of task \(task.id) (revision \(round)).") == true)
+            #expect(tasks.last.flatMap(ProjectTaskCommand.reviewedTaskID) == task.id)
+        }
+        // Reopened by status alone, the same round: nothing new.
+        var reopened = try #require(tasks.first { $0.id == task.id })
+        reopened.status = .inProgress
+        try ProjectTaskStore.save(reopened, project: project.path, roster: roster, caller: nil, creating: false)
+        #expect(try finish(task, project).count == 4)
+    }
+
     @Test func aLongReviewKeepsTheLatestRequestAndTheResult() throws {
         let limit = ProjectTaskStore.maxDescriptionLength
         var task = ProjectTask(title: "Fix", description: String(repeating: "d", count: limit), status: .done)

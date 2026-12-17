@@ -17,6 +17,7 @@ struct ProjectDashboard: View {
     @State private var removing: Removal?
     @State private var naming: RoomName?
     @State private var roomName = ""
+    @State private var isWide = true
     @AppStorage("projectTab") private var tab = ProjectTab.overview
 
     /// The views of a project, switched by the control under the header.
@@ -45,27 +46,21 @@ struct ProjectDashboard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                header
-                Picker("View", selection: $tab) {
-                    ForEach(ProjectTab.allCases) { Text($0.rawValue).tag($0) }
+            if (error ?? store.roomError) != nil || store.relaunchNotice != nil {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    if let error = error ?? store.roomError {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DesignTokens.danger)
+                    }
+                    if let notice = store.relaunchNotice {
+                        Label(notice, systemImage: "info.circle")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                if let error = error ?? store.roomError {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                }
-                if let notice = store.relaunchNotice {
-                    Label(notice, systemImage: "info.circle")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
+                .padding([.horizontal, .top], DesignTokens.Spacing.lg)
+                .frame(maxWidth: 1240, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 10)
-            .frame(maxWidth: 1100)
-            .frame(maxWidth: .infinity)
             switch tab {
             case .memory:
                 ProjectMemoryView(project: projectPath)
@@ -86,6 +81,28 @@ struct ProjectDashboard: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        // The project's toolbar as in docs/mockups/01-project.png: the views in the middle,
+        // New room, and every other project action under the overflow menu.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("View", selection: $tab) {
+                    ForEach(ProjectTab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            ToolbarItem { launchMenu }
+            ToolbarItem {
+                Button("New room", systemImage: "plus.rectangle.on.rectangle") {
+                    roomName = ""
+                    naming = .new
+                }
+                .labelStyle(.titleOnly)
+                .help("Create a room in this project")
+            }
+            ToolbarItem { projectMenu }
+        }
         .task { await refreshLoop() }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Delete and End Sessions", role: .destructive) { confirmRemoval() }
@@ -100,167 +117,232 @@ struct ProjectDashboard: View {
         }
     }
 
+    /// Two columns as in docs/mockups/01-project.png: rooms on the left, the project's details on
+    /// the right. A narrow window stacks the details under the rooms.
     private var overview: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                approvalsCard
-                ProjectResources(project: projectPath, roster: roster).id(projectPath)
-                // Two by two: cards of a row share its height.
-                Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-                    GridRow {
-                        statusCard
-                        gitCard
+            Group {
+                if isWide {
+                    HStack(alignment: .top, spacing: DesignTokens.Spacing.lg) {
+                        mainColumn
+                        detailsColumn.frame(width: 320)
                     }
-                    GridRow {
-                        budgetCard
-                        limitsCard
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                } else {
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+                        mainColumn
+                        detailsColumn
                     }
                 }
-                ForEach(roster.rooms) { roomCard($0) }
             }
-            .padding([.horizontal, .bottom], 20)
-            .padding(.top, 4)
-            .frame(maxWidth: 1100)
+            .padding(DesignTokens.Spacing.lg)
+            .frame(maxWidth: 1240)
             .frame(maxWidth: .infinity)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 860 } action: { isWide = $0 }
+    }
+
+    private var mainColumn: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            overviewHeading
+                .padding(.bottom, DesignTokens.Spacing.xs)
+            ForEach(store.approvals(in: projectPath)) { ApprovalCard(approval: $0) }
+            ForEach(roster.rooms) { roomCard($0) }
+            if roster.rooms.isEmpty {
+                DashboardCard(title: "Rooms") {
+                    Text("No rooms yet. Create one with New Room to add agents.").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var detailsColumn: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            detailsCard
+            latestUpdateCard
+            budgetCard
+            limitsCard
+            ProjectResources(project: projectPath, roster: roster).id(projectPath)
         }
     }
 
     // MARK: Header
 
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.largeTitle.weight(.semibold))
-                Text(Format.abbreviatePath(projectPath))
-                    .font(.callout)
+    /// `Project overview` with the counts under it and the pause of the whole project.
+    private var overviewHeading: some View {
+        HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                Text("Project overview")
+                    .font(.system(size: DesignTokens.TextSize.page, weight: .semibold))
+                Text(counts)
+                    .font(.system(size: DesignTokens.TextSize.body))
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
             }
-            Spacer()
-            let closed = store.closedAgents(projectPath)
-            if !closed.isEmpty {
-                Button("Launch all agents", systemImage: "play.circle") {
-                    store.relaunchAll(in: projectPath)
-                }
-                .help("Start every closed agent of the project, each on its own role and model")
+            Spacer(minLength: DesignTokens.Spacing.sm)
+            if !store.closedAgents(projectPath).isEmpty {
+                Button("Launch all agents") { store.relaunchAll(in: projectPath) }
+                    .controlSize(.large)
+                    .help("Start every closed agent of the project, each on its own role and model")
             }
             if !roster.agents.isEmpty {
                 let allPaused = roster.rooms.allSatisfy { $0.isPaused == true }
-                Button(allPaused ? "Resume All" : "Pause All", systemImage: allPaused ? "play.fill" : "pause.fill") {
+                Button(allPaused ? "Resume project" : "Pause project") {
                     store.setPaused(!allPaused, project: projectPath)
                 }
+                .controlSize(.large)
+                .help(allPaused ? "Resume every room of the project" : "Pause every agent: processes freeze and no tokens are spent")
             }
-            Button("New Room", systemImage: "plus.rectangle.on.rectangle") {
+        }
+    }
+
+    /// `2 rooms · 5 agents · 2 leads`.
+    private var counts: String {
+        let leads = roster.agents.filter { roster.isLead($0) }.count
+        return [Format.count(roster.rooms.count, "room", "rooms"),
+                Format.count(roster.agents.count, "agent", "agents"),
+                Format.count(leads, "lead", "leads")].joined(separator: " · ")
+    }
+
+    /// The launch split button of docs/mockups/43-project-actions.png: a click starts the default
+    /// preset, the menu holds the other presets, the folder session and Finder.
+    private var launchMenu: some View {
+        Menu {
+            if let resume = AgentCatalog.preset(id: "claude-continue") {
+                Button("Continue Last Conversation") { store.quickLaunch(resume, in: projectPath) }
+            }
+            AgentPresetMenuItems { store.quickLaunch($0, in: projectPath) }
+            Divider()
+            Button("Open a Session in the Folder") { store.newSession(in: projectPath) }
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: projectPath)])
+            }
+        } label: {
+            Text(AgentCatalog.defaultPreset.title)
+        } primaryAction: {
+            store.quickLaunch(AgentCatalog.defaultPreset, in: projectPath)
+        }
+        .fixedSize()
+        .help("Launch \(AgentCatalog.defaultPreset.title) in the project; the menu has the other agents")
+    }
+
+    /// Project actions that have no button of their own.
+    private var projectMenu: some View {
+        Menu {
+            Button("Launch All Agents", systemImage: "play.circle") { store.relaunchAll(in: projectPath) }
+                .disabled(store.closedAgents(projectPath).isEmpty)
+            let allPaused = roster.rooms.allSatisfy { $0.isPaused == true }
+            Button(allPaused ? "Resume Project" : "Pause Project", systemImage: allPaused ? "play.fill" : "pause.fill") {
+                store.setPaused(!allPaused, project: projectPath)
+            }
+            .disabled(roster.agents.isEmpty)
+            Divider()
+            Button("New Room…", systemImage: "plus.rectangle.on.rectangle") {
                 roomName = ""
                 naming = .new
             }
-            Menu {
-                if let resume = AgentCatalog.preset(id: "claude-continue") {
-                    Button("Continue Last Conversation") { store.quickLaunch(resume, in: projectPath) }
-                }
-                AgentPresetMenuItems { store.quickLaunch($0, in: projectPath) }
-                Divider()
-                Button("Open a Session in the Folder") { store.newSession(in: projectPath) }
-                Button("Show in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: projectPath)])
-                }
-            } label: {
-                Label("Claude Code", systemImage: "sparkles")
-            } primaryAction: {
-                store.quickLaunch(AgentCatalog.defaultPreset, in: projectPath)
+            Button("Open a Session in the Folder", systemImage: "terminal") { store.newSession(in: projectPath) }
+            Button("Copy Path", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(projectPath, forType: .string)
             }
-            .fixedSize()
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
         }
+        .help("Launch all agents, pause the project, new room, open a session in the folder")
     }
 
     // MARK: Cards
 
-    /// Agents of every room of the project that wait for the user's answer, oldest first.
-    @ViewBuilder
-    private var approvalsCard: some View {
-        let waiting = store.approvals(in: projectPath)
-        if !waiting.isEmpty {
-            DashboardCard(title: "Waiting for you · \(waiting.count)", icon: "bell.badge") {
-                ForEach(waiting) { approval in
-                    ApprovalRow(approval: approval)
-                    if approval.id != waiting.last?.id { Divider() }
+    /// Stage, the repository and the folder.
+    private var detailsCard: some View {
+        DashboardCard(title: "Project details") {
+            DetailRow("Stage") {
+                Picker("Stage", selection: stageBinding) {
+                    Text("Not chosen").tag(ProjectStage?.none)
+                    ForEach(ProjectStage.allCases) { Text($0.title).tag(Optional($0)) }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .buttonStyle(.borderless)
+                .fixedSize()
             }
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(DesignTokens.Status.attention.opacity(0.5)))
-        }
-    }
-
-    private var statusCard: some View {
-        DashboardCard(title: "Stage", icon: "flag") {
-            Picker("Stage", selection: stageBinding) {
-                Text("Not chosen").tag(ProjectStage?.none)
-                ForEach(ProjectStage.allCases) { Text($0.title).tag(Optional($0)) }
-            }
-            .labelsHidden()
-            .fixedSize()
-            HStack(spacing: 4) {
-                let position = state.stage.flatMap { ProjectStage.allCases.firstIndex(of: $0) } ?? -1
-                ForEach(Array(ProjectStage.allCases.enumerated()), id: \.element) { index, stage in
-                    Capsule()
-                        .fill(index <= position ? Color.purple : Color.secondary.opacity(0.2))
-                        .frame(height: 5)
-                        .help(stage.title)
-                }
-            }
-            if let note = state.note {
-                Text(note.text).textSelection(.enabled)
-                Text("\(note.author) · \(Format.relative(note.date))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Agents have not left a status yet.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var gitCard: some View {
-        DashboardCard(title: "Git", icon: "arrow.triangle.branch") {
             if let git {
-                HStack(spacing: 8) {
-                    Text(git.branch ?? "detached").font(.headline).lineLimit(1)
-                    if git.ahead > 0 { Text("↑\(git.ahead)") }
-                    if git.behind > 0 { Text("↓\(git.behind)") }
+                DetailRow("Branch") {
+                    HStack(spacing: DesignTokens.Spacing.xs) {
+                        Text(git.branch ?? "detached").lineLimit(1).truncationMode(.middle)
+                        if git.ahead > 0 { Text("↑\(git.ahead)").foregroundStyle(.secondary) }
+                        if git.behind > 0 { Text("↓\(git.behind)").foregroundStyle(.secondary) }
+                    }
                 }
-                Text(changes(git))
-                    .font(.callout)
-                    .foregroundStyle(git.isDirty ? Color.orange : Color.secondary)
+                DetailRow("Changes") {
+                    Text(git.isDirty ? Format.count(changedFiles(git), "file", "files") : "None")
+                        .help(changes(git))
+                }
+            } else {
+                DetailRow("Git") {
+                    Text(loaded ? "Not a repository" : "Reading…").foregroundStyle(.secondary)
+                }
+            }
+            DetailRow("Folder") {
+                Text(Format.abbreviatePath(projectPath))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(projectPath)
+                    .textSelection(.enabled)
+            }
+            if !commits.isEmpty {
+                Divider()
                 ForEach(commits) { commit in
-                    HStack(spacing: 6) {
+                    HStack(spacing: DesignTokens.Spacing.xs) {
                         Text(commit.subject).lineLimit(1)
-                        Spacer(minLength: 4)
+                        Spacer(minLength: DesignTokens.Spacing.xxs)
                         Text(Format.relative(commit.date))
                             .foregroundStyle(.secondary)
                             .layoutPriority(1)
                     }
-                    .font(.caption)
+                    .font(.system(size: DesignTokens.TextSize.caption))
                     .help(commit.id)
                 }
+            }
+        }
+    }
+
+    /// The last status an agent left for the project.
+    private var latestUpdateCard: some View {
+        DashboardCard(title: "Latest update") {
+            if let note = state.note {
+                Text("\(note.author) · \(Format.relative(note.date))")
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .foregroundStyle(.secondary)
+                Text(note.text)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(loaded ? "Not a git repository" : "Reading the repository…").foregroundStyle(.secondary)
+                Text("Agents have not left a status yet.").foregroundStyle(.secondary)
             }
         }
     }
 
     private var budgetCard: some View {
-        DashboardCard(title: "Budget and Spending", icon: "dollarsign.circle") {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(Format.dollars(month.totalUSD)).font(.title2.weight(.semibold)).monospacedDigit()
-                Text("this month").foregroundStyle(.secondary)
+        DashboardCard(title: "Monthly budget") {
+            let budget = state.monthlyBudgetUSD.flatMap { $0 > 0 ? $0 : nil }
+            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {
+                Text("≈ " + Format.dollars(month.totalUSD))
+                    .font(.system(size: DesignTokens.TextSize.display, weight: .semibold))
+                    .monospacedDigit()
+                Text(budget.map { "of " + Format.dollars($0) } ?? "this month")
+                    .foregroundStyle(.secondary)
             }
-            if let budget = state.monthlyBudgetUSD, budget > 0 {
+            if let budget {
                 ProgressView(value: min(month.totalUSD / budget, 1))
-                    .tint(month.totalUSD >= budget ? .red : month.totalUSD >= budget * 0.8 ? .orange : .green)
+                    .tint(month.totalUSD >= budget ? DesignTokens.danger
+                          : month.totalUSD >= budget * 0.8 ? DesignTokens.Status.attention : .accentColor)
                 if month.totalUSD >= budget {
                     Label("Budget exceeded", systemImage: "exclamationmark.triangle")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(DesignTokens.danger)
                 }
             }
             if month.subscriptionUSD > 0 {
@@ -270,12 +352,11 @@ struct ProjectDashboard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                Text("Monthly budget, $")
-                TextField("Monthly budget, $", value: budgetBinding, format: .number.precision(.fractionLength(0...2)),
-                          prompt: Text("no budget"))
-                    .labelsHidden()
-                    .frame(maxWidth: 110)
+            DetailRow("Budget, $") {
+                BudgetField(value: state.monthlyBudgetUSD) { value in
+                    update { $0.monthlyBudgetUSD = (value ?? 0) > 0 ? value : nil }
+                }
+                .frame(maxWidth: 110)
             }
             Text("Over the whole project: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) tokens")
                 .font(.caption)
@@ -284,10 +365,10 @@ struct ProjectDashboard: View {
     }
 
     private var limitsCard: some View {
-        DashboardCard(title: "Subscription Limits", icon: "gauge.with.needle") {
+        DashboardCard(title: "Claude Code limits") {
             if let limits {
-                if let window = limits.fiveHour { limitRow("5 hours", window) }
-                if let window = limits.sevenDay { limitRow("7 days", window) }
+                if let window = limits.fiveHour { limitRow("Current session", window) }
+                if let window = limits.sevenDay { limitRow("This week", window) }
                 Text("Shared by the account. Updated \(Format.relative(limits.updatedAt)).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -296,11 +377,11 @@ struct ProjectDashboard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Divider()
             Toggle("Fall back to a local model", isOn: fallbackBinding)
+                .toggleStyle(.switch)
                 .help("When an agent's paid limits run out, restart it on the local model from Settings → Agents, resuming its conversation")
             ForEach(store.fallenBack(projectPath)) { agent in
-                HStack(spacing: 6) {
+                HStack(spacing: DesignTokens.Spacing.xs) {
                     Image(systemName: "desktopcomputer").foregroundStyle(DesignTokens.Status.attention)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(store.role(id: agent.roleID)?.title ?? agent.name) on \(agent.model ?? "a local model")")
@@ -312,7 +393,7 @@ struct ProjectDashboard: View {
                                 .lineLimit(1)
                         }
                     }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: DesignTokens.Spacing.xxs)
                     Button("Switch Back") { store.switchBack(agent, project: projectPath) }
                         .controlSize(.small)
                         .help("Restart the agent on \(agent.fallback?.model ?? agent.fallback?.presetID ?? "its own model")")
@@ -325,69 +406,99 @@ struct ProjectDashboard: View {
         // Once the window has reset, the last reported share says nothing.
         let expired = window.resetsAt.map { $0 < Date() } ?? false
         let used = expired ? 0 : min(window.usedPercent, 100)
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(expired ? "window has reset" : "\(Int(used.rounded()))%").monospacedDigit()
+        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            DetailRow(title) {
+                Text(expired ? "Window has reset" : "\(Int(used.rounded()))% used").monospacedDigit()
             }
             ProgressView(value: used / 100)
-                .tint(used >= 90 ? .red : used >= 70 ? .orange : .green)
+                .tint(used >= 90 ? DesignTokens.danger : used >= 70 ? DesignTokens.Status.attention : DesignTokens.Status.working)
             if let resets = window.resetsAt, !expired {
                 Text("Resets \(Format.relative(resets))").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
+    /// A room as in docs/mockups/01-project.png: name and size, Add agent, pause, and the rest
+    /// (launch, election, rename, delete) under the overflow menu.
     private func roomCard(_ room: Room) -> some View {
         let agents = roster.agents(in: room.id)
-        let working = agents.filter { store.activity(of: $0) == .working }.count
         let paused = room.isPaused == true
-        let title = paused ? "\(room.name) · paused" : room.isElecting == true ? "\(room.name) · electing a lead" : working > 0 ? "\(room.name) · working: \(working)" : room.name
-        return DashboardCard(title: title, icon: "person.2") {
-            if agents.isEmpty {
-                Text("Nobody in the room yet.").foregroundStyle(.secondary)
-            }
-            ForEach(agents) { agent in
-                RoomAgentRow(agent: agent, projectPath: projectPath) { removing = .agent(agent) }
-                if agent.id != agents.last?.id { Divider() }
-            }
-            HStack {
-                let closed = store.closedAgents(projectPath, room: room)
-                if !closed.isEmpty {
-                    Button("Launch all agents", systemImage: "play.circle") {
-                        store.relaunchAll(in: projectPath, room: room)
-                    }
-                    .help("Start every closed agent of the room, each on its own role and model")
-                }
-                Button("Add Agent…", systemImage: "plus") {
-                    store.presentedSheet = .addAgent(projectPath, room: room.id)
-                }
-                if agents.count > 1 {
-                    Button("Elect a Lead") { store.startElection(in: room.id, project: projectPath) }
-                        .help("The agents of the room will vote; this spends a few tokens")
-                }
-                if !agents.isEmpty || paused {
-                    Button(paused ? "Resume" : "Pause Room", systemImage: paused ? "play.fill" : "pause.fill") {
-                        store.setPaused(!paused, room: room, project: projectPath)
-                    }
-                }
-                Spacer()
-                Button("Rename", systemImage: "pencil") {
-                    roomName = room.name
-                    naming = .rename(room)
+        let closed = store.closedAgents(projectPath, room: room)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                Text(room.name)
+                    .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                    .lineLimit(1)
+                Text(roomSubtitle(room, agents: agents))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: DesignTokens.Spacing.xs)
+                Button("Add agent") { store.presentedSheet = .addAgent(projectPath, room: room.id) }
+                    .help("Add an agent to the room")
+                Button(paused ? "Resume Room" : "Pause Room", systemImage: paused ? "play.fill" : "pause.fill") {
+                    store.setPaused(!paused, room: room, project: projectPath)
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Rename the room")
-                if roster.rooms.count > 1 {
-                    Button("Delete Room", systemImage: "trash") { removing = .room(room) }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("Delete the room with its agents")
+                .frame(width: 32, height: 32)
+                .disabled(agents.isEmpty && !paused)
+                .help(paused ? "Resume the room" : "Pause the room: processes freeze and no tokens are spent")
+                Menu {
+                    Button("Launch All Agents", systemImage: "play.circle") {
+                        store.relaunchAll(in: projectPath, room: room)
+                    }
+                    .disabled(closed.isEmpty)
+                    Button("Elect a Lead", systemImage: "star") {
+                        store.startElection(in: room.id, project: projectPath)
+                    }
+                    .disabled(agents.count < 2)
+                    Divider()
+                    Button("Rename…", systemImage: "pencil") {
+                        roomName = room.name
+                        naming = .rename(room)
+                    }
+                    Button("Delete Room…", systemImage: "trash", role: .destructive) { removing = .room(room) }
+                        .disabled(roster.rooms.count < 2)
+                } label: {
+                    Label("Room Actions", systemImage: "ellipsis")
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .labelStyle(.iconOnly)
+                .fixedSize()
+                .frame(width: 32, height: 32)
+                .help("Launch all agents, elect a lead (spends a few tokens), rename or delete the room")
+            }
+            .padding(.bottom, DesignTokens.Spacing.sm)
+            if agents.isEmpty {
+                Divider()
+                Text("Nobody in the room yet.")
+                    .foregroundStyle(.secondary)
+                    .padding(.top, DesignTokens.Spacing.sm)
+            }
+            ForEach(agents) { agent in
+                Divider()
+                RoomAgentRow(agent: agent, projectPath: projectPath) { removing = .agent(agent) }
+                    .padding(.vertical, DesignTokens.Spacing.sm)
             }
         }
+        .padding(DesignTokens.Spacing.md)
+        .dashboardCardBackground()
+    }
+
+    /// `3 agents`, with what the room is doing when it matters.
+    private func roomSubtitle(_ room: Room, agents: [RoomAgent]) -> String {
+        var parts = [Format.count(agents.count, "agent", "agents")]
+        if room.isPaused == true {
+            parts.append("paused")
+        } else if room.isElecting == true {
+            parts.append("electing a lead")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func changedFiles(_ git: GitStatus) -> Int {
+        git.staged + git.modified + git.untracked + git.conflicted
     }
 
     private var removalTitle: String {
@@ -443,11 +554,6 @@ struct ProjectDashboard: View {
 
     private var fallbackBinding: Binding<Bool> {
         Binding(get: { state.fallsBackToLocalModel }, set: { value in update { $0.fallsBackToLocalModel = value } })
-    }
-
-    private var budgetBinding: Binding<Double?> {
-        Binding(get: { state.monthlyBudgetUSD },
-                set: { value in update { $0.monthlyBudgetUSD = (value ?? 0) > 0 ? value : nil } })
     }
 
     /// Reads the file again first, so a status an agent has just written is not lost.
@@ -536,59 +642,61 @@ private struct ProjectResources: View {
         let models = Set(agents.compactMap { $0.agent?.model }).sorted()
         let apps = InspectorDigest.topGroups(rows.map(InspectorDigest.Item.init))
         let paths = [project] + roster.agents.filter(\.worktree).map(\.directory)
-        DashboardCard(title: "Project Resources", icon: "cpu") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), alignment: .leading)], alignment: .leading, spacing: 10) {
-                ResourceMetric(title: "Sessions", value: String(live.count))
-                ResourceMetric(title: "Agent processes", value: String(agents.count))
-                ResourceMetric(title: "Processes", value: String(rows.count))
-                ResourceMetric(title: "CPU", value: String(format: "%.1f%%", summaries.reduce(0) { $0 + $1.cpuPercent }))
-                    .help("100% is one fully used CPU core.")
-                ResourceMetric(title: "Memory", value: Format.bytes(summaries.reduce(0) { $0 + $1.footprintBytes }))
-                    .help("Combined memory footprint reported by macOS.")
+        // Compact, as the last card of the right column (docs/mockups/43-project-actions.png).
+        DashboardCard(title: "Resources") {
+            DetailRow("CPU") {
+                Text(String(format: "%.1f%%", summaries.reduce(0) { $0 + $1.cpuPercent })).monospacedDigit()
+            }
+            .help("100% is one fully used CPU core.")
+            DetailRow("Memory") {
+                Text(Format.bytes(summaries.reduce(0) { $0 + $1.footprintBytes })).monospacedDigit()
+            }
+            .help("Combined memory footprint reported by macOS.")
+            ProjectDiskRow(paths: paths).id(paths)
+            if !live.isEmpty {
+                DetailRow("Processes") {
+                    Text("\(rows.count) · \(Format.count(agents.count, "agent", "agents"))").monospacedDigit()
+                }
             }
             if !agents.isEmpty {
-                LabeledContent("Reported models", value: models.isEmpty ? "Not reported" : models.joined(separator: ", "))
+                DetailRow("Reported models") {
+                    Text(models.isEmpty ? "Not reported" : models.joined(separator: ", "))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(models.joined(separator: ", "))
+                }
             }
             if !ports.isEmpty {
                 let list = ports.map { ":\($0)" }.joined(separator: "  ")
-                LabeledContent("Listening ports (\(ports.count))") {
+                DetailRow("Ports") {
                     Text(list).lineLimit(1).help(list).textSelection(.enabled)
                 }
             }
-            ProjectDiskRow(paths: paths).id(paths)
             if !apps.isEmpty {
                 Divider()
-                Text("Top apps by CPU and memory").font(.subheadline.weight(.medium))
-                ForEach(apps, id: \.name) { app in
-                    LabeledContent("\(app.name) × \(app.count)") {
-                        Text(String(format: "%.1f%% CPU", app.cpu) + " · " + Format.bytes(app.bytes)).monospacedDigit()
+                Text("Top apps by CPU and memory")
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .foregroundStyle(.secondary)
+                ForEach(apps.prefix(3), id: \.name) { app in
+                    DetailRow(app.count > 1 ? "\(app.name) × \(app.count)" : app.name) {
+                        Text(String(format: "%.1f%%", app.cpu) + " · " + Format.bytes(app.bytes))
+                            .foregroundStyle(.primary)
+                            .monospacedDigit()
                     }
                 }
             }
             if !live.isEmpty {
-                Divider()
-                Text("Open sessions").font(.subheadline.weight(.medium))
-                ForEach(live.prefix(showAll ? live.count : 4)) { session in
-                    ProjectSessionLink(session: session)
+                if showAll {
+                    Divider()
+                    ForEach(live) { session in ProjectSessionLink(session: session) }
                 }
-                if live.count > 4 {
-                    Button(showAll ? "Show less" : "Show all \(live.count) sessions") { showAll.toggle() }
-                        .buttonStyle(.link)
+                Button(showAll ? "Hide sessions" : "Show all \(Format.count(live.count, "session", "sessions"))") {
+                    showAll.toggle()
                 }
+                .buttonStyle(.link)
             }
             Text("Live usage covers running ashTerm sessions only. Open a session for its processes and port owners.")
                 .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct ResourceMetric: View {
-    let title: String
-    let value: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.weight(.semibold)).monospacedDigit()
         }
     }
 }
@@ -633,7 +741,7 @@ private struct ProjectDiskRow: View {
     @State private var error: String?
 
     var body: some View {
-        LabeledContent("Disk usage") {
+        DetailRow("Project on disk") {
             if scanning {
                 ProgressView().controlSize(.small)
                 Button("Cancel") { scanning = false }
@@ -668,63 +776,180 @@ private struct ProjectDiskRow: View {
     }
 }
 
-/// One agent waiting for the user: who, where, since when and what it asks.
-private struct ApprovalRow: View {
+/// One agent waiting for the user, as its own card (docs/mockups/01-project.png): who, where,
+/// since when, what it asks, and Open, Reject, Approve.
+private struct ApprovalCard: View {
     let approval: PendingApproval
     @Environment(SessionStore.self) private var store
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: approval.icon ?? "bell.badge.fill")
-                .foregroundStyle(DesignTokens.Status.attention)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(approval.title).fontWeight(.semibold).lineLimit(1)
-                    if let room = approval.room {
-                        Text(room).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                Image(systemName: approval.icon ?? "exclamationmark.circle.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DesignTokens.Status.attention)
+                    .frame(width: 36, height: 36)
+                    .background(DesignTokens.Status.attention.opacity(0.16), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(approval.title) \(approval.keys == nil ? "needs you" : "needs approval")")
+                        .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
+                        .lineLimit(1)
+                    HStack(spacing: DesignTokens.Spacing.xxs) {
+                        if let room = approval.room { Text(room + " ·") }
+                        Text("waiting \(Text(approval.since, style: .relative))").monospacedDigit()
                     }
-                    Text("· waiting \(Text(approval.since, style: .relative))")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
-                .font(.callout)
-                Text(approval.question ?? "Needs your attention")
-                    .lineLimit(2)
-                    .textSelection(.enabled)
             }
-            Spacer(minLength: 8)
+            // The question wraps; the buttons drop under it when the card runs out of width.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: DesignTokens.Spacing.sm) {
+                    question
+                    Spacer(minLength: DesignTokens.Spacing.xs)
+                    actions
+                }
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+                    question
+                    HStack(spacing: DesignTokens.Spacing.xs) {
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                }
+            }
+        }
+        .padding(DesignTokens.Spacing.md)
+        .dashboardCardBackground()
+    }
+
+    private var question: some View {
+        Text(approval.question ?? "Needs your attention")
+            .font(.system(size: DesignTokens.TextSize.body))
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var actions: some View {
+        HStack(spacing: DesignTokens.Spacing.xs) {
+            Button("Open") { store.sidebarSelection = approval.sessionID }
+                .help(approval.keys == nil ? "No menu to answer here: open the session to reply" : "Open the session")
             if approval.keys != nil {
-                Button("Approve", systemImage: "checkmark") { store.answer(approval, approve: true) }
-                    .tint(DesignTokens.Status.working)
+                Button("Reject") { store.answer(approval, approve: false) }
+                    .help("Decline: the agent backs out and waits for your words")
+                Button("Approve") { store.answer(approval, approve: true) }
                     .buttonStyle(.borderedProminent)
                     .help("Allow once: the agent's first choice")
-                Button("Reject", systemImage: "xmark") { store.answer(approval, approve: false) }
-                    .help("Decline: the agent backs out and waits for your words")
             }
-            Button("Open", systemImage: "arrow.up.forward.square") { store.sidebarSelection = approval.sessionID }
-                .help(approval.keys == nil ? "No menu to answer here: open the session to reply" : "Open the session")
         }
-        .controlSize(.small)
+        .controlSize(.large)
+        .fixedSize()
     }
 }
 
-/// A titled block of the dashboard.
+/// The monthly budget in dollars. It saves only what the user typed, on Return or when focus
+/// leaves: a field focused at launch, before the project is read, must not write an empty budget.
+struct BudgetField: View {
+    let value: Double?
+    let commit: (Double?) -> Void
+    @State private var text = ""
+    @State private var edited = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Monthly budget, $", text: $text, prompt: Text("No budget"))
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            .focused($focused)
+            .onChange(of: text) { if focused { edited = true } }
+            .onSubmit(apply)
+            .onChange(of: focused) { _, isFocused in if !isFocused { apply() } }
+            .onChange(of: value, initial: true) { if !focused { text = BudgetInput.format(value) } }
+    }
+
+    private func apply() {
+        defer {
+            edited = false
+            if !focused { text = BudgetInput.format(value) }
+        }
+        guard edited else { return }
+        switch BudgetInput.parse(text) {
+        case .clear: if value != nil { commit(nil) }
+        case .amount(let number): if number != value { commit(number) }
+        case .invalid: break
+        }
+    }
+}
+
+// BudgetInput begin
+/// What the user typed into the budget field: `120`, `$120.50`, `120,5`, or nothing to clear it.
+enum BudgetInput {
+    enum Parsed: Equatable {
+        case clear
+        case amount(Double)
+        case invalid
+    }
+
+    static func parse(_ text: String) -> Parsed {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "$ "))
+            .replacingOccurrences(of: ",", with: ".")
+        if trimmed.isEmpty { return .clear }
+        guard let number = Double(trimmed), number.isFinite, number >= 0 else { return .invalid }
+        return number == 0 ? .clear : .amount(number)
+    }
+
+    static func format(_ value: Double?) -> String {
+        guard let value else { return "" }
+        return value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+    }
+}
+// BudgetInput end
+
+/// A titled block of the dashboard: 16 pt padding, 10 pt corners, a raised surface with a hairline.
 struct DashboardCard<Content: View>: View {
     let title: String
-    let icon: String
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            Text(title)
+                .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
             content
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+        .padding(DesignTokens.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .dashboardCardBackground()
+    }
+}
+
+/// A label on the left and its value on the right, as in the details cards of 2.0.
+struct DetailRow<Value: View>: View {
+    let title: String
+    @ViewBuilder var value: Value
+
+    init(_ title: String, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.value = value()
+    }
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sm) {
+            Text(title).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: DesignTokens.Spacing.xs)
+            value
+        }
+        .font(.system(size: DesignTokens.TextSize.body))
+    }
+}
+
+extension View {
+    /// The surface of a 2.0 card; opaque when Reduce Transparency is on, because it already is.
+    func dashboardCardBackground() -> some View {
+        background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: DesignTokens.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(Color(nsColor: .separatorColor)))
     }
 }
 
@@ -736,8 +961,17 @@ private extension ProjectTask.Status {
         switch self {
         case .todo: "circle"
         case .inProgress: "arrow.triangle.2.circlepath"
-        case .blocked: "exclamationmark.octagon"
+        case .blocked: "exclamationmark.circle"
         case .done: "checkmark.circle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .todo: .secondary
+        case .inProgress: .accentColor
+        case .blocked: DesignTokens.Status.attention
+        case .done: DesignTokens.Status.working
         }
     }
 }
@@ -787,90 +1021,47 @@ private struct ProjectTasksView: View {
         }
     }
 
+    /// `5 tasks · 2 in progress · 1 blocked`.
+    private var counts: String {
+        var parts = [Format.count(tasks.count, "task", "tasks")]
+        let running = tasks.filter { $0.status == .inProgress }.count
+        let blocked = tasks.filter { $0.status == .blocked }.count
+        if running > 0 { parts.append("\(running) in progress") }
+        if blocked > 0 { parts.append("\(blocked) blocked") }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("\(tasks.count) \(tasks.count == 1 ? "task" : "tasks")")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                ProjectAutomation(project: projectPath).id(projectPath)
-                VoiceTaskButton(project: projectPath, roster: roster) { task in
-                    editing = TaskDraft(task: task, creating: true)
-                }
-                .labelStyle(.iconOnly)
-                .fixedSize()
-                Button("Copy Brief", systemImage: "doc.on.doc") {
-                    let brief = ProjectHandoff.brief(name: URL(fileURLWithPath: projectPath).lastPathComponent,
-                                                     status: ProjectState.load(project: projectPath).note?.text,
-                                                     tasks: tasks, roster: roster)
-                    NSPasteboard.general.clearContents()
-                    if !NSPasteboard.general.setString([brief, ProjectMemory.context(project: projectPath)].filter { !$0.isEmpty }.joined(separator: "\n\n"), forType: .string) {
-                        loadError = "Could not copy the project brief."
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+                header.padding(.bottom, DesignTokens.Spacing.xs)
+                if let loadError {
+                    HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {
+                        Label(loadError, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(DesignTokens.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Retry") { reload() }
                     }
                 }
-                .disabled(loadError != nil)
-                .help("Copy the latest status and up to five tasks per status, including owners and task IDs.")
-                Button("New Task", systemImage: "plus") {
-                    editing = TaskDraft(task: ProjectTask(title: ""), creating: true)
-                }
-            }
-            if let loadError {
-                HStack {
-                    Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                    Button("Retry") { reload() }
-                }
-            }
-            if tasks.isEmpty && loadError == nil {
-                ContentUnavailableView("No tasks yet", systemImage: "checklist",
-                                       description: Text("Create a task and optionally assign it to a room or an agent."))
-                    .frame(maxHeight: .infinity)
-            } else {
-                List(sorted) { task in
-                    Button { editing = TaskDraft(task: task, creating: false) } label: {
-                        TaskRow(task: task, roster: roster, project: projectPath)
-                            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                            .contentShape(Rectangle())
+                if tasks.isEmpty && loadError == nil {
+                    ContentUnavailableView {
+                        Label("No tasks yet", systemImage: "checklist")
+                    } description: {
+                        Text("Create a task and optionally assign it to a room or an agent.")
+                    } actions: {
+                        Button("New Task") { editing = TaskDraft(task: ProjectTask(title: ""), creating: true) }
                     }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        if ProjectHandoff.worktreeBranch(for: task) != nil {
-                            Button("Assign to New Worktree Agent…", systemImage: "arrow.triangle.branch") {
-                                isolatedTask = task
-                            }
-                            Divider()
-                        }
-                        if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
-                           store.session(for: agent) == nil {
-                            Button("Resume Assigned Agent", systemImage: "play") {
-                                store.relaunch(agent, project: projectPath, resume: true)
-                            }
-                            .disabled(roster.isPaused(agent))
-                        }
-                        if task.status == .done {
-                            Button("Request Changes…", systemImage: "arrow.uturn.backward") {
-                                editing = TaskDraft(task: task, creating: false, requestingChanges: true)
-                            }
-                            let reviewers = ProjectHandoff.reviewers(for: task, roster: roster)
-                            Menu("Request Review") {
-                                ForEach(reviewers) { reviewer in
-                                    Button(reviewer.name) {
-                                        let review = ProjectHandoff.review(task, by: reviewer, roster: roster)
-                                        editing = TaskDraft(task: review, creating: true)
-                                    }
-                                }
-                            }
-                            .disabled(reviewers.isEmpty)
-                            Divider()
-                        }
-                        ForEach(ProjectTask.Status.allCases, id: \.self) { status in
-                            Button(status.label, systemImage: status.icon) { setStatus(status, of: task) }
-                                .disabled(status == task.status)
-                        }
-                    }
+                    .padding(.top, DesignTokens.Spacing.xl)
+                } else {
+                    let ordered = sorted
+                    let open = ordered.filter { $0.status != .done }
+                    let done = ordered.filter { $0.status == .done }
+                    if !open.isEmpty { taskCard("Open", open) }
+                    if !done.isEmpty { taskCard("Done", done) }
                 }
             }
+            .padding(DesignTokens.Spacing.lg)
         }
-        .padding([.horizontal, .bottom], 20)
         .task(id: store.taskRevision) { reload() }
         .sheet(item: $isolatedTask) { task in
             NavigationStack {
@@ -880,6 +1071,123 @@ private struct ProjectTasksView: View {
         }
         .sheet(item: $editing) { draft in
             TaskEditor(draft: draft, projectPath: projectPath, roster: roster) { reload() }
+        }
+    }
+
+    /// Title, counts and the list's tools, as in docs/mockups/41-tasks.png.
+    private var header: some View {
+        HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                Text("Tasks").font(.system(size: DesignTokens.TextSize.page, weight: .semibold))
+                Text(counts)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: DesignTokens.Spacing.sm)
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                ProjectAutomation(project: projectPath).id(projectPath)
+                VoiceTaskButton(project: projectPath, roster: roster) { task in
+                    editing = TaskDraft(task: task, creating: true)
+                }
+                .labelStyle(.iconOnly)
+                .fixedSize()
+                Button("Copy brief") { copyBrief() }
+                    .disabled(loadError != nil)
+                    .help("Copy the latest status and up to five tasks per status, including owners and task IDs.")
+                Button("New task") { editing = TaskDraft(task: ProjectTask(title: ""), creating: true) }
+                    .buttonStyle(.borderedProminent)
+            }
+            .controlSize(.large)
+        }
+    }
+
+    private func taskCard(_ title: String, _ list: [ProjectTask]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(title) · \(list.count)")
+                .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, DesignTokens.Spacing.sm)
+            ForEach(list) { task in
+                Divider()
+                TaskRow(task: task, roster: roster, project: projectPath,
+                        action: rowAction(for: task), menu: { actions(for: task) })
+                    .padding(.vertical, DesignTokens.Spacing.sm)
+                    .contentShape(Rectangle())
+                    .onTapGesture { editing = TaskDraft(task: task, creating: false) }
+                    .contextMenu { actions(for: task) }
+            }
+        }
+        .padding(DesignTokens.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dashboardCardBackground()
+    }
+
+    /// The one action a row shows, when it applies (docs/mockups/SPEC-2.0-additions.md).
+    private func rowAction(for task: ProjectTask) -> TaskRowAction? {
+        if ProjectHandoff.worktreeBranch(for: task) != nil {
+            return .init(title: "New worktree agent…", disabledReason: nil) { isolatedTask = task }
+        }
+        if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
+           store.session(for: agent) == nil {
+            let paused = roster.isPaused(agent)
+            return .init(title: "Resume agent", disabledReason: paused ? "The agent is paused" : nil) {
+                store.relaunch(agent, project: projectPath, resume: true)
+            }
+        }
+        if task.status == .done {
+            return .init(title: "Request changes…", disabledReason: nil) {
+                editing = TaskDraft(task: task, creating: false, requestingChanges: true)
+            }
+        }
+        return nil
+    }
+
+    /// The full list of a task's actions, for the overflow and the context menu.
+    @ViewBuilder private func actions(for task: ProjectTask) -> some View {
+        Button("Open…", systemImage: "square.and.pencil") { editing = TaskDraft(task: task, creating: false) }
+        Divider()
+        if ProjectHandoff.worktreeBranch(for: task) != nil {
+            Button("Assign to New Worktree Agent…", systemImage: "arrow.triangle.branch") {
+                isolatedTask = task
+            }
+            Divider()
+        }
+        if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
+           store.session(for: agent) == nil {
+            Button("Resume Assigned Agent", systemImage: "play") {
+                store.relaunch(agent, project: projectPath, resume: true)
+            }
+            .disabled(roster.isPaused(agent))
+        }
+        if task.status == .done {
+            Button("Request Changes…", systemImage: "arrow.uturn.backward") {
+                editing = TaskDraft(task: task, creating: false, requestingChanges: true)
+            }
+            let reviewers = ProjectHandoff.reviewers(for: task, roster: roster)
+            Menu("Request Review") {
+                ForEach(reviewers) { reviewer in
+                    Button(reviewer.name) {
+                        let review = ProjectHandoff.review(task, by: reviewer, roster: roster)
+                        editing = TaskDraft(task: review, creating: true)
+                    }
+                }
+            }
+            .disabled(reviewers.isEmpty)
+            Divider()
+        }
+        ForEach(ProjectTask.Status.allCases, id: \.self) { status in
+            Button(status.label, systemImage: status.icon) { setStatus(status, of: task) }
+                .disabled(status == task.status)
+        }
+    }
+
+    private func copyBrief() {
+        let brief = ProjectHandoff.brief(name: URL(fileURLWithPath: projectPath).lastPathComponent,
+                                         status: ProjectState.load(project: projectPath).note?.text,
+                                         tasks: tasks, roster: roster)
+        NSPasteboard.general.clearContents()
+        if !NSPasteboard.general.setString([brief, ProjectMemory.context(project: projectPath)].filter { !$0.isEmpty }.joined(separator: "\n\n"), forType: .string) {
+            loadError = "Could not copy the project brief."
         }
     }
 
@@ -961,11 +1269,23 @@ private struct TaskDraft: Identifiable {
     var requestingChanges = false
 }
 
-private struct TaskRow: View {
+/// One task as in docs/mockups/41-tasks.png: status glyph, title and cost, status · room / assignee,
+/// then the result (or the description), the row's one action and its overflow menu.
+private struct TaskRowAction {
+    let title: String
+    let disabledReason: String?
+    let perform: () -> Void
+}
+
+private struct TaskRow<Menu: View>: View {
+    typealias Action = TaskRowAction
+
     let task: ProjectTask
     let roster: Roster
-
     let project: String
+    let action: Action?
+    @ViewBuilder let menu: () -> Menu
+    @Environment(SessionStore.self) private var store
 
     private var assignee: String {
         let room = task.roomID.flatMap { id in roster.rooms.first { $0.id == id }?.name }
@@ -973,35 +1293,87 @@ private struct TaskRow: View {
         if let agent { return [room, agent].compactMap { $0 }.joined(separator: " / ") }
         let recipient = ProjectTaskStore.recipient(for: task, roster: roster)?.name
         let who = recipient.map { "Unassigned → \($0)" } ?? "Unassigned"
-        return [room, who].compactMap { $0 }.joined(separator: " / ")
+        return [room, who].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// `In progress · Main / Frontend · Agent not running`.
+    private var subtitle: String {
+        var parts = [task.status.label, assignee]
+        if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
+           store.session(for: agent) == nil {
+            parts.append("Agent not running")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var summary: String? {
+        if let result = task.result { return "Result: \(result)" }
+        return task.description.isEmpty ? nil : task.description
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
             Image(systemName: task.status.icon)
-                .foregroundStyle(task.status == .done ? .green : .secondary)
-                .frame(width: 18)
+                .font(.system(size: 17))
+                .foregroundStyle(task.status.color)
+                .frame(width: 24)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(task.title).font(.body.weight(.medium))
-                TaskSpendLabel(project: project, id: task.id)
-                if !task.description.isEmpty {
-                    Text(task.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: DesignTokens.Spacing.sm) {
+                    text
+                    actionButton
                 }
-                if let result = task.result {
-                    Text("Result: \(result)").font(.callout).lineLimit(2)
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    text
+                    actionButton
                 }
             }
-            Spacer()
-            Text(assignee).font(.callout).foregroundStyle(.secondary)
-            Text(task.status.label)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 8).padding(.vertical, 2)
-                .background(.quaternary, in: Capsule())
+            SwiftUI.Menu {
+                menu()
+            } label: {
+                Label("Task Actions", systemImage: "ellipsis")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .frame(width: 32, height: 32)
+            .help("All actions of the task")
         }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(task.title), \(task.status.label), \(assignee)")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel([task.title, task.status.label, assignee, summary].compactMap(\.self).joined(separator: ", "))
+    }
+
+    private var text: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sm) {
+                Text(task.title)
+                    .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .medium))
+                    .lineLimit(2)
+                Spacer(minLength: DesignTokens.Spacing.xs)
+                TaskSpendLabel(project: project, id: task.id)
+            }
+            Text(subtitle)
+                .font(.system(size: DesignTokens.TextSize.body))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            if let summary {
+                Text(summary)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .lineLimit(2)
+            }
+        }
+        .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var actionButton: some View {
+        if let action {
+            Button(action.title, action: action.perform)
+                .controlSize(.large)
+                .fixedSize()
+                .disabled(action.disabledReason != nil)
+                .help(action.disabledReason ?? action.title)
+        }
     }
 }
 
@@ -1015,8 +1387,8 @@ private struct TaskSpendLabel: View {
     }
 
     var body: some View {
-        let value = amount.map { "≈ " + Format.dollars($0) } ?? "No usage reported"
-        let budget = limit > 0 ? " / " + Format.dollars(limit) : ""
+        let value = amount.map { "≈ " + Format.dollars($0) } ?? (limit > 0 ? "≈ $0" : "")
+        let budget = limit > 0 ? " of " + Format.dollars(limit) : ""
         Text(value + budget)
             .font(.caption.monospacedDigit())
             .foregroundStyle(TaskMeter.reached(amount ?? 0, limit: limit) ? Color.red : Color.secondary)

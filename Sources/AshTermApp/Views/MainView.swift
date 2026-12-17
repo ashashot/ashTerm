@@ -41,28 +41,31 @@ struct MainView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < 980 } action: { isNarrow = $0 }
         .navigationTitle(windowTitle)
         .toolbar {
-            // One group as in docs/mockups/31-session.png: find, split, and the rest under More.
-            ToolbarItemGroup {
-                Button("Find", systemImage: "magnifyingglass") {
-                    store.selected?.terminalView.find(.showFindPanel)
+            // A project brings its own toolbar (docs/mockups/01-project.png).
+            if store.selectedProject == nil {
+                // One group as in docs/mockups/31-session.png: find, split, and the rest under More.
+                ToolbarItemGroup {
+                    Button("Find", systemImage: "magnifyingglass") {
+                        store.selected?.terminalView.find(.showFindPanel)
+                    }
+                    .help("Find in the terminal (⌘F)")
+                    .disabled(store.selected == nil)
+                    Menu {
+                        Button("Split Vertically") { store.split(.sideBySide) }
+                        Button("Split Horizontally") { store.split(.stacked) }
+                    } label: {
+                        Label("Split", systemImage: "rectangle.split.2x1")
+                    } primaryAction: {
+                        store.split(.sideBySide)
+                    }
+                    .help("Split the pane: side by side (⌘D) or stacked (⇧⌘D)")
+                    .disabled(store.selected == nil)
+                    MoreMenu(dock: $dock)
                 }
-                .help("Find in the terminal (⌘F)")
-                .disabled(store.selected == nil)
-                Menu {
-                    Button("Split Vertically") { store.split(.sideBySide) }
-                    Button("Split Horizontally") { store.split(.stacked) }
-                } label: {
-                    Label("Split", systemImage: "rectangle.split.2x1")
-                } primaryAction: {
-                    store.split(.sideBySide)
-                }
-                .help("Split the pane: side by side (⌘D) or stacked (⇧⌘D)")
-                .disabled(store.selected == nil)
-                MoreMenu(dock: $dock)
-            }
-            ToolbarItem {
-                Button("Session Info", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
-                    store.isInspectorPresented.toggle()
+                ToolbarItem {
+                    Button("Session Info", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
+                        store.isInspectorPresented.toggle()
+                    }
                 }
             }
         }
@@ -103,7 +106,15 @@ struct MainView: View {
             }
             .environment(store)
         }
-        .onAppear { showOnboarding = !onboardingCompleted }
+        .onAppear {
+            showOnboarding = !onboardingCompleted
+            #if DEBUG
+            // `-DebugSelect <path or id>` opens a project or session at launch, for screenshots.
+            if let selection = UserDefaults.standard.string(forKey: "DebugSelect") {
+                store.sidebarSelection = selection
+            }
+            #endif
+        }
         .sheet(isPresented: $showOnboarding) {
             OnboardingView {
                 showOnboarding = false

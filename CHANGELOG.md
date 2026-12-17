@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The project overview follows the 2.0 design: views, launch button and New room in the
+  toolbar; rooms with their agents on the left; details, latest update, budget, limits and
+  resources on the right; each pending approval as its own card.
+- The project task list follows the 2.0 design: Open and Done cards, one action per row and
+  every other action under its overflow menu.
+
+### Fixed
+
+- The monthly budget field no longer clears the project budget when it has focus at launch.
+
 ### Added
 
 - ashTerm Remote shows the remaining Claude, Codex and Gemini limits on its Mac tab.

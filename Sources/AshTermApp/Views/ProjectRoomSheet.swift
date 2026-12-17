@@ -198,95 +198,120 @@ struct AddAgentSheet: View {
     }
 }
 
-/// One agent of the room, with its live status and the controls over it.
+/// One agent of the room as in docs/mockups/01-project.png: role tile, name and model, Lead,
+/// status, Task, its session, and the rest (resume, pause, appoint, delete) under the overflow menu.
 struct RoomAgentRow: View {
     let agent: RoomAgent
     let projectPath: String
     let onDelete: () -> Void
     @Environment(SessionStore.self) private var store
 
+    private var isLead: Bool { store.rooms[projectPath]?.isLead(agent) == true }
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DesignTokens.Spacing.sm) {
             Image(systemName: store.role(id: agent.roleID)?.icon ?? "cpu")
-                .foregroundStyle(.purple)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 40, height: 40)
+                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: DesignTokens.Spacing.xxs) {
                     Text(agent.name)
-                    if store.rooms[projectPath]?.isLead(agent) == true {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
-                            .help("Room lead: talks to other rooms")
-                    }
+                        .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
+                        .lineLimit(1)
                     if agent.worktree {
                         Image(systemName: "arrow.triangle.branch")
                             .foregroundStyle(.secondary)
                             .help("Works in its own git worktree")
                     }
-                    RoomStatusBadge(activity: store.activity(of: agent))
                 }
                 Text(detail)
-                    .font(.caption)
+                    .font(.system(size: DesignTokens.TextSize.metadata))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .help(detail)
             }
-            Spacer()
+            .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
+            Group {
+                if isLead {
+                    Label("Lead", systemImage: "star.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .foregroundStyle(.primary)
+                        .help("Room lead: talks to other rooms")
+                }
+            }
+            .frame(width: 70, alignment: .leading)
+            StatusLabel(style: DesignTokens.StatusStyle(store.activity(of: agent)),
+                        emphasized: store.activity(of: agent) == .needsAttention)
+                .frame(minWidth: 150, alignment: .leading)
             if let session = store.session(for: agent), session.billsByAPI, let cost = session.agentCostUSD {
                 Text(Format.dollars(cost))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .help("Spent by the agent at API prices")
             }
-            if store.session(for: agent) != nil {
-                Button("Session", systemImage: "terminal") { focus() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("Go to the agent's session")
-            } else {
-                let problem = store.relaunchProblem(agent, project: projectPath)
-                if store.canResume(agent) {
-                    Button("Resume Conversation", systemImage: "arrow.uturn.backward.circle") {
-                        store.relaunch(agent, project: projectPath, resume: true)
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .disabled(problem != nil)
-                    .help(problem ?? "The session is closed: start a new one and carry on with the agent's last conversation")
-                }
-                Button("Start New Session", systemImage: "arrow.clockwise.circle") {
-                    store.relaunch(agent, project: projectPath)
-                }
+            Button("Task") { store.presentedSheet = .roomTask(projectPath, agent.id) }
+                .help("A new task into the agent's session")
+            sessionButton
+            overflowMenu
+        }
+        .font(.system(size: DesignTokens.TextSize.body))
+    }
+
+    /// Goes to the live session, or starts a new one when the agent is closed.
+    @ViewBuilder private var sessionButton: some View {
+        if store.session(for: agent) != nil {
+            Button("Open Session", systemImage: "apple.terminal") { focus() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .disabled(problem != nil)
-                .help(problem ?? "The session is closed: start a new one with the same role, model and room")
+                .frame(width: 32, height: 32)
+                .help("Go to the agent's session")
+        } else {
+            let problem = store.relaunchProblem(agent, project: projectPath)
+            Button("Start New Session", systemImage: "arrow.clockwise.circle") {
+                store.relaunch(agent, project: projectPath)
             }
-            let pausedAlone = agent.isPaused == true
-            let pausedWithRoom = store.rooms[projectPath]?.room(of: agent)?.isPaused == true
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .frame(width: 32, height: 32)
+            .disabled(problem != nil)
+            .help(problem ?? "The session is closed: start a new one with the same role, model and room")
+        }
+    }
+
+    private var overflowMenu: some View {
+        let pausedAlone = agent.isPaused == true
+        let pausedWithRoom = store.rooms[projectPath]?.room(of: agent)?.isPaused == true
+        let problem = store.relaunchProblem(agent, project: projectPath)
+        let closed = store.session(for: agent) == nil
+        return Menu {
+            if closed && store.canResume(agent) {
+                Button("Resume Conversation", systemImage: "arrow.uturn.backward.circle") {
+                    store.relaunch(agent, project: projectPath, resume: true)
+                }
+                .disabled(problem != nil)
+            }
             Button(pausedAlone ? "Resume" : "Pause", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
                 store.setPaused(!pausedAlone, agent: agent, project: projectPath)
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .disabled(pausedWithRoom || (store.session(for: agent) == nil && !pausedAlone))
-            .help(pausedWithRoom ? "The whole room is paused" : pausedAlone ? "Resume work" : "Pause: processes freeze and no tokens are spent")
+            .disabled(pausedWithRoom || (closed && !pausedAlone))
             Button("Appoint as Lead", systemImage: "star") { store.appoint(agent, project: projectPath) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .disabled(store.rooms[projectPath]?.isLead(agent) == true)
-                .help("Appoint as the room lead")
-            Button("Task", systemImage: "text.badge.plus") {
-                store.presentedSheet = .roomTask(projectPath, agent.id)
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .help("A new task into the agent's session")
-            Button("Delete", systemImage: "trash", action: onDelete)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("Remove from the room and end its session")
+                .disabled(isLead)
+            Divider()
+            Button("Delete…", systemImage: "trash", role: .destructive, action: onDelete)
+        } label: {
+            Label("Agent Actions", systemImage: "ellipsis")
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .labelStyle(.iconOnly)
+        .fixedSize()
+        .frame(width: 32, height: 32)
+        .help(pausedWithRoom ? "The whole room is paused. Resume the conversation, appoint as lead, or delete the agent"
+                             : "Resume the conversation, pause, appoint as lead, or delete the agent")
     }
 
     private var detail: String {

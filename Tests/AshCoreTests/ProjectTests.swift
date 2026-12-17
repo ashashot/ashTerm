@@ -45,8 +45,59 @@ import Testing
         ]
         let spend = ProjectSpend.of(records, directories: ["/p/shop", "/p/shop-agent"])
         #expect(spend.apiUSD == 3)
-        #expect(spend.subscriptionUSD == 2)
+        #expect(spend.totalUSD == 3)
+        #expect(spend.subscriptionTokens == 1_000_000)
         #expect(spend.tokens == 3_000_000)
+    }
+
+    private func conversation(_ tokens: Int, output: Int = 0, at time: TimeInterval, session: String) -> UsageRecord {
+        let date = Date(timeIntervalSince1970: time)
+        let agent = HistoryAgent(sessionID: session, agentSessionID: "c", label: "Claude Code", name: nil, model: nil,
+                                 firstSeen: date, lastSeen: date, usage: TokenUsage(input: tokens, output: output),
+                                 costUSD: Double(tokens + output) / 100, requests: 1, billing: .api)
+        return UsageRecord(sessionID: session, sessionName: "s", directory: "/p", day: date, agent: agent)
+    }
+
+    @Test func recordsSavedTogetherAreNotAReset() {
+        let records = [conversation(150, at: 10, session: "a"), conversation(100, at: 10, session: "b")]
+        #expect(ProjectSpend.of(records, directories: nil).tokens == 150)
+        #expect(ProjectSpend.of(records.reversed(), directories: nil).tokens == 150)
+    }
+
+    @Test func aCounterThatStartedOverCountsAgain() {
+        let records = [conversation(150, at: 10, session: "a"), conversation(40, at: 20, session: "b"),
+                       conversation(60, at: 30, session: "c")]
+        let spend = ProjectSpend.of(records, directories: nil)
+        #expect(spend.tokens == 210)
+        #expect(abs(spend.apiUSD - 2.1) < 0.0001)
+    }
+
+    @Test func brokenTotalsAreIgnored() {
+        let records = [conversation(-5, at: 10, session: "a"), conversation(10, at: 20, session: "b")]
+        #expect(ProjectSpend.of(records, directories: nil).tokens == 10)
+    }
+
+    @Test func tokensMovedBetweenCategoriesCountOnce() {
+        let records = [conversation(100, at: 10, session: "a"), conversation(70, output: 50, at: 20, session: "b")]
+        #expect(ProjectSpend.of(records, directories: nil).tokens == 120)
+    }
+
+    @Test func aResumedConversationIsNotCountedTwice() {
+        func record(_ tokens: Int, cost: Double, at time: TimeInterval) -> UsageRecord {
+            let date = Date(timeIntervalSince1970: time)
+            let agent = HistoryAgent(sessionID: "s\(time)", agentSessionID: "c", label: "Claude Code", name: nil,
+                                     model: nil, firstSeen: date, lastSeen: date, usage: TokenUsage(input: tokens),
+                                     costUSD: cost, requests: 1, billing: .api)
+            return UsageRecord(sessionID: agent.sessionID, sessionName: "s", directory: "/p", day: date, agent: agent)
+        }
+        let records = [record(150, cost: 1.5, at: 20), record(100, cost: 1, at: 10), record(0, cost: 0, at: 25),
+                       record(30, cost: 0.25, at: 30)]
+        let all = ProjectSpend.of(records, directories: nil)
+        #expect(all.tokens == 180)
+        #expect(all.apiUSD == 1.75)
+        let later = ProjectSpend.of(records, directories: ["/p"], since: Date(timeIntervalSince1970: 15))
+        #expect(later.tokens == 80)
+        #expect(later.apiUSD == 0.75)
     }
 }
 

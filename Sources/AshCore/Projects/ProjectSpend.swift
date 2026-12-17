@@ -5,34 +5,68 @@ public struct ProjectSpend: Sendable, Equatable {
     public var tokens = 0
     /// Billed per token through the API.
     public var apiUSD = 0.0
-    /// What subscription usage would have cost at API prices: an estimate, not a bill.
-    public var subscriptionUSD = 0.0
+    /// The part of `tokens` covered by a subscription: it has a limit, not a price.
+    public var subscriptionTokens = 0
 
-    public var totalUSD: Double { apiUSD + subscriptionUSD }
+    /// Only real bills; a subscription is never priced at API rates.
+    public var totalUSD: Double { apiUSD }
 
     public init() {}
 
     /// - Parameters:
-    ///   - directories: the project folder and the worktrees its agents work in.
-    ///   - since: only usage seen from this moment on.
-    public static func of(_ records: [UsageRecord], directories: [String], since: Date = .distantPast) -> ProjectSpend {
-        var spend = ProjectSpend()
-        for record in records where record.agent.lastSeen >= since {
-            let inside = directories.contains { record.directory == $0 || record.directory.hasPrefix($0 + "/") }
-            guard inside else { continue }
-            let usage = record.agent.usage
-            spend.tokens += usage.total
-            switch record.agent.billing {
-            case .api:
-                spend.apiUSD += record.agent.costUSD ?? 0
-            case .subscription:
-                if let model = record.agent.model, let price = ModelPricing.price(for: model) {
-                    spend.subscriptionUSD += price.estimate(of: usage)
-                }
-            case .local:
-                break
+    ///   - directories: the project folder and the worktrees its agents work in; `nil` for everywhere.
+    ///   - since: only usage seen from this moment on. Pass earlier records too: a resumed
+    ///     conversation repeats its totals, and they tell what is new.
+    public static func of(_ records: [UsageRecord], directories: [String]?, since: Date = .distantPast) -> ProjectSpend {
+        History(records).spend(directories: directories, since: since)
+    }
+
+    /// The records turned into what each of them added, once, to be asked about many times.
+    public struct History: Sendable {
+        private struct Step: Sendable {
+            let directory: String
+            let date: Date
+            let billing: ClaudeBilling
+            let tokens: Int
+            let costUSD: Double
+        }
+
+        private let steps: [Step]
+
+        public init(_ records: [UsageRecord]) {
+            var seen: [String: UsageSnapshot] = [:]
+            // Sessions saved at the same moment: the larger totals are the newer ones.
+            let ordered = records.sorted {
+                ($0.agent.lastSeen, $0.agent.usage.total, $0.sessionID) < ($1.agent.lastSeen, $1.agent.usage.total, $1.sessionID)
+            }
+            steps = ordered.compactMap { record in
+                let agent = record.agent
+                let current = UsageSnapshot(usage: agent.usage, costUSD: agent.billing == .api ? agent.costUSD : nil)
+                let key = agent.label + ":" + agent.agentSessionID
+                // A record read before its transcript was, or a broken one, says nothing.
+                guard current.usage.total > 0 else { return nil }
+                // Totals that went down belong to a counter that started over.
+                guard let added = current.increase(over: seen[key] ?? .zero) ?? current.increase(over: .zero) else { return nil }
+                seen[key] = current
+                return Step(directory: record.directory, date: agent.lastSeen, billing: agent.billing,
+                            tokens: added.tokens, costUSD: added.costUSD)
             }
         }
-        return spend
+
+        public func spend(directories: [String]?, since: Date = .distantPast) -> ProjectSpend {
+            var spend = ProjectSpend()
+            for step in steps where step.date >= since {
+                if let directories, !directories.contains(where: { step.directory == $0 || step.directory.hasPrefix($0 + "/") }) {
+                    continue
+                }
+                spend.tokens += step.tokens
+                switch step.billing {
+                case .api: spend.apiUSD += step.costUSD
+                case .subscription: spend.subscriptionTokens += step.tokens
+                case .local: break
+                }
+            }
+            return spend
+        }
     }
 }

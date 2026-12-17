@@ -325,42 +325,51 @@ struct ProjectDashboard: View {
         }
     }
 
+    /// The budget counts API cost only; a subscription has no bill, so it is shown in tokens.
     private var budgetCard: some View {
         DashboardCard(title: "Monthly budget") {
             let budget = state.monthlyBudgetUSD.flatMap { $0 > 0 ? $0 : nil }
+            let showsDollars = month.apiUSD > 0
             HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {
-                Text("≈ " + Format.dollars(month.totalUSD))
+                Text(showsDollars ? "≈ " + Format.dollars(month.apiUSD)
+                     : month.tokens > 0 ? Format.tokens(month.tokens) + " tok" : "No usage")
                     .font(.system(size: DesignTokens.TextSize.display, weight: .semibold))
                     .monospacedDigit()
-                Text(budget.map { "of " + Format.dollars($0) } ?? "this month")
+                Text(showsDollars ? budget.map { "of " + Format.dollars($0) + " API budget" } ?? "API cost this month"
+                     : month.tokens == 0 ? "reported this month"
+                     : month.subscriptionTokens == month.tokens ? "on subscription this month" : "this month, no API cost reported")
                     .foregroundStyle(.secondary)
             }
-            if let budget {
-                ProgressView(value: min(month.totalUSD / budget, 1))
-                    .tint(month.totalUSD >= budget ? DesignTokens.danger
-                          : month.totalUSD >= budget * 0.8 ? DesignTokens.Status.attention : .accentColor)
-                if month.totalUSD >= budget {
+            if let budget, showsDollars {
+                ProgressView(value: min(month.apiUSD / budget, 1))
+                    .tint(month.apiUSD >= budget ? DesignTokens.danger
+                          : month.apiUSD >= budget * 0.8 ? DesignTokens.Status.attention : .accentColor)
+                if month.apiUSD >= budget {
                     Label("Budget exceeded", systemImage: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(DesignTokens.danger)
                 }
             }
-            if month.subscriptionUSD > 0 {
-                Text(month.apiUSD > 0
-                     ? "\(Format.dollars(month.apiUSD)) of it via API; the rest is on subscription, estimated at API prices."
-                     : "All on subscription: an estimate at API prices, not a bill.")
+            if month.subscriptionTokens > 0 {
+                Text(showsDollars
+                     ? "Plus \(Format.tokens(month.subscriptionTokens)) tokens on subscription, not counted in the budget."
+                     : "Subscription usage does not count toward the API budget.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            DetailRow("Budget, $") {
+            DetailRow("API budget, $") {
                 BudgetField(value: state.monthlyBudgetUSD) { value in
                     update { $0.monthlyBudgetUSD = (value ?? 0) > 0 ? value : nil }
                 }
                 .frame(maxWidth: 110)
             }
-            Text("Over the whole project: \(Format.dollars(allTime.totalUSD)) · \(Format.tokens(allTime.tokens)) tokens")
+            Text(["Over the whole project: \(Format.tokens(allTime.tokens)) tokens",
+                  SpendText.summary(apiUSD: allTime.apiUSD, subscriptionTokens: allTime.subscriptionTokens)]
+                .compactMap(\.self).joined(separator: " · "))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            AgentUsageBreakdown(project: projectPath, agents: roster.agents)
+                .id(projectPath)
         }
     }
 
@@ -481,6 +490,8 @@ struct ProjectDashboard: View {
                 RoomAgentRow(agent: agent, projectPath: projectPath) { removing = .agent(agent) }
                     .padding(.vertical, DesignTokens.Spacing.sm)
             }
+            AgentUsageBreakdown(project: projectPath, roomID: room.id, agents: agents)
+                .id(projectPath)
         }
         .padding(DesignTokens.Spacing.md)
         .dashboardCardBackground()
@@ -588,8 +599,10 @@ struct ProjectDashboard: View {
         git = repository.status
         commits = repository.commits
         state = repository.state
-        month = ProjectSpend.of(records, directories: directories, since: monthStart)
-        allTime = ProjectSpend.of(records, directories: directories)
+        (month, allTime) = await Task.detached(priority: .utility) {
+            let history = ProjectSpend.History(records)
+            return (history.spend(directories: directories, since: monthStart), history.spend(directories: directories))
+        }.value
         limits = UsageLimits.load()
         loaded = true
     }
@@ -1006,6 +1019,12 @@ private struct ProjectTasksView: View {
     let projectPath: String
     @Environment(SessionStore.self) private var store
     @State private var tasks: [ProjectTask] = []
+    @AppStorage private var usageData: Data?
+
+    init(projectPath: String) {
+        self.projectPath = projectPath
+        _usageData = AppStorage(AgentUsageLedger.key(projectPath))
+    }
     @State private var loadError: String?
     @State private var editing: TaskDraft?
     @State private var isolatedTask: ProjectTask?
@@ -1032,7 +1051,8 @@ private struct ProjectTasksView: View {
     }
 
     var body: some View {
-        ScrollView {
+        let ledger = AgentUsageLedger(data: usageData)
+        return ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
                 header.padding(.bottom, DesignTokens.Spacing.xs)
                 if let loadError {
@@ -1056,8 +1076,8 @@ private struct ProjectTasksView: View {
                     let ordered = sorted
                     let open = ordered.filter { $0.status != .done }
                     let done = ordered.filter { $0.status == .done }
-                    if !open.isEmpty { taskCard("Open", open) }
-                    if !done.isEmpty { taskCard("Done", done) }
+                    if !open.isEmpty { taskCard("Open", open, ledger) }
+                    if !done.isEmpty { taskCard("Done", done, ledger) }
                 }
             }
             .padding(DesignTokens.Spacing.lg)
@@ -1101,7 +1121,7 @@ private struct ProjectTasksView: View {
         }
     }
 
-    private func taskCard(_ title: String, _ list: [ProjectTask]) -> some View {
+    private func taskCard(_ title: String, _ list: [ProjectTask], _ ledger: AgentUsageLedger) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(title) · \(list.count)")
                 .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
@@ -1109,7 +1129,7 @@ private struct ProjectTasksView: View {
                 .padding(.bottom, DesignTokens.Spacing.sm)
             ForEach(list) { task in
                 Divider()
-                TaskRow(task: task, roster: roster, project: projectPath,
+                TaskRow(task: task, roster: roster, project: projectPath, usage: ledger.rows(taskID: task.id),
                         action: rowAction(for: task), menu: { actions(for: task) })
                     .padding(.vertical, DesignTokens.Spacing.sm)
                     .contentShape(Rectangle())
@@ -1283,6 +1303,7 @@ private struct TaskRow<Menu: View>: View {
     let task: ProjectTask
     let roster: Roster
     let project: String
+    let usage: [AgentUsageLedger.Row]
     let action: Action?
     @ViewBuilder let menu: () -> Menu
     @Environment(SessionStore.self) private var store
@@ -1351,7 +1372,7 @@ private struct TaskRow<Menu: View>: View {
                     .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .medium))
                     .lineLimit(2)
                 Spacer(minLength: DesignTokens.Spacing.xs)
-                TaskSpendLabel(project: project, id: task.id)
+                TaskSpendLabel(project: project, id: task.id, rows: usage, isStarted: task.status != .todo)
             }
             Text(subtitle)
                 .font(.system(size: DesignTokens.TextSize.body))
@@ -1377,22 +1398,111 @@ private struct TaskRow<Menu: View>: View {
     }
 }
 
+/// Dollars only for reported API cost, tokens for a subscription, both when the usage is mixed.
+enum SpendText {
+    /// `nil` when there is neither: a zero would read as a measured, free run.
+    static func summary(apiUSD: Double, subscriptionTokens: Int) -> String? {
+        var parts: [String] = []
+        if apiUSD > 0 { parts.append("≈ " + Format.dollars(apiUSD) + " API") }
+        if subscriptionTokens > 0 { parts.append(Format.tokens(subscriptionTokens) + " subscription tok") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// What each agent used in a project, one of its rooms or one of its tasks.
+struct AgentUsageBreakdown: View {
+    var roomID: String?
+    var taskID: String?
+    /// Agents expected here: the ones without data are listed as such, not left to read as zero.
+    let agents: [RoomAgent]
+    @AppStorage private var data: Data?
+    @State private var isExpanded = false
+
+    init(project: String, roomID: String? = nil, taskID: String? = nil, agents: [RoomAgent]) {
+        self.roomID = roomID
+        self.taskID = taskID
+        self.agents = agents
+        _data = AppStorage(AgentUsageLedger.key(project))
+    }
+
+    var body: some View {
+        let rows = AgentUsageLedger(data: data).rows(roomID: roomID, taskID: taskID)
+        let missing = agents.filter { agent in !rows.contains { $0.id == agent.id } }
+        if !rows.isEmpty || !missing.isEmpty {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                    ForEach(rows) { line($0.name, detail($0)) }
+                    ForEach(missing) { line($0.name, "Usage unavailable") }
+                    Text("Counted since per-agent tracking began. Only Claude Code reports usage.")
+                        .font(.system(size: DesignTokens.TextSize.caption))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, DesignTokens.Spacing.xxs)
+            } label: {
+                let total = rows.reduce(0) { $0 + $1.tokens }
+                Text("Usage by agent" + (total > 0 ? " · \(Format.tokens(total)) tok" : ""))
+            }
+            .font(.system(size: DesignTokens.TextSize.metadata))
+        }
+    }
+
+    private func line(_ name: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sm) {
+            Text(name).lineLimit(1).truncationMode(.middle).help(name)
+            Spacer(minLength: DesignTokens.Spacing.xs)
+            Text(value).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func detail(_ row: AgentUsageLedger.Row) -> String {
+        let tokens = Format.tokens(row.tokens) + " tok"
+        // All of it on a subscription: the same number twice would say nothing new.
+        if row.apiUSD == 0, row.subscriptionTokens == row.tokens, row.tokens > 0 { return tokens + " · subscription" }
+        let split = SpendText.summary(apiUSD: row.apiUSD, subscriptionTokens: row.subscriptionTokens)
+        return [tokens, split].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
 private struct TaskSpendLabel: View {
+    /// The task's rows of the ledger, decoded once by the list rather than by every row.
+    let rows: [AgentUsageLedger.Row]
+    let isStarted: Bool
     @AppStorage private var amount: Double?
     @AppStorage private var limit: Double
 
-    init(project: String, id: String) {
+    init(project: String, id: String, rows: [AgentUsageLedger.Row], isStarted: Bool) {
+        self.rows = rows
+        self.isStarted = isStarted
         _amount = AppStorage(TaskMeter.costKey(project, id))
         _limit = AppStorage(wrappedValue: 0, TaskMeter.budgetKey(project, id))
     }
 
     var body: some View {
-        let value = amount.map { "≈ " + Format.dollars($0) } ?? (limit > 0 ? "≈ $0" : "")
-        let budget = limit > 0 ? " of " + Format.dollars(limit) : ""
-        Text(value + budget)
+        Text(text)
             .font(.caption.monospacedDigit())
             .foregroundStyle(TaskMeter.reached(amount ?? 0, limit: limit) ? Color.red : Color.secondary)
-            .help("Observed changes at API rates while In Progress. Concurrent tasks share usage equally.")
+            .help("API cost and tokens observed while In Progress. Concurrent tasks share usage equally.")
+    }
+
+    private var text: String {
+        let spent = amount ?? 0
+        let tokens = rows.reduce(0) { $0 + $1.tokens }
+        let subscription = rows.reduce(0) { $0 + $1.subscriptionTokens }
+        var parts: [String] = []
+        if spent > 0 {
+            parts.append("≈ " + Format.dollars(spent) + (limit > 0 ? " of " + Format.dollars(limit) : "") + " API")
+        } else if limit > 0 {
+            parts.append("API budget " + Format.dollars(limit))
+        }
+        if subscription > 0 {
+            parts.append(Format.tokens(subscription) + " subscription tok")
+        } else if spent == 0, tokens > 0 {
+            parts.append(Format.tokens(tokens) + " tok")
+        }
+        if spent == 0, tokens == 0, isStarted { parts.append("Usage unavailable") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -1494,10 +1604,14 @@ private struct TaskEditor: View {
                 }
                 Text("New unassigned tasks use project automation first, then go to the project manager or room lead.")
                     .font(.callout).foregroundStyle(.secondary)
-                TextField("Task budget, $", value: $budget, format: .number.precision(.fractionLength(0...4)),
+                TextField("Task API budget, $", value: $budget, format: .number.precision(.fractionLength(0...4)),
                           prompt: Text("No limit"))
-                Text("Estimated at API rates while In Progress. Tasks running on the same agent split its usage equally.")
+                Text("Counts API cost while In Progress; subscription usage is shown in tokens. Tasks running on the same agent split its usage equally.")
                     .font(.caption).foregroundStyle(.secondary)
+                if !creating {
+                    AgentUsageBreakdown(project: projectPath, taskID: base.id,
+                                        agents: base.status == .todo ? [] : agents.filter { $0.id == base.agentID })
+                }
                 if !requestingChanges {
                     Picker("Status", selection: $task.status) {
                         ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }

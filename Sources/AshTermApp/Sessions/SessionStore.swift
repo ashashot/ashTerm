@@ -107,6 +107,7 @@ final class SessionStore {
     @ObservationIgnored var meteredTasks: [String: [String: [String]]] = [:]
     @ObservationIgnored private var checkedRecovery = Set<String>()
     @ObservationIgnored private var warnedLimits: [String: Double] = [:]
+    @ObservationIgnored private var usageLedgers: [String: AgentUsageLedger] = [:]
     @ObservationIgnored var taskTransitions: [String: TaskTransitions] = [:]
     @ObservationIgnored var attentionLedger = AttentionLedger()
     @ObservationIgnored private var usageAlerts = UsageAlerts()
@@ -791,13 +792,28 @@ final class SessionStore {
     private func refreshTodaySpend() async {
         guard Date().timeIntervalSince(todaySpendCheckedAt) > 30, let store = recorder.store else { return }
         todaySpendCheckedAt = Date()
-        await checkMonthlyLimits()
-        let start = Calendar.current.startOfDay(for: Date())
-        let records = (try? await store.usage(from: start, to: Date().addingTimeInterval(60))) ?? []
-        todaySpendUSD = records.reduce(0) { $0 + ($1.agent.costUSD ?? 0) }
+        let today = Calendar.current.startOfDay(for: Date())
+        let month = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+        let directories = rooms.reduce(into: [String: [String]]()) { result, room in
+            result[room.key] = [room.key] + room.value.agents.map(\.directory)
+        }
+        // Earlier records too: a resumed conversation repeats what it cost before.
+        guard let records = try? await store.usage(from: .distantPast, to: Date().addingTimeInterval(60)) else { return }
+        let spent = await Task.detached(priority: .utility) {
+            let history = ProjectSpend.History(records)
+            let projects = directories.compactMap { project, folders -> (String, Double, Double)? in
+                guard let budget = ProjectState.load(project: project).monthlyBudgetUSD else { return nil }
+                return (project, history.spend(directories: folders, since: month).totalUSD, budget)
+            }
+            return (today: history.spend(directories: nil, since: today).totalUSD, projects: projects)
+        }.value
+        todaySpendUSD = spent.today
+        for (project, amount, budget) in spent.projects where rooms[project] != nil {
+            checkLimit(project: project, key: "monthly:\(month.timeIntervalSince1970):\(project)",
+                       amount: amount, budget: budget)
+        }
 
         let budget = UserDefaults.standard.double(forKey: Preferences.dailyBudgetUSD)
-        let today = Calendar.current.startOfDay(for: Date())
         guard budget > 0, todaySpendUSD >= budget, dailyBudgetWarnedOn != today else { return }
         dailyBudgetWarnedOn = today
         Notifier.shared.post(
@@ -837,7 +853,7 @@ final class SessionStore {
                 let summaries = await monitor.sample(shells: shells)
                 for session in sessions {
                     if let summary = summaries[session.id] {
-                        accountForTasks(session, summary: summary)
+                        accountForUsage(session, summary: summary)
                         session.record(summary, sampledAt: sampledAt)
                         recorder.record(session)
                         checkBudget(session)
@@ -856,49 +872,46 @@ final class SessionStore {
 }
 
 enum TaskMeter {
-    static func costKey(_ project: String, _ id: String) -> String { "taskSpend:\(project):\(id)" }
+    static func costKey(_ project: String, _ id: String) -> String { "taskAPISpend:\(project):\(id)" }
     static func budgetKey(_ project: String, _ id: String) -> String { "taskBudget:\(project):\(id)" }
-
-    /// Skip the first sample of a resumed conversation and counter resets.
-    static func share(before: Double?, after: Double?, simultaneous: Int) -> Double? {
-        guard let before, let after, before.isFinite, after.isFinite, before >= 0,
-              after >= before, simultaneous > 0 else { return nil }
-        return (after - before) / Double(simultaneous)
-    }
 
     static func reached(_ amount: Double, limit: Double) -> Bool {
         limit.isFinite && limit > 0 && amount >= limit
     }
 }
 
-private extension AgentInfo {
-    var estimatedUSD: Double? {
-        switch billing {
-        case .api: costUSD
-        case .local: 0
-        case .subscription: model.flatMap { ModelPricing.price(for: $0)?.estimate(of: usage) }
-        }
-    }
-}
-
 extension SessionStore {
-    /// Called before recording the new sample, while agentHistory still holds the previous totals.
-    private func accountForTasks(_ session: TerminalSession, summary: SessionSummary) {
+    /// Books what each room agent used since the last sample, with or without a task.
+    private func accountForUsage(_ session: TerminalSession, summary: SessionSummary) {
         guard !summary.agentInfos.isEmpty, let (agent, project) = roomAgent(of: session),
-              let ids = meteredTasks[project]?[agent.id], !ids.isEmpty else { return }
-        var seen = Set<String>()
-        let shares = summary.agentInfos.compactMap { info -> Double? in
-            guard seen.insert(info.id).inserted else { return nil }
-            return TaskMeter.share(before: session.agentHistory[info.id]?.estimatedUSD, after: info.estimatedUSD,
-                                   simultaneous: ids.count)
-        }
-        guard !shares.isEmpty else { return }
-        let charge = shares.reduce(0, +)
+              let roster = rooms[project] else { return }
+        let ids = meteredTasks[project]?[agent.id] ?? []
         let defaults = UserDefaults.standard
+        let key = AgentUsageLedger.key(project)
+        var ledger = usageLedgers[project] ?? AgentUsageLedger(data: defaults.data(forKey: key))
+        var charges: [String: Double] = [:]
+        var changed = false
+        // An empty reading may be a transcript not read yet: as a starting point it would later
+        // charge a resumed conversation in full. New ones are told apart by their timestamp.
+        for info in summary.agentInfos where info.usage.total > 0 {
+            let added = ledger.record(conversation: info.label + ":" + info.id, usage: info.usage, costUSD: info.costUSD,
+                                      billing: info.billing, agentID: agent.id, name: agent.name,
+                                      roomID: roster.roomID(of: agent), taskIDs: ids,
+                                      firstUsageAt: info.firstUsageAt, sessionStartedAt: session.startedAt)
+            changed = changed || !added.isEmpty
+            charges.merge(added, uniquingKeysWith: +)
+        }
+        usageLedgers[project] = ledger
+        // Setting nil would erase what is stored, so a failed encoding keeps the old value.
+        if changed, let data = ledger.data { defaults.set(data, forKey: key) }
+
+        // Task budgets are about money: a subscription or local agent has nothing to add.
+        let billsByAPI = summary.agentInfos.contains { $0.billing == .api }
         for id in ids {
             let key = TaskMeter.costKey(project, id)
+            let charge = charges[id] ?? 0
             let amount = defaults.double(forKey: key) + charge
-            if charge > 0 || defaults.object(forKey: key) == nil { defaults.set(amount, forKey: key) }
+            if charge > 0 || (billsByAPI && defaults.object(forKey: key) == nil) { defaults.set(amount, forKey: key) }
             checkLimit(project: project, key: key, amount: amount,
                        budget: defaults.double(forKey: TaskMeter.budgetKey(project, id)), agent: agent, taskID: id)
         }
@@ -920,25 +933,5 @@ extension SessionStore {
         Notifier.shared.post(.resources, title: taskID.map { "Task \($0) reached its budget" } ?? "Monthly project budget reached",
                              body: "\(name) · Estimated \(Format.dollars(amount)) of \(Format.dollars(budget)) at API rates.",
                              target: agent?.sessionID ?? project)
-    }
-
-    private func checkMonthlyLimits() async {
-        let paths = Array(rooms.keys)
-        guard !paths.isEmpty else { return }
-        let start = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
-        let budgets = await Task.detached(priority: .utility) {
-            paths.reduce(into: [String: Double]()) { result, project in
-                result[project] = ProjectState.load(project: project).monthlyBudgetUSD
-            }
-        }.value
-        guard !budgets.isEmpty,
-              let records = try? await recorder.store?.usage(from: start, to: Date().addingTimeInterval(60)) else { return }
-        for (project, budget) in budgets {
-            guard let roster = rooms[project] else { continue }
-            let directories = [project] + roster.agents.map(\.directory)
-            let spend = ProjectSpend.of(records, directories: directories, since: start)
-            checkLimit(project: project, key: "monthly:\(start.timeIntervalSince1970):\(project)",
-                       amount: spend.totalUSD, budget: budget)
-        }
     }
 }

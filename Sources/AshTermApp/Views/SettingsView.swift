@@ -156,7 +156,7 @@ private struct AgentSettings: View {
             } header: {
                 Text("Budget")
             } footer: {
-                Text("Notify when agents spend more, at API prices. 0 means no budget.")
+                Text("Notify when agents spend more, at API prices. Subscription usage does not count. 0 means no budget.")
             }
             Section {
                 DirectoryField(title: "Projects folder", path: $projectsDirectory)

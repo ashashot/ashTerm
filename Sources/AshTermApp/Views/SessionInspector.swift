@@ -119,7 +119,7 @@ struct SessionInspector: View {
                     Text("Agents")
                 } footer: {
                     if session.agentHistory.count > 1 {
-                        Text("Session total: \(Format.tokens(session.agentUsage.total)) tokens · ≈ \(Format.dollars(session.agentCostUSD))")
+                        Text(sessionTotal)
                     }
                 }
             }
@@ -213,6 +213,15 @@ struct SessionInspector: View {
         var counts: [String: Int] = [:]
         for agent in agents { counts.merge(agent.toolCounts, uniquingKeysWith: +) }
         return counts.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: " · ")
+    }
+
+    /// Dollars only for API usage, tokens for a subscription, both when the session mixes them.
+    private var sessionTotal: String {
+        let tokens = "Session total: \(Format.tokens(session.agentUsage.total)) tokens"
+        let subscription = session.agentHistory.values.filter { $0.billing == .subscription }
+            .reduce(0) { $0 + $1.usage.total }
+        let split = SpendText.summary(apiUSD: session.agentCostUSD ?? 0, subscriptionTokens: subscription)
+        return [tokens, split].compactMap(\.self).joined(separator: " · ")
     }
 
     /// Running agents first, then ones that already exited in this session.

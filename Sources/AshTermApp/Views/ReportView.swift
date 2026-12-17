@@ -54,7 +54,7 @@ struct ReportView: View {
 
                 HStack(spacing: 12) {
                     if hasAPICost {
-                        StatTile(title: "Cost at API prices", value: "≈ " + Format.dollars(totalCost))
+                        StatTile(title: "API cost", value: "≈ " + Format.dollars(totalCost))
                     }
                     StatTile(title: "Tokens", value: Format.tokens(totalTokens))
                     StatTile(title: "Sessions with agents", value: String(Set(records.map(\.sessionID)).count))
@@ -78,7 +78,7 @@ struct ReportView: View {
                 }
 
                 Text(hasAPICost ? "Cost is computed at Claude API prices for runs with an API key. Subscription runs count only in tokens."
-                                : "Claude Code runs on a subscription, so no per-token cost is counted.")
+                                : "No API cost was reported for this period. Subscription and local runs count only in tokens.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -94,14 +94,15 @@ struct ReportView: View {
         records = (try? await store.recorder.store?.usage(from: period.start, to: Date().addingTimeInterval(60))) ?? []
     }
 
-    private var hasAPICost: Bool { records.contains { $0.agent.billing == .api } }
+    private var hasAPICost: Bool { records.contains { $0.agent.billing == .api && ($0.agent.costUSD ?? 0) > 0 } }
     private var totalCost: Double { records.reduce(0) { $0 + ($1.agent.costUSD ?? 0) } }
     private var totalTokens: Int { records.reduce(0) { $0 + $1.agent.usage.total } }
 
     struct BreakdownRow: Identifiable {
         var id: String { name }
         let name: String
-        let cost: Double
+        /// `nil` when the group has no API runs: there is no bill to show.
+        let cost: Double?
         let tokens: Int
         let runs: Int
     }
@@ -109,10 +110,12 @@ struct ReportView: View {
     private func breakdown(by key: (UsageRecord) -> String) -> [BreakdownRow] {
         Dictionary(grouping: records, by: key)
             .map { name, items in
-                BreakdownRow(name: name, cost: items.reduce(0) { $0 + ($1.agent.costUSD ?? 0) },
+                let api = items.filter { $0.agent.billing == .api }
+                let prices = api.compactMap(\.agent.costUSD)
+                return BreakdownRow(name: name, cost: prices.isEmpty ? nil : prices.reduce(0, +),
                              tokens: items.reduce(0) { $0 + $1.agent.usage.total }, runs: items.count)
             }
-            .sorted { ($0.cost, $0.tokens) > ($1.cost, $1.tokens) }
+            .sorted { ($0.cost ?? 0, $0.tokens) > ($1.cost ?? 0, $1.tokens) }
     }
 
     /// Every day of the period, including days with nothing, so gaps read as zero.
@@ -130,7 +133,7 @@ struct ReportView: View {
 
     private var dailyChart: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Cost by day").font(.headline)
+            Text("API cost by day").font(.headline)
             Chart {
                 ForEach(dailyCosts, id: \.day) { item in
                     BarMark(x: .value("Day", item.day, unit: .day), y: .value("$", item.cost), width: .ratio(0.6))
@@ -143,7 +146,7 @@ struct ReportView: View {
                         .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
                             VStack(spacing: 2) {
                                 Text(Format.dayMonth(item.day)).font(.caption).foregroundStyle(.secondary)
-                                Text("≈ " + Format.dollars(item.cost)).font(.callout.weight(.semibold))
+                                Text(item.cost > 0 ? "≈ " + Format.dollars(item.cost) : "No API cost").font(.callout.weight(.semibold))
                             }
                             .padding(6)
                             .background(.background, in: RoundedRectangle(cornerRadius: 6))
@@ -240,7 +243,7 @@ private struct BreakdownTable: View {
                     Text("").gridColumnAlignment(.leading)
                     Text("Runs").gridColumnAlignment(.trailing)
                     Text("Tokens").gridColumnAlignment(.trailing)
-                    if showsCost { Text("≈ $").gridColumnAlignment(.trailing) }
+                    if showsCost { Text("API ≈ $").gridColumnAlignment(.trailing) }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -249,7 +252,11 @@ private struct BreakdownTable: View {
                         Text(row.name).lineLimit(1).truncationMode(.middle)
                         Text(String(row.runs))
                         Text(Format.tokens(row.tokens))
-                        if showsCost { Text(Format.dollars(row.cost)).fontWeight(.medium) }
+                        if showsCost {
+                            Text(row.cost.map { Format.dollars($0) } ?? "—")
+                                .fontWeight(.medium)
+                                .accessibilityLabel(row.cost.map { Format.dollars($0) } ?? "No API cost")
+                        }
                     }
                     .monospacedDigit()
                 }

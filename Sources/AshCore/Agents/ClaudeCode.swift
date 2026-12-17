@@ -103,6 +103,8 @@ public struct ClaudeTranscriptSummary: Sendable, Equatable {
     /// Stop reason of the latest main-thread response (`end_turn`, `tool_use`, …).
     public var lastStopReason: String?
     public var lastActivity: Date?
+    /// When the first request with a usage record was answered; `nil` if that line has no time.
+    public var firstUsageAt: Date?
     /// Most recent tool calls, oldest first, at most `actionLimit`.
     public var actions: [AgentAction] = []
     /// Tool calls over the whole transcript, by tool name.
@@ -193,6 +195,9 @@ public struct ClaudeTranscriptReader: Sendable {
         )
         let fast = usage.speed == "fast"
         let id = message.id ?? UUID().uuidString
+        let date = entry.timestamp.flatMap { try? Self.timestampFormat.parse($0) }
+        // Only the very first one: a later time would make a resumed conversation look new.
+        if messages.isEmpty { summary.firstUsageAt = date }
 
         if let previous = messages[id] {
             summary.usageByModel[previous.model, default: TokenUsage()] -= previous.usage
@@ -210,7 +215,7 @@ public struct ClaudeTranscriptReader: Sendable {
             unpricedModels.insert(model)
         }
 
-        if let timestamp = entry.timestamp, let date = try? Self.timestampFormat.parse(timestamp) {
+        if let date {
             summary.lastActivity = max(summary.lastActivity ?? date, date)
         }
         // Subagent requests have their own, smaller context; the main thread is what fills up.

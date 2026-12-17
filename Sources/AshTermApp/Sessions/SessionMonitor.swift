@@ -30,6 +30,8 @@ struct AgentInfo: Sendable, Equatable, Identifiable {
     let activity: AgentActivity
     /// Finished its turn and sits at its own prompt, not at a question.
     var isIdle = false
+    /// From the transcript: tells a conversation begun in this session from a resumed one.
+    var firstUsageAt: Date?
     let model: String?
     let usage: TokenUsage
     /// Price at API rates; `nil` on a subscription or when the model has no known price.
@@ -226,6 +228,7 @@ actor SessionMonitor {
             toolCounts: transcript.toolCounts
         )
         agent.isIdle = info.status == "idle"
+        agent.firstUsageAt = transcript.firstUsageAt
         return agent
     }
 

@@ -10,7 +10,7 @@
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let node = ProjectNode(name: "Project", path: root.path, kind: .project(.git), children: [], lastClaudeUse: nil)
-        func snapshot() -> MissionProject { MissionProject(node: node, roster: Roster(), records: [], since: .distantPast) }
+        func snapshot() -> MissionProject { MissionProject(node: node, roster: Roster(), history: ProjectSpend.History([]), since: .distantPast) }
         precondition(snapshot().tasks.isEmpty && !snapshot().overBudget)
         try ProjectState(monthlyBudgetUSD: 20, note: .init(text: "Testing", author: "lead")).save(project: root.path)
         try ProjectTaskStore.save(ProjectTask(title: "Waiting", status: .blocked), project: root.path,
@@ -22,7 +22,7 @@
         let roster = Roster(agents: [agent])
         let task = ProjectTask(title: "Implement", agentID: agent.id, status: .inProgress)
         try ProjectTaskStore.save(task, project: root.path, roster: roster, caller: nil, creating: true)
-        let active = MissionProject(node: node, roster: roster, records: [], since: .distantPast)
+        let active = MissionProject(node: node, roster: roster, history: ProjectSpend.History([]), since: .distantPast)
         precondition(active.unattended(roster: roster, running: ["live"]).isEmpty)
         precondition(active.unattended(roster: roster, running: ["other"]).map(\.id) == [task.id])
         let now = Date().addingTimeInterval(700)

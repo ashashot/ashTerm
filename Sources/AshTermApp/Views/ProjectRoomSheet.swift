@@ -246,12 +246,12 @@ struct RoomAgentRow: View {
             StatusLabel(style: DesignTokens.StatusStyle(store.activity(of: agent)),
                         emphasized: store.activity(of: agent) == .needsAttention)
                 .frame(minWidth: 150, alignment: .leading)
-            if let session = store.session(for: agent), session.billsByAPI, let cost = session.agentCostUSD {
-                Text(Format.dollars(cost))
+            if let session = store.session(for: agent), let usage = usageText(session) {
+                Text(usage)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .help("Spent by the agent at API prices")
+                    .help("This session: cost at API prices, and tokens used on a subscription")
             }
             Button("Task") { store.presentedSheet = .roomTask(projectPath, agent.id) }
                 .help("A new task into the agent's session")
@@ -259,6 +259,15 @@ struct RoomAgentRow: View {
             overflowMenu
         }
         .font(.system(size: DesignTokens.TextSize.body))
+    }
+
+    private func usageText(_ session: TerminalSession) -> String? {
+        let subscription = session.agentHistory.values.filter { $0.billing == .subscription }
+            .reduce(0) { $0 + $1.usage.total }
+        // No reported cost (subscription, local or unknown price) leaves tokens, never a zero bill.
+        let total = session.agentUsage.total
+        return SpendText.summary(apiUSD: session.agentCostUSD ?? 0, subscriptionTokens: subscription)
+            ?? (total > 0 ? Format.tokens(total) + " tok" : nil)
     }
 
     /// Goes to the live session, or starts a new one when the agent is closed.

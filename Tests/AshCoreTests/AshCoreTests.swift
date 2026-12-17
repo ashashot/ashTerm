@@ -381,6 +381,20 @@ private func process(
         #expect(reader.summary.requestCount == 2)
     }
 
+    @Test func firstUsageTimeComesFromTheFirstUsageLineOnly() {
+        func line(_ id: String, _ timestamp: String?) -> String {
+            let time = timestamp.map { #""timestamp":"\#($0)","# } ?? ""
+            return #"{"type":"assistant",\#(time)"message":{"id":"\#(id)","model":"m","usage":{"input_tokens":1}}}"# + "\n"
+        }
+        var reader = ClaudeTranscriptReader(url: URL(fileURLWithPath: "/nonexistent"))
+        reader.ingest(Data((line("a", "2026-01-01T00:00:00.000Z") + line("b", "2026-02-01T00:00:00.000Z")).utf8))
+        #expect(reader.summary.firstUsageAt == Date(timeIntervalSince1970: 1_767_225_600))
+
+        var untimed = ClaudeTranscriptReader(url: URL(fileURLWithPath: "/nonexistent"))
+        untimed.ingest(Data((line("a", nil) + line("b", "2026-02-01T00:00:00.000Z")).utf8))
+        #expect(untimed.summary.firstUsageAt == nil)
+    }
+
     @Test func pricesKnownModelsAndRefusesUnknown() throws {
         let opus = try #require(ModelPricing.price(for: "claude-opus-5-5[1m]"))
         // 1M input at $4, 1M output at $20, 1M cache read at $0.20, 1M 1h-write at 2 × $4.
@@ -402,6 +416,22 @@ private func process(
     }
 
     private let t0 = Date(timeIntervalSince1970: 1_791_800_000)
+
+    @Test func onlyTheAPIHasACost() async throws {
+        let store = try makeStore()
+        try await store.startSession(HistorySession(id: "s1", name: "shop", directory: "/w/shop", startedAt: t0))
+        for (id, billing, cost) in [("a", ClaudeBilling.api, 1.5), ("s", .subscription, 7), ("l", .local, 9)] {
+            try await store.saveAgent(HistoryAgent(
+                sessionID: "s1", agentSessionID: id, label: "Claude Code", name: nil, model: nil,
+                firstSeen: t0, lastSeen: t0 + 1, usage: TokenUsage(input: 1), costUSD: cost, requests: 1,
+                billing: billing))
+        }
+        try await store.endSession(id: "s1", at: t0 + 2, outputPath: nil)
+        #expect(try await store.sessions().first?.costUSD == 1.5)
+        let records = try await store.usage(from: .distantPast, to: .distantFuture)
+        #expect(records.compactMap(\.agent.costUSD) == [1.5])
+        #expect(records.count == 3)
+    }
 
     @Test func recordsAndReadsASession() async throws {
         let store = try makeStore()

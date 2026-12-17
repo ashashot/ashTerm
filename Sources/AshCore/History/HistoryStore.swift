@@ -352,7 +352,7 @@ public actor HistoryStore {
             SELECT s.id, s.name, s.directory, s.started_at, s.ended_at, s.git_branch, s.output_path,
                    s.cpu_peak, s.memory_peak, s.process_peak,
                    COALESCE((SELECT SUM(input + output + cache_read + cache_write_5m + cache_write_1h) FROM agents WHERE session_id = s.id), 0),
-                   COALESCE((SELECT SUM(cost) FROM agents WHERE session_id = s.id), 0),
+                   COALESCE((SELECT SUM(cost) FROM agents WHERE session_id = s.id AND billing = 'api'), 0),
                    (SELECT COUNT(*) FROM commands WHERE session_id = s.id),
                    (SELECT GROUP_CONCAT(DISTINCT label) FROM agents WHERE session_id = s.id)
             FROM sessions s \(filter)
@@ -433,14 +433,16 @@ public actor HistoryStore {
         """
 
     private static func agent(_ row: SQLiteConnection.Row) -> HistoryAgent {
-        HistoryAgent(
+        let billing = ClaudeBilling(rawValue: row.text(14) ?? "") ?? .api
+        return HistoryAgent(
             sessionID: row.text(0) ?? "", agentSessionID: row.text(1) ?? "", label: row.text(2) ?? "",
             name: row.text(3), model: row.text(4), firstSeen: row.date(5) ?? .distantPast,
             lastSeen: row.date(6) ?? .distantPast,
             usage: TokenUsage(input: row.int(7), output: row.int(8), cacheRead: row.int(9),
                               cacheWrite5m: row.int(10), cacheWrite1h: row.int(11)),
-            costUSD: row.optionalDouble(12), requests: row.int(13),
-            billing: ClaudeBilling(rawValue: row.text(14) ?? "") ?? .api
+            // Only the API sends a bill, whatever an older row holds.
+            costUSD: billing == .api ? row.optionalDouble(12) : nil, requests: row.int(13),
+            billing: billing
         )
     }
 }

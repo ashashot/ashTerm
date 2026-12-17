@@ -317,11 +317,11 @@ private struct MissionProject: Identifiable, Sendable {
     let name: String
     let tasks: [ProjectTask]
     let taskError: String?
-    let spend: Double
+    let spend: ProjectSpend
     let budget: Double?
     let status: String?
 
-    var overBudget: Bool { budget.map { $0 > 0 && spend >= $0 } ?? false }
+    var overBudget: Bool { budget.map { $0 > 0 && spend.apiUSD >= $0 } ?? false }
     var blocked: [ProjectTask] { tasks.filter { $0.status == .blocked } }
 
     /// Silence is a reason to check, never a reason to stop a process.
@@ -342,14 +342,14 @@ private struct MissionProject: Identifiable, Sendable {
         }
     }
 
-    init(node: ProjectNode, roster: Roster, records: [UsageRecord], since start: Date) {
+    init(node: ProjectNode, roster: Roster, history: ProjectSpend.History, since start: Date) {
         id = node.path
         name = node.name
         let state = ProjectState.load(project: node.path)
         budget = state.monthlyBudgetUSD
         status = state.note?.text
         let directories = [node.path] + roster.agents.map(\.directory)
-        spend = ProjectSpend.of(records, directories: directories, since: start).totalUSD
+        spend = history.spend(directories: directories, since: start)
         do {
             tasks = try ProjectTaskStore.load(project: node.path).map { $0.normalized(in: roster) }
             taskError = nil
@@ -411,7 +411,7 @@ private struct MissionControl: View {
                 }
                 .listStyle(.inset)
             }
-            Text("Monthly spend includes subscription usage estimated at API prices. Open a project to adjust its budget or pause agents.")
+            Text("Budgets count API cost only; subscription usage is shown in tokens. Open a project to adjust its budget or pause agents.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -423,7 +423,8 @@ private struct MissionControl: View {
                 let records = await store.agentUsage()
                 let start = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
                 let snapshot = await Task.detached(priority: .utility) {
-                    nodes.map { MissionProject(node: $0, roster: rooms[$0.path] ?? Roster(), records: records, since: start) }
+                    let history = ProjectSpend.History(records)
+                    return nodes.map { MissionProject(node: $0, roster: rooms[$0.path] ?? Roster(), history: history, since: start) }
                 }.value
                 guard !Task.isCancelled else { return }
                 projects = snapshot
@@ -451,8 +452,10 @@ private struct MissionProjectRow: View {
             HStack {
                 Text(project.name).font(.headline)
                 Spacer()
-                let limit = project.budget.map { " / " + Format.dollars($0) } ?? ""
-                Text(Format.dollars(project.spend) + limit)
+                let limit = project.budget.map { " / " + Format.dollars($0) + " API budget" } ?? ""
+                let used = SpendText.summary(apiUSD: project.spend.apiUSD, subscriptionTokens: project.spend.subscriptionTokens)
+                    ?? (project.spend.tokens > 0 ? Format.tokens(project.spend.tokens) + " tok" : "No usage reported")
+                Text(used + limit)
                     .monospacedDigit().foregroundStyle(project.overBudget ? Color.red : Color.primary)
                 Button("Open") {
                     store.sidebarSelection = project.id

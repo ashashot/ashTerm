@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New project and Launch agent sheets follow the 2.0 design: icon and title, labelled rows,
   switches, and Cancel with the primary action pinned at the bottom. The active session and
   a separate Git worktree can no longer be chosen together.
+- Closed sessions follow the 2.0 design: Output, Timeline and Reopen in the toolbar, a
+  timeline of symbol tiles, and a right column with resource peaks, each agent's tokens and
+  Resume conversation. Deleting a session from history now asks first.
 
 ### Fixed
 

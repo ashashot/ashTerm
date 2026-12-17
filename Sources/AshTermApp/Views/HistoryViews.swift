@@ -136,11 +136,33 @@ struct HistoryDetailView: View {
     let session: HistorySession
     @Environment(SessionStore.self) private var store
     @State private var details: HistoryDetails?
-    @State private var showsTimeline = false
+    @AppStorage("historyShowsTimeline") private var showsTimeline = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
+        Group {
+            if let details {
+                if showsTimeline {
+                    TimelineView(session: session, details: details)
+                } else if let output = details.output, !output.isEmpty {
+                    ReadOnlyTextView(text: output)
+                } else {
+                    ContentUnavailableView {
+                        Label("No saved output", systemImage: "doc.plaintext")
+                    } description: {
+                        Text("Output of this session was not saved. Saving can be turned on in Settings → History.")
+                    } actions: {
+                        Button("Show Timeline") { showsTimeline = true }
+                        SettingsLink { Text("Open Settings…") }
+                    }
+                }
+            } else {
+                ProgressView("Loading the session…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+        // The toolbar of docs/mockups/05-timeline.png: the two views in the middle, Reopen trailing.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
                 Picker("View", selection: $showsTimeline) {
                     Text("Output").tag(false)
                     Text("Timeline").tag(true)
@@ -148,35 +170,13 @@ struct HistoryDetailView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                Spacer(minLength: 0)
-                ResumeMenu(session: session, agents: details?.agents ?? [])
+            }
+            ToolbarItem { ResumeMenu(session: session, agents: details?.agents ?? []) }
+            ToolbarItem {
                 Button("Reopen", systemImage: "arrow.uturn.forward") { store.reopen(session) }
-                    .labelStyle(.titleAndIcon)
-                    .fixedSize()
+                    .labelStyle(.titleOnly)
                     .help("New session in \(Format.abbreviatePath(session.directory))")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minWidth: 0, maxWidth: .infinity)
-            Divider()
-            Group {
-                if let details {
-                    if showsTimeline {
-                        TimelineView(session: session, details: details)
-                    } else if let output = details.output, !output.isEmpty {
-                        ReadOnlyTextView(text: output)
-                    } else {
-                        ContentUnavailableView(
-                            "Output was not saved",
-                            systemImage: "doc.plaintext",
-                            description: Text("Saving output can be turned on in Settings.")
-                        )
-                    }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         }
         .task(id: session.id) {
             details = nil
@@ -201,11 +201,13 @@ private struct ResumeMenu: View {
                     }
                 }
             }
-            .fixedSize()
+            .help("Continue an agent conversation of this session in a new one")
         }
     }
 }
 
+/// What happened in the session, oldest first, as in docs/mockups/05-timeline.png: a symbol tile
+/// per event on a thread, title and detail, the time on the right.
 private struct TimelineView: View {
     let session: HistorySession
     let details: HistoryDetails
@@ -217,58 +219,108 @@ private struct TimelineView: View {
         let color: Color
         let title: String
         let detail: String?
+        var monospaced = false
     }
 
     var body: some View {
-        List(items) { item in
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Format.time(item.date))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, alignment: .leading)
-                Image(systemName: item.symbol)
-                    .foregroundStyle(item.color)
-                    .frame(width: 16)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
-                        .font(item.symbol == "chevron.right" ? .body.monospaced() : .body)
-                        .lineLimit(3)
-                        .textSelection(.enabled)
-                    if let detail = item.detail {
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
-                    }
+        let items = self.items
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                    Text(session.name)
+                        .font(.system(size: DesignTokens.TextSize.page, weight: .semibold))
+                        .lineLimit(1)
+                    Text(period)
+                        .font(.system(size: DesignTokens.TextSize.body))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.bottom, DesignTokens.Spacing.lg)
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    row(item, last: index == items.count - 1)
                 }
             }
-            .padding(.vertical, 1)
+            .padding(DesignTokens.Spacing.lg)
+            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .listStyle(.inset)
+    }
+
+    private func row(_ item: Item, last: Bool) -> some View {
+        HStack(alignment: .top, spacing: DesignTokens.Spacing.md) {
+            VStack(spacing: 0) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(item.color)
+                    .frame(width: 36, height: 36)
+                    .background(item.color.opacity(0.14), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                    .accessibilityHidden(true)
+                if !last {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(width: 1)
+                        .frame(minHeight: DesignTokens.Spacing.lg, maxHeight: .infinity)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(item.monospaced ? .system(size: DesignTokens.TextSize.body).monospaced()
+                                          : .system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+                if let detail = item.detail {
+                    Text(detail)
+                        .font(.system(size: DesignTokens.TextSize.body))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.top, DesignTokens.Spacing.xs)
+            .padding(.bottom, last ? 0 : DesignTokens.Spacing.md)
+            Spacer(minLength: DesignTokens.Spacing.sm)
+            Text(Format.time(item.date))
+                .font(.system(size: DesignTokens.TextSize.metadata).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.top, DesignTokens.Spacing.xs)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// `Today · 9:10 AM – 9:42 AM`.
+    private var period: String {
+        let day = Calendar.current.isDateInToday(session.startedAt) ? "Today"
+            : Calendar.current.isDateInYesterday(session.startedAt) ? "Yesterday"
+            : session.startedAt.formatted(date: .abbreviated, time: .omitted)
+        let start = session.startedAt.formatted(date: .omitted, time: .shortened)
+        guard let end = session.endedAt else { return "\(day) · \(start)" }
+        return "\(day) · \(start) – \(end.formatted(date: .omitted, time: .shortened))"
     }
 
     private var items: [Item] {
-        var items = [Item(id: "start", date: session.startedAt, symbol: "play.circle", color: .green,
-                          title: "Session opened", detail: Format.abbreviatePath(session.directory))]
+        var items = [Item(id: "start", date: session.startedAt, symbol: "apple.terminal", color: .accentColor,
+                          title: "Session started", detail: Format.abbreviatePath(session.directory))]
         for command in details.commands {
             var detail: [String] = []
-            if let code = command.exitCode { detail.append(code == 0 ? "succeeded" : "exit code \(code)") }
+            if let code = command.exitCode { detail.append(code == 0 ? "Succeeded" : "Exit code \(code)") }
             if let end = command.endedAt { detail.append(Format.duration(end.timeIntervalSince(command.startedAt))) }
             let failed = (command.exitCode ?? 0) != 0
             items.append(Item(id: "c\(command.id)", date: command.startedAt, symbol: "chevron.right",
-                              color: failed ? .red : .secondary, title: command.command,
-                              detail: detail.isEmpty ? nil : detail.joined(separator: " · ")))
+                              color: failed ? DesignTokens.danger : .accentColor, title: command.command,
+                              detail: detail.isEmpty ? nil : detail.joined(separator: " · "), monospaced: true))
         }
         for agent in details.agents {
-            items.append(Item(id: "a" + agent.agentSessionID, date: agent.firstSeen, symbol: "sparkles", color: .purple,
-                              title: agent.label + (agent.name.map { ": " + $0 } ?? ""),
-                              detail: "\(Format.tokens(agent.usage.total)) tokens"
-                                  + (agent.billing == .api ? " · ≈ \(Format.dollars(agent.costUSD))" : "")))
+            items.append(Item(id: "a" + agent.agentSessionID, date: agent.firstSeen, symbol: "sparkles", color: .accentColor,
+                              title: agent.label + " launched",
+                              detail: ([agent.name, agent.model, "\(Format.tokens(agent.usage.total)) tokens"]
+                                  + (agent.billing == .api ? ["≈ " + Format.dollars(agent.costUSD)] : []))
+                                  .compactMap(\.self).joined(separator: " · ")))
         }
         for (index, event) in details.events.enumerated() {
             let (symbol, color, title): (String, Color, String) = switch event.kind {
-            case "attention": ("bell.badge.fill", .orange, "A program asked for attention")
-            case "agent-finished": ("checkmark.circle", .purple, "The agent finished its turn")
-            case "git-branch": ("arrow.triangle.branch", .orange, "Git branch")
-            case "budget": ("dollarsign.circle", .red, "Session budget exceeded")
-            case "agent-tool": ("hammer", .purple, "Agent: " + (event.detail?.components(separatedBy: ":").first ?? "tool"))
+            case "attention": ("exclamationmark.circle.fill", DesignTokens.Status.attention, "A program asked for attention")
+            case "agent-finished": ("checkmark.circle", DesignTokens.Status.working, "The agent finished its turn")
+            case "git-branch": ("arrow.triangle.branch", .accentColor, "Git branch")
+            case "budget": ("dollarsign.circle", DesignTokens.danger, "Session budget exceeded")
+            case "agent-tool": ("hammer", .accentColor, "Agent: " + (event.detail?.components(separatedBy: ":").first ?? "tool"))
             default: ("circle", .secondary, event.kind)
             }
             let detail = event.kind == "agent-tool"
@@ -296,8 +348,9 @@ private struct ReadOnlyTextView: NSViewRepresentable {
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = false
-        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        textView.textContainerInset = NSSize(width: 8, height: 8)
+        textView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        // The terminal inset of 2.0: 16 pt on every side.
+        textView.textContainerInset = NSSize(width: 16, height: 16)
         scrollView.drawsBackground = true
         return scrollView
     }
@@ -317,97 +370,125 @@ private struct ReadOnlyTextView: NSViewRepresentable {
 
 // MARK: - Right column
 
+/// The right column of a closed session (docs/mockups/05-timeline.png): where and how long,
+/// resource peaks, each agent with its tokens and resume, and deletion at the bottom.
 struct HistoryInspector: View {
     let session: HistorySession
     @Environment(SessionStore.self) private var store
     @State private var details = HistoryDetails()
+    @State private var confirmingDelete = false
 
     var body: some View {
-        Form {
-            Section("Session") {
-                LabeledContent("Folder") {
-                    Button(Format.abbreviatePath(session.directory)) {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: session.directory)])
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
+                    DetailRow("Folder") {
+                        Button(URL(fileURLWithPath: session.directory).lastPathComponent) {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: session.directory)])
+                        }
+                        .buttonStyle(.link)
+                        .lineLimit(1)
+                        .help("\(Format.abbreviatePath(session.directory)) · Show in Finder")
                     }
-                    .buttonStyle(.link)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                }
-                if let branch = session.gitBranch { LabeledContent("Git", value: branch) }
-                LabeledContent("Started", value: Format.dateTime(session.startedAt))
-                if let end = session.endedAt {
-                    LabeledContent("Duration", value: Format.duration(end.timeIntervalSince(session.startedAt)))
-                }
-                LabeledContent("Commands", value: String(details.commands.count))
-            }
-            Section("Resource Peaks") {
-                LabeledContent("CPU", value: String(format: "%.0f%%", session.cpuPeak))
-                LabeledContent("Memory", value: Format.bytes(session.memoryPeak))
-                LabeledContent("Processes", value: String(session.processPeak))
-            }
-            if !details.agents.isEmpty {
-                Section {
+                    if let branch = session.gitBranch { DetailRow("Git") { Text(branch).lineLimit(1) } }
+                    DetailRow("Started") { Text(Format.dateTime(session.startedAt)) }
+                    if let end = session.endedAt {
+                        DetailRow("Duration") { Text(Format.duration(end.timeIntervalSince(session.startedAt))) }
+                    }
+                    DetailRow("Commands") { Text(String(details.commands.count)) }
+                    Divider()
+                    section("Resource peaks")
+                    DetailRow("CPU") { Text(String(format: "%.0f%%", session.cpuPeak)) }
+                    DetailRow("Memory") { Text(Format.bytes(session.memoryPeak)) }
+                    DetailRow("Processes") { Text(String(session.processPeak)) }
                     ForEach(details.agents, id: \.agentSessionID) { agent in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Label(agent.label, systemImage: "sparkles").foregroundStyle(.purple)
-                                Spacer()
-                                if agent.billing == .api {
-                                    Text("≈ " + Format.dollars(agent.costUSD)).fontWeight(.medium)
-                                } else {
-                                    Text("subscription").foregroundStyle(.secondary)
-                                }
-                            }
-                            if let name = agent.name { Text(name).font(.caption).foregroundStyle(.secondary) }
-                            Text("\(Format.tokens(agent.usage.total)) tokens · \(agent.requests) req. · \(agent.model ?? "?")")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        .contextMenu {
-                            Button("Resume Conversation") {
-                                store.reopen(session, command: "claude --resume \(agent.agentSessionID)")
-                            }
-                            Button("Copy Conversation ID") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(agent.agentSessionID, forType: .string)
-                            }
-                        }
+                        Divider()
+                        agentSection(agent)
                     }
-                } header: {
-                    Text("Agents")
-                } footer: {
-                    if details.agents.contains(where: { $0.billing == .api }) {
+                    if details.agents.count > 1, details.agents.contains(where: { $0.billing == .api }) {
                         Text("Total ≈ \(Format.dollars(session.costUSD)) at API prices")
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                            .foregroundStyle(.secondary)
                     }
-                }
-            }
-            if !details.processes.isEmpty {
-                Section("Processes · \(details.processes.count)") {
-                    ForEach(details.processes, id: \.identity) { process in
-                        HStack {
-                            Text(process.name).lineLimit(1).help(process.command)
-                            if !process.ports.isEmpty {
-                                Text(process.ports.map { ":" + String($0) }.joined(separator: " ")).foregroundStyle(.cyan)
+                    if !details.processes.isEmpty {
+                        Divider()
+                        section("Processes · \(details.processes.count)")
+                        ForEach(details.processes, id: \.identity) { process in
+                            HStack {
+                                Text(process.name).lineLimit(1).help(process.command)
+                                if !process.ports.isEmpty {
+                                    Text(process.ports.map { ":" + String($0) }.joined(separator: " ")).foregroundStyle(.cyan)
+                                }
+                                Spacer(minLength: DesignTokens.Spacing.xs)
+                                Text(String(format: "%.0f%%", process.cpuPeak)).foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                                Text(Format.bytes(process.memoryPeak)).foregroundStyle(.secondary)
+                                    .frame(width: 64, alignment: .trailing)
                             }
-                            Spacer(minLength: 8)
-                            Text(String(format: "%.0f%%", process.cpuPeak)).foregroundStyle(.secondary)
-                                .frame(width: 44, alignment: .trailing)
-                            Text(Format.bytes(process.memoryPeak)).foregroundStyle(.secondary)
-                                .frame(width: 64, alignment: .trailing)
+                            .font(.system(size: DesignTokens.TextSize.metadata))
                         }
-                        .font(.callout)
                     }
                 }
+                .padding(DesignTokens.Spacing.lg)
             }
-            Section {
-                Button("Delete from History", role: .destructive) { store.deleteHistory(session) }
+            Divider()
+            Button(role: .destructive) { confirmingDelete = true } label: {
+                HStack {
+                    Text("Delete from history…").foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "trash").foregroundStyle(DesignTokens.danger)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .font(.system(size: DesignTokens.TextSize.body))
+            .padding(.horizontal, DesignTokens.Spacing.lg)
+            .padding(.vertical, DesignTokens.Spacing.md)
+            .help("Delete this session with its commands and saved output")
         }
-        .formStyle(.grouped)
         .monospacedDigit()
+        .confirmationDialog("Delete “\(session.name)” from history?", isPresented: $confirmingDelete) {
+            Button("Delete", role: .destructive) { store.deleteHistory(session) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its commands, agent actions and saved output will be deleted. This cannot be undone.")
+        }
         .task(id: session.id) {
             details = await HistoryDetails.load(session, from: store.recorder.store)
+        }
+    }
+
+    private func section(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func agentSection(_ agent: HistoryAgent) -> some View {
+        section(agent.label)
+        if let name = agent.name {
+            Text(name).font(.system(size: DesignTokens.TextSize.metadata)).foregroundStyle(.secondary).lineLimit(2)
+        }
+        DetailRow("Tokens") { Text(agent.usage.total.formatted()) }
+        DetailRow("Requests") { Text(String(agent.requests)) }
+        if let model = agent.model { DetailRow("Model") { Text(model).lineLimit(1) } }
+        DetailRow(agent.billing == .api ? "At API prices" : "Billing") {
+            Text(agent.billing == .api ? "≈ " + Format.dollars(agent.costUSD) : "Subscription")
+        }
+        // Only Claude Code conversations can be resumed from here.
+        if agent.label == "Claude Code" {
+            Button {
+                store.reopen(session, command: "claude --resume \(agent.agentSessionID)")
+            } label: {
+                Text("Resume conversation").frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .contextMenu {
+                Button("Copy Conversation ID") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(agent.agentSessionID, forType: .string)
+                }
+            }
         }
     }
 }

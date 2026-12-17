@@ -42,7 +42,8 @@ struct MainView: View {
         .navigationTitle(windowTitle)
         .toolbar {
             // A project brings its own toolbar (docs/mockups/01-project.png).
-            if store.selectedProject == nil {
+            // History brings Output, Timeline and Reopen (docs/mockups/05-timeline.png).
+            if store.selectedProject == nil && store.selectedHistory == nil {
                 // One group as in docs/mockups/31-session.png: find, split, and the rest under More.
                 ToolbarItemGroup {
                     Button("Find", systemImage: "magnifyingglass") {
@@ -62,6 +63,8 @@ struct MainView: View {
                     .disabled(store.selected == nil)
                     MoreMenu(dock: $dock)
                 }
+            }
+            if store.selectedProject == nil {
                 ToolbarItem {
                     Button("Session Info", systemImage: dockedAtBottom ? "square.bottomhalf.filled" : "sidebar.trailing") {
                         store.isInspectorPresented.toggle()

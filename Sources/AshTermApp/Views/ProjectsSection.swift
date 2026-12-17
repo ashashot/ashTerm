@@ -75,21 +75,29 @@ private struct ProjectTreeRow: View {
             DisclosureGroup(isExpanded: $isExpanded) {
                 ForEach(node.children) { ProjectTreeRow(node: $0) }
             } label: {
-                Label {
-                    HStack {
-                        Text(node.name).lineLimit(1)
-                        Spacer()
-                        Text(String(node.projectCount)).foregroundStyle(.tertiary).monospacedDigit()
-                    }
-                } icon: {
-                    Image(systemName: "folder").foregroundStyle(.secondary)
+                // A folder of projects is a header, not a destination (SPEC-2.0-additions, Sidebar).
+                HStack {
+                    Text(node.name)
+                        .font(.system(size: DesignTokens.TextSize.metadata, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Text(String(node.projectCount))
+                        .font(.system(size: DesignTokens.TextSize.metadata))
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
+                        .help(Format.count(node.projectCount, "project", "projects"))
                 }
+                .selectionDisabled()
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(node.name), \(Format.count(node.projectCount, "project", "projects"))")
                 .contextMenu { groupMenu }
             }
         case .project(let markers):
             let room = store.rooms[node.path]
+            let working = room?.agents.contains { store.activity(of: $0) == .working } ?? false
             let label = ProjectLabel(node: node, markers: markers, isOpen: store.hasOpenSession(in: node.path),
-                                     roomCount: room?.agents.count ?? 0)
+                                     isWorking: working, roomCount: room?.agents.count ?? 0)
                 .help(ProjectLabel.help(node: node, markers: markers, roomCount: room?.agents.count ?? 0))
                 .contextMenu { projectMenu }
                 .tag(node.path)
@@ -256,12 +264,14 @@ private struct RoomAgentSidebarRow: View {
     }
 }
 
-/// One line per project, as in docs/mockups/31-session.png: folder, name and the open-session dot.
+/// One line per project, as in docs/mockups/31-session.png: folder, name and an activity glyph.
 /// Markers, last Claude use and the room size go to the help tag to keep the list calm.
 private struct ProjectLabel: View {
     let node: ProjectNode
     let markers: ProjectMarkers
     let isOpen: Bool
+    /// An agent of the project room is working right now.
+    var isWorking = false
     /// Agents living in the project room, 0 when there is no room.
     let roomCount: Int
 
@@ -275,8 +285,18 @@ private struct ProjectLabel: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 4)
-            if isOpen {
-                Circle().fill(Color.green).frame(width: 6, height: 6)
+            // A glyph, not a colour-only dot (SPEC-2.0-additions, Sidebar).
+            if isWorking {
+                Image(systemName: DesignTokens.StatusStyle.working.symbol)
+                    .font(.system(size: DesignTokens.TextSize.caption))
+                    .foregroundStyle(DesignTokens.Status.working)
+                    .help("Working")
+                    .accessibilityLabel("Working")
+            } else if isOpen {
+                Image(systemName: "apple.terminal")
+                    .font(.system(size: DesignTokens.TextSize.caption))
+                    .foregroundStyle(.secondary)
+                    .help("A session is open")
                     .accessibilityLabel("A session is open")
             }
         }

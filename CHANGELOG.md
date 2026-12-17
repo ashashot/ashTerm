@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The session's right column follows the 2.0 design: agent, running time and folder, resources
   with coloured sparklines, processes, open ports, Git with changed files, agents and their
   activity as titled sections instead of a grouped form.
+- Sidebar: folders of projects are quiet headers with their project count, a working project
+  shows the working glyph instead of a colour-only dot, and Limits remaining can be collapsed.
 
 ### Fixed
 

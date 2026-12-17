@@ -367,6 +367,7 @@ private struct SidebarLimits: View {
     @AppStorage(Preferences.showClaudeLimits) private var showClaude = true
     @AppStorage(Preferences.showCodexLimits) private var showCodex = true
     @AppStorage(Preferences.showGeminiLimits) private var showGemini = true
+    @AppStorage("sidebarLimitsExpanded") private var expanded = true
     @State private var claude: SidebarQuota?
     @State private var codex: SidebarQuota?
     @State private var gemini: SidebarQuota?
@@ -375,14 +376,30 @@ private struct SidebarLimits: View {
         if showClaude || showCodex || showGemini {
             VStack(alignment: .leading, spacing: 5) {
                 Divider()
-                Text("Limits remaining").fontWeight(.medium).foregroundStyle(.secondary)
-                if showClaude {
+                // Collapsible, as in docs/mockups/SPEC-2.0-additions.md (Sidebar).
+                Button {
+                    expanded.toggle()
+                } label: {
+                    HStack {
+                        Text("Limits remaining").fontWeight(.medium)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(expanded ? "Hide the limits" : "Show the limits")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                if expanded && showClaude {
                     QuotaRow(name: "Claude", quota: claude, hint: SidebarQuota.Hint.claude)
                 }
-                if showCodex {
+                if expanded && showCodex {
                     QuotaRow(name: "Codex", quota: codex, hint: SidebarQuota.Hint.codex)
                 }
-                if showGemini {
+                if expanded && showGemini {
                     QuotaRow(name: "Gemini", quota: gemini, hint: SidebarQuota.Hint.gemini)
                 }
             }

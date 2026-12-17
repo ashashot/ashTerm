@@ -135,6 +135,9 @@ struct SessionInspector: View {
             DetailRow("Agent") {
                 Text(label.title).lineLimit(1).help(detail).textSelection(.enabled)
             }
+        } else if let shell = summary.rows.first?.name {
+            // A plain shell, as in docs/mockups/40-new-session.png.
+            DetailRow("Shell") { Text(shell.trimmingCharacters(in: CharacterSet(charactersIn: "-"))) }
         }
         DetailRow("Running for") { Text(session.startedAt, style: .relative) }
         let directory = summary.workingDirectory ?? session.workingDirectory

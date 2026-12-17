@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and agent path with the agent's status.
 - The spending report follows the 2.0 design: stat cards, Cost by day with today highlighted,
   and tables with their own heading row; its window is called Spending report.
+- A sidebar search without matches offers Clear search; a plain shell shows its shell in the
+  session's right column.
 
 ### Fixed
 

@@ -25,7 +25,17 @@ struct ProjectsSection: View {
                     ProjectTreeRow(node: node)
                 }
                 if nodes.isEmpty {
-                    Text("Nothing found").foregroundStyle(.secondary)
+                    // docs/mockups/28-search.png, kept in the sidebar so the open session stays in view.
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                        Text("No matching projects").fontWeight(.medium)
+                        Text("Try a different name or clear your search.")
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                            .foregroundStyle(.secondary)
+                        Button("Clear search") { store.historySearch = "" }
+                            .buttonStyle(.link)
+                    }
+                    .padding(.vertical, DesignTokens.Spacing.xxs)
+                    .selectionDisabled()
                 }
             } header: {
                 let count = store.projects.reduce(0) { $0 + $1.projectCount }

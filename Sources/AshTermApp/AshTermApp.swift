@@ -24,6 +24,13 @@ struct AshTermApp: App {
         }
         .defaultSize(width: 760, height: 640)
 
+        Window("About ashTerm", id: AboutView.windowID) {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView()
                 .environment(store)
@@ -87,6 +94,9 @@ struct SessionCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About ashTerm") { openWindow(id: AboutView.windowID) }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Session") { store.newSessionFromCurrent() }
                 .keyboardShortcut("t")
@@ -147,5 +157,78 @@ struct SessionCommands: Commands {
             Button("Session Info") { store.isInspectorPresented.toggle() }
                 .keyboardShortcut("i")
         }
+    }
+}
+
+private struct AboutView: View {
+    static let windowID = "about"
+
+    private static let profile = URL(string: "https://github.com/ashashot")!
+    private static let repository = URL(string: "https://github.com/ashashot/ashTerm")!
+    /// Only an address the owner has confirmed goes here; until then Donate explains there is none.
+    private static let donation: URL? = nil
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var showsDonationNote = false
+
+    /// `swift run` has no bundle to read the version from.
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        guard let version = info?["CFBundleShortVersionString"] as? String,
+              let build = info?["CFBundleVersion"] as? String else { return "Development build" }
+        return "Version \(version) (\(build))"
+    }
+
+    var body: some View {
+        VStack(spacing: DesignTokens.Spacing.sm) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 96, height: 96)
+                .accessibilityHidden(true)
+            VStack(spacing: DesignTokens.Spacing.xxs) {
+                Text("ashTerm")
+                    .font(.title.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(version)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Text("A native macOS terminal for working with teams of AI coding agents.")
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Created and maintained by Ashot Mirzoian")
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: DesignTokens.Spacing.md) {
+                Link("Author on GitHub", destination: Self.profile)
+                    .help(Self.profile.absoluteString)
+                Link("Source Code", destination: Self.repository)
+                    .help(Self.repository.absoluteString)
+            }
+            Divider()
+            Button("Donate", systemImage: "heart") {
+                if let donation = Self.donation {
+                    openURL(donation)
+                } else {
+                    showsDonationNote = true
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .help(Self.donation?.absoluteString ?? "How to support ashTerm")
+            .popover(isPresented: $showsDonationNote) {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    Text("Direct donations are not set up yet. To ask about supporting ashTerm, contact the author on GitHub.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Link("Author on GitHub", destination: Self.profile)
+                        .help(Self.profile.absoluteString)
+                }
+                .padding(DesignTokens.Spacing.md)
+                .frame(width: 280)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(DesignTokens.Spacing.lg)
+        .frame(width: 360)
+        .onExitCommand { dismiss() }
     }
 }

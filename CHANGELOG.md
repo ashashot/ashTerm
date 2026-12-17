@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session's right column.
 - When the local model server does not answer, the model field shows Couldn’t load models with
   the reason and Try again, keeping the form as it is.
+- With no projects and nothing open, the window offers Start your first project with New
+  session and New project.
 
 ### Fixed
 

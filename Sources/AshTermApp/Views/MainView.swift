@@ -176,6 +176,21 @@ struct MainView: View {
                     .id(project)
             } else if let past = store.selectedHistory {
                 HistoryDetailView(session: past)
+            } else if store.projects.isEmpty {
+                // docs/mockups/23-empty.png: no projects and nothing open.
+                ContentUnavailableView {
+                    Label("Start your first project", systemImage: "folder.badge.plus")
+                } description: {
+                    Text("Create a project or open a shell to get started.")
+                } actions: {
+                    HStack(spacing: DesignTokens.Spacing.sm) {
+                        Button("New session") { store.newSession() }
+                        Button("New project") { store.presentedSheet = .newProject }
+                            .keyboardShortcut(.defaultAction)
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .controlSize(.large)
+                }
             } else {
                 // docs/mockups/32-no-sessions.png
                 ContentUnavailableView {
@@ -210,7 +225,8 @@ struct MainView: View {
             return label.detail == nil ? session.terminalTitle ?? label.title : label.title
         }
         return store.selectedHistory?.name
-            ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Sessions"
+            ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent }
+            ?? (store.projects.isEmpty ? "Projects" : "Sessions")
     }
 
     private var alertTitle: String {

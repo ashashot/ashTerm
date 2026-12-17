@@ -1024,7 +1024,13 @@ private struct ProjectTasksView: View {
     init(projectPath: String) {
         self.projectPath = projectPath
         _usageData = AppStorage(AgentUsageLedger.key(projectPath))
+        _archiveDays = AppStorage(wrappedValue: ProjectTask.defaultArchiveDays, ProjectTask.archiveDaysKey(projectPath))
     }
+    /// 0 never archives.
+    @AppStorage private var archiveDays: Int
+    @State private var showsArchive = false
+    /// Moves on while the list is open, so tasks reach the archive without a reload.
+    @State private var now = Date()
     @State private var loadError: String?
     @State private var editing: TaskDraft?
     @State private var isolatedTask: ProjectTask?
@@ -1040,9 +1046,13 @@ private struct ProjectTasksView: View {
         }
     }
 
-    /// `5 tasks · 2 in progress · 1 blocked`.
+    private func isArchived(_ task: ProjectTask) -> Bool {
+        task.isArchived(afterDays: archiveDays, at: now)
+    }
+
+    /// `5 tasks · 2 in progress · 1 blocked`, the archive aside.
     private var counts: String {
-        var parts = [Format.count(tasks.count, "task", "tasks")]
+        var parts = [Format.count(tasks.filter { !isArchived($0) }.count, "task", "tasks")]
         let running = tasks.filter { $0.status == .inProgress }.count
         let blocked = tasks.filter { $0.status == .blocked }.count
         if running > 0 { parts.append("\(running) in progress") }
@@ -1075,14 +1085,22 @@ private struct ProjectTasksView: View {
                 } else {
                     let ordered = sorted
                     let open = ordered.filter { $0.status != .done }
-                    let done = ordered.filter { $0.status == .done }
+                    let done = ordered.filter { $0.status == .done && !isArchived($0) }
                     if !open.isEmpty { taskCard("Open", open, ledger) }
                     if !done.isEmpty { taskCard("Done", done, ledger) }
                 }
+                // Outside the branch above: a new project can set the age before its first task.
+                archiveCard(sorted.filter(isArchived), ledger)
             }
             .padding(DesignTokens.Spacing.lg)
         }
         .task(id: store.taskRevision) { reload() }
+        .task {
+            while !Task.isCancelled {
+                now = Date()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .sheet(item: $isolatedTask) { task in
             NavigationStack {
                 AddAgentSheet(projectPath: projectPath, roomID: task.roomID ?? roster.rooms.first?.id ?? Room.mainID,
@@ -1127,14 +1145,87 @@ private struct ProjectTasksView: View {
                 .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, DesignTokens.Spacing.sm)
-            ForEach(list) { task in
-                Divider()
-                TaskRow(task: task, roster: roster, project: projectPath, usage: ledger.rows(taskID: task.id),
-                        action: rowAction(for: task), menu: { actions(for: task) })
-                    .padding(.vertical, DesignTokens.Spacing.sm)
-                    .contentShape(Rectangle())
-                    .onTapGesture { editing = TaskDraft(task: task, creating: false) }
-                    .contextMenu { actions(for: task) }
+            taskRows(list, ledger)
+        }
+        .padding(DesignTokens.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dashboardCardBackground()
+    }
+
+    private func taskRows(_ list: [ProjectTask], _ ledger: AgentUsageLedger) -> some View {
+        ForEach(list) { task in
+            Divider()
+            TaskRow(task: task, roster: roster, project: projectPath, usage: ledger.rows(taskID: task.id),
+                    action: rowAction(for: task), menu: { actions(for: task) })
+                .padding(.vertical, DesignTokens.Spacing.sm)
+                .contentShape(Rectangle())
+                .onTapGesture { editing = TaskDraft(task: task, creating: false) }
+                .contextMenu { actions(for: task) }
+        }
+    }
+
+    private func archiveTitle(_ count: Int) -> some View {
+        Button {
+            showsArchive.toggle()
+        } label: {
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                Image(systemName: showsArchive ? "chevron.down" : "chevron.right")
+                Text("Archive · \(count)")
+                    .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsArchive ? "Expanded" : "Collapsed")
+    }
+
+    private var archiveSetting: some View {
+        HStack(spacing: DesignTokens.Spacing.xs) {
+            Toggle("Archive done tasks", isOn: Binding(
+                get: { archiveDays > 0 },
+                set: { archiveDays = $0 ? ProjectTask.defaultArchiveDays : 0 }))
+                .toggleStyle(.checkbox)
+                .help("Archived tasks are only folded away, never deleted. Turn this off to return them to Done.")
+            if archiveDays > 0 {
+                let days = Binding(get: { archiveDays }, set: {
+                    archiveDays = min(max($0, ProjectTask.archiveDaysRange.lowerBound), ProjectTask.archiveDaysRange.upperBound)
+                })
+                Text("after")
+                TextField("Days", value: days, format: .number)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 48)
+                Stepper("Days", value: days, in: ProjectTask.archiveDaysRange)
+                    .labelsHidden()
+                Text(archiveDays == 1 ? "day" : "days")
+            }
+        }
+        .fixedSize()
+    }
+
+    /// Done tasks past the project's age, folded away; the setting stays reachable when empty.
+    private func archiveCard(_ list: [ProjectTask], _ ledger: AgentUsageLedger) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // A narrow window puts the setting under the title.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DesignTokens.Spacing.sm) {
+                    archiveTitle(list.count)
+                    Spacer(minLength: DesignTokens.Spacing.sm)
+                    archiveSetting
+                }
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    archiveTitle(list.count)
+                    archiveSetting
+                }
+            }
+            if showsArchive {
+                if list.isEmpty {
+                    Text(archiveDays > 0 ? "No archived tasks." : "Archiving is off.")
+                        .foregroundStyle(.secondary)
+                        .padding(.top, DesignTokens.Spacing.sm)
+                } else {
+                    taskRows(list, ledger).padding(.top, DesignTokens.Spacing.xxs)
+                }
             }
         }
         .padding(DesignTokens.Spacing.md)
@@ -1204,7 +1295,7 @@ private struct ProjectTasksView: View {
     private func copyBrief() {
         let brief = ProjectHandoff.brief(name: URL(fileURLWithPath: projectPath).lastPathComponent,
                                          status: ProjectState.load(project: projectPath).note?.text,
-                                         tasks: tasks, roster: roster)
+                                         tasks: tasks.filter { !isArchived($0) }, roster: roster)
         NSPasteboard.general.clearContents()
         if !NSPasteboard.general.setString([brief, ProjectMemory.context(project: projectPath)].filter { !$0.isEmpty }.joined(separator: "\n\n"), forType: .string) {
             loadError = "Could not copy the project brief."
@@ -1214,6 +1305,7 @@ private struct ProjectTasksView: View {
     private func reload() {
         do {
             tasks = try store.projectTasks(projectPath)
+            now = Date()
             loadError = nil
         } catch {
             loadError = "Could not load tasks: \(error.localizedDescription)"

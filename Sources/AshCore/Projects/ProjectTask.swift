@@ -23,6 +23,22 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     public var title: String
     public var description: String
     public var result: String?
+    /// When the task was closed, set by the store. Missing in tasks closed by earlier versions.
+    public fileprivate(set) var completedAt: Date?
+
+    /// How long a done task stays in the list unless the project says otherwise.
+    public static let defaultArchiveDays = 30
+    public static let archiveDaysRange = 1...365
+
+    /// The project's setting in UserDefaults; 0 never archives.
+    public static func archiveDaysKey(_ project: String) -> String { "taskArchiveDays:" + project }
+
+    /// Whether the task has been done for `days` or longer. Computed only: nothing is moved or removed.
+    public func isArchived(afterDays days: Int, at now: Date) -> Bool {
+        guard status == .done, days > 0 else { return false }
+        let days = min(days, Self.archiveDaysRange.upperBound)
+        return now.timeIntervalSince(completedAt ?? updatedAt) >= Double(days) * 86_400
+    }
 
     public struct Revision: Codable, Equatable, Sendable {
         public let previousResult: String?
@@ -39,6 +55,7 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
         var next = self
         next.revisions = (revisions ?? []) + [Revision(previousResult: result, request: request)]
         next.result = nil
+        next.completedAt = nil
         next.status = .todo
         return next
     }
@@ -177,6 +194,7 @@ public enum ProjectTaskStore {
                     try validate(&task, roster: roster)
                 }
                 task.updatedAt = Date()
+                task.completedAt = task.status == .done ? task.updatedAt : nil
                 tasks.append(task)
             } else {
                 guard let index else { throw ProjectTaskError.notFound(task.id) }
@@ -198,6 +216,10 @@ public enum ProjectTaskStore {
                 try validate(&task, roster: roster)
                 task = ProjectTask(keeping: task, createdAt: old.createdAt)
                 task.updatedAt = Date()
+                // Editing a done task keeps the day it was closed; an older one gets it from
+                // its last change before this edit.
+                task.completedAt = task.status != .done ? nil
+                    : old.status == .done ? old.completedAt ?? old.updatedAt : task.updatedAt
                 tasks[index] = task
                 if old.status != .done, task.status == .done, isEnabled(autoReviewKey, project: project),
                    let review = review(of: task, roster: roster, caller: caller, tasks: tasks) {
@@ -422,6 +444,7 @@ private extension ProjectTask {
         title = task.title
         description = task.description
         result = task.result
+        completedAt = task.completedAt
         revisions = task.revisions
         roomID = task.roomID
         agentID = task.agentID

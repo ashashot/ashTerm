@@ -2,7 +2,7 @@ import AppKit
 import AshCore
 import SwiftUI
 
-/// ⌘⇧A: pick an agent preset and a folder, start it.
+/// ⌘⇧A: pick an agent preset and a folder, start it (docs/mockups/09-launch.png).
 struct AgentLaunchSheet: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -17,46 +17,52 @@ struct AgentLaunchSheet: View {
     private var preset: AgentPreset { AgentCatalog.preset(id: presetID) ?? AgentCatalog.defaultPreset }
 
     var body: some View {
-        Form {
-            AgentPicker(title: "Agent", selection: $presetID)
+        SheetScaffold(title: "Launch agent", icon: "apple.terminal", primaryTitle: "Launch",
+                      primaryDisabled: directory.isEmpty || (useWorktree && branch.trimmingCharacters(in: .whitespaces).isEmpty),
+                      primary: launch) {
+            SheetRow("Agent") {
+                AgentPicker(title: "Agent", selection: $presetID).labelsHidden()
+            }
             AgentPresetOptions(preset: preset)
-            DirectoryField(title: "Folder", path: $directory)
             if !RecentProjects.all.isEmpty {
-                Picker("Recent", selection: $directory) {
-                    ForEach(RecentProjects.all, id: \.self) { path in
-                        Text(Format.abbreviatePath(path)).tag(path)
+                SheetRow("Recent folders") {
+                    Picker("Recent folders", selection: Binding(
+                        get: { RecentProjects.all.contains(directory) ? directory : "" },
+                        set: { if !$0.isEmpty { directory = $0 } }
+                    )) {
+                        Text("Other folder").tag("")
+                        Divider()
+                        ForEach(RecentProjects.all, id: \.self) { path in
+                            Text(URL(fileURLWithPath: path).lastPathComponent).tag(path)
+                        }
                     }
+                    .labelsHidden()
                 }
             }
+            SheetRow("Directory") { DirectoryField(title: "Directory", path: $directory).labelsHidden() }
             if preset.acceptsPrompt {
-                TextField("First task (optional)", text: $prompt, axis: .vertical)
-                    .lineLimit(3...6)
+                SheetRow("First task") {
+                    TextField("First task", text: $prompt, prompt: Text("Optional"), axis: .vertical)
+                        .labelsHidden()
+                        .lineLimit(1...6)
+                }
             }
-            Toggle("In the active session", isOn: $inCurrentSession)
+            Divider()
+            SheetToggle("In the active session", isOn: $inCurrentSession,
+                        help: store.canRunInActiveSession ? "The command will be typed into the active session"
+                            : "Something is running in the active session: the agent will open in a new one")
                 .disabled(!store.canRunInActiveSession || useWorktree)
-                .help(store.canRunInActiveSession ? "The command will be typed into the active session"
-                      : "Something is running in the active session: the agent will open in a new one")
-            Toggle("In a separate git worktree", isOn: $useWorktree)
-                .help("A new branch and folder next to the repository: agents do not get in your way or each other's.")
+            SheetToggle("Use a separate Git worktree", isOn: $useWorktree,
+                        help: "A new branch and folder next to the repository: agents do not get in your way or each other's.")
+                .disabled(inCurrentSession)
             if useWorktree {
-                TextField("Branch", text: $branch)
-                Text("Folder: \(Format.abbreviatePath(directory))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                SheetRow("Branch") {
+                    TextField("Branch", text: $branch).labelsHidden()
+                }
+                SheetNote(Format.abbreviatePath(directory) + "-"
+                          + GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))
             }
-            if let error {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 520)
-        .navigationTitle("Launch Agent")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Launch") { launch() }
-                .disabled(directory.isEmpty)
-            }
+            if let error { SheetError(error) }
         }
         .onAppear {
             directory = store.currentDirectory
@@ -64,6 +70,8 @@ struct AgentLaunchSheet: View {
             if let id = store.launchPresetID { presetID = id }
             store.launchPresetID = nil
         }
+        // The two places are mutually exclusive (docs/mockups/SPEC-2.0.md).
+        .onChange(of: useWorktree) { if useWorktree { inCurrentSession = false } }
     }
 
     private func launch() {
@@ -81,7 +89,7 @@ struct AgentLaunchSheet: View {
     }
 }
 
-/// ⌘⇧N: create a project folder and start an agent in it.
+/// ⌘⇧N: create a project folder and start an agent in it (docs/mockups/08-new-project.png).
 struct NewProjectSheet: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -90,52 +98,52 @@ struct NewProjectSheet: View {
     )
     @AppStorage(Preferences.newProjectPresetID) private var presetID = AgentCatalog.defaultPreset.id
     @State private var error: String?
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
-        Form {
-            Section {
+        SheetScaffold(title: "New project", icon: "folder.badge.plus", primaryTitle: "Create",
+                      primaryDisabled: request.name.trimmingCharacters(in: .whitespaces).isEmpty,
+                      primary: create) {
+            SheetRow("Name") {
                 TextField("Name", text: $request.name, prompt: Text("my-app"))
-                    .onAppear {
-                        if let parent = store.newProjectParent { request.parentDirectory = parent }
-                        store.newProjectParent = nil
-                    }
-                DirectoryField(title: "Create in", path: $request.parentDirectory)
-                if !request.name.isEmpty {
-                    LabeledContent("Folder", value: Format.abbreviatePath(request.directory))
-                        .foregroundStyle(.secondary)
-                }
+                    .labelsHidden()
+                    .focused($nameFocused)
             }
-            Section("Starter") {
+            SheetRow("Create in") { DirectoryField(title: "Create in", path: $request.parentDirectory).labelsHidden() }
+            if !request.name.isEmpty {
+                SheetNote(Format.abbreviatePath(request.directory))
+            }
+            Divider()
+            SheetRow("Template") {
                 Picker("Template", selection: $request.template) {
                     ForEach(ProjectTemplate.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("git init and .gitignore", isOn: $request.initializeGit)
-                Toggle("README.md", isOn: $request.createReadme)
+                .labelsHidden()
             }
-            Section("Agent") {
-                AgentPicker(title: "Launch", selection: $presetID, allowsNone: true, startingWithPrompt: true)
-                if let preset = AgentCatalog.preset(id: presetID) {
-                    AgentPresetOptions(preset: preset)
-                }
-                if !presetID.isEmpty {
-                    TextField("First task (optional)", text: $request.prompt,
+            SheetToggle("Initialize Git and add .gitignore", isOn: $request.initializeGit)
+            SheetToggle("Create README.md", isOn: $request.createReadme)
+            Divider()
+            SheetRow("Agent") {
+                AgentPicker(title: "Agent", selection: $presetID, allowsNone: true, startingWithPrompt: true)
+                    .labelsHidden()
+            }
+            if let preset = AgentCatalog.preset(id: presetID) {
+                AgentPresetOptions(preset: preset)
+            }
+            if !presetID.isEmpty {
+                SheetRow("First task") {
+                    TextField("First task", text: $request.prompt,
                               prompt: Text("For example: build a CLI that…"), axis: .vertical)
-                        .lineLimit(3...8)
+                        .labelsHidden()
+                        .lineLimit(1...8)
                 }
             }
-            if let error {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            }
+            if let error { SheetError(error) }
         }
-        .formStyle(.grouped)
-        .frame(width: 540)
-        .navigationTitle("New Project")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Create") { create() }
-                    .disabled(request.name.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
+        .onAppear {
+            if let parent = store.newProjectParent { request.parentDirectory = parent }
+            store.newProjectParent = nil
+            nameFocused = true
         }
     }
 
@@ -147,6 +155,132 @@ struct NewProjectSheet: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+// MARK: - Sheet layout of 2.0
+
+/// A 2.0 sheet (docs/mockups/08–12): icon tile and title, the fields in a scrolling body, and
+/// Cancel with the primary action pinned at the bottom. Escape cancels, Return runs the primary.
+struct SheetScaffold<Content: View>: View {
+    let title: String
+    let icon: String
+    let primaryTitle: String
+    var primaryDisabled = false
+    var primaryRole: ButtonRole?
+    let primary: () -> Void
+    @ViewBuilder var content: Content
+    @Environment(\.dismiss) private var dismiss
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 40, height: 40)
+                    .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+            }
+            .padding(DesignTokens.Spacing.lg)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) { content }
+                    .padding(DesignTokens.Spacing.lg)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            }
+            .frame(height: min(max(contentHeight, 120), 560))
+            Divider()
+            HStack(spacing: DesignTokens.Spacing.sm) {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(primaryTitle, role: primaryRole, action: primary)
+                    .keyboardShortcut(primaryRole == .destructive ? nil : .defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(primaryDisabled)
+            }
+            .controlSize(.large)
+            .padding(.horizontal, DesignTokens.Spacing.lg)
+            .padding(.vertical, DesignTokens.Spacing.md)
+        }
+        .font(.system(size: DesignTokens.TextSize.body))
+        .frame(width: 560)
+    }
+}
+
+/// A label on the left and its field on the right.
+struct SheetRow<Field: View>: View {
+    let label: String
+    @ViewBuilder var field: Field
+
+    init(_ label: String, @ViewBuilder field: () -> Field) {
+        self.label = label
+        self.field = field()
+    }
+
+    var body: some View {
+        // The sheet has a fixed width, so the label column always fits; long values truncate.
+        HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.md) {
+            Text(label).frame(width: 150, alignment: .leading)
+            field.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .controlSize(.large)
+    }
+}
+
+/// A switch with its label on the left, as in the 2.0 sheets.
+struct SheetToggle: View {
+    let label: String
+    @Binding var isOn: Bool
+    var help: String?
+
+    init(_ label: String, isOn: Binding<Bool>, help: String? = nil) {
+        self.label = label
+        _isOn = isOn
+        self.help = help
+    }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(label).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .help(help ?? label)
+    }
+}
+
+/// Secondary text under the field column: the resulting path and similar.
+struct SheetNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: DesignTokens.TextSize.metadata))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(text)
+            .padding(.leading, 150 + DesignTokens.Spacing.md)
+    }
+}
+
+/// A warning symbol and the reason, wrapping, next to the form; the user's input stays.
+struct SheetError: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(DesignTokens.danger)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
     }
 }
 
@@ -282,13 +416,18 @@ struct DirectoryField: View {
 
     var body: some View {
         LabeledContent(title) {
-            HStack {
-                Text(Format.abbreviatePath(path))
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .foregroundStyle(.secondary)
-                Button("Choose…") { choose() }
+            Button(action: choose) {
+                HStack {
+                    Text(Format.abbreviatePath(path))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: DesignTokens.Spacing.xs)
+                    Image(systemName: "folder").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
+            .help("\(path) · Choose another folder")
+            .accessibilityLabel("\(title): \(path). Choose…")
         }
     }
 

@@ -113,6 +113,16 @@ struct MainView: View {
             if let selection = UserDefaults.standard.string(forKey: "DebugSelect") {
                 store.sidebarSelection = selection
             }
+            // `-DebugSheet launchAgent|newProject|addAgent|roomTask:<agent id>` opens a sheet at launch.
+            if let sheet = UserDefaults.standard.string(forKey: "DebugSheet") {
+                let project = store.selectedProject ?? store.currentDirectory
+                store.presentedSheet = switch sheet {
+                case "newProject": .newProject
+                case "addAgent": .addAgent(project)
+                case let id where id.hasPrefix("roomTask:"): .roomTask(project, String(id.dropFirst("roomTask:".count)))
+                default: .launchAgent
+                }
+            }
             #endif
         }
         .sheet(isPresented: $showOnboarding) {

@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every other action under its overflow menu.
 - The project chat follows the 2.0 design: day separators, agents' letters with their role,
   recipient, room and time, your own letters as cards, and a composer card with the recipient.
+- New project and Launch agent sheets follow the 2.0 design: icon and title, labelled rows,
+  switches, and Cancel with the primary action pinned at the bottom. The active session and
+  a separate Git worktree can no longer be chosen together.
 
 ### Fixed
 

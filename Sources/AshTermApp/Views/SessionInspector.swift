@@ -14,193 +14,207 @@ struct SessionInspector: View {
     @State private var showActions = false
     @State private var showChanges = false
 
+    @State private var showAllProcesses = false
+
+    /// Sections of docs/mockups/31-session.png and 04-inspector.png, from the header down:
+    /// the session, resources, processes, ports, Git, agents and their activity.
     var body: some View {
         let summary = session.summary
-        Form {
-            Section {
+        let agents = agentsForDisplay(summary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
                 InspectorHeader(session: session, roomAgent: roomAgent)
-            }
-            Section("Session") {
-                let label = store.label(for: session)
-                if let detail = label.detail {
-                    LabeledContent("Agent") {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(label.title).fontWeight(.medium)
-                            Text(detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-                    }
-                }
-                LabeledContent("Directory") {
-                    Button(Format.abbreviatePath(summary.workingDirectory ?? session.workingDirectory)) {
-                        revealInFinder(summary.workingDirectory ?? session.workingDirectory)
-                    }
-                    .buttonStyle(.link)
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                }
-                if let git = summary.git {
-                    LabeledContent("Git") {
-                        Text(Format.git(git))
-                            .foregroundStyle(git.isDirty ? Color.orange : Color.primary)
-                    }
-                }
-                LabeledContent("Running for") {
-                    Text(session.startedAt, style: .relative)
-                }
-            }
+                sessionRows(summary)
+                Divider()
 
-            Section("Resources") {
+                InspectorSectionTitle("Resources")
                 ResourceRow(
                     title: "CPU",
                     value: String(format: "%.1f%%", summary.cpuPercent),
-                    peak: session.history.map(\.cpuPercent).max().map { String(format: "peak %.0f%%", $0) },
+                    peak: session.history.map(\.cpuPercent).max().map { String(format: "Peak %.0f%%", $0) },
                     values: session.history.map(\.cpuPercent),
-                    floor: 100
+                    floor: 100,
+                    tint: .cyan
                 )
                 ResourceRow(
                     title: "Memory",
                     value: Format.bytes(summary.footprintBytes),
-                    peak: session.history.map(\.footprintBytes).max().map { "peak " + Format.bytes($0) },
+                    peak: session.history.map(\.footprintBytes).max().map { "Peak " + Format.bytes($0) },
                     values: session.history.map { Double($0.footprintBytes) },
-                    floor: 64 * 1024 * 1024
+                    floor: 64 * 1024 * 1024,
+                    tint: Color(nsColor: .systemPurple)
                 )
-                if !summary.ports.isEmpty {
-                    let owners = InspectorDigest.portOwners(summary.rows.map(InspectorDigest.Item.init))
-                    LabeledContent("Ports") {
-                        // A menu, not a row of links: owners would not fit a narrow inspector.
-                        Menu(summary.ports.count == 1 ? "1 port" : "\(summary.ports.count) ports") {
-                            ForEach(summary.ports, id: \.self) { port in
-                                Button(":" + String(port) + (owners[port].map { " · " + $0 } ?? "")) {
-                                    NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!)
-                                }
-                            }
-                        }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                        .help("Open a port in the browser")
-                    }
-                }
-            }
-
-            let topApps = InspectorDigest.topGroups(summary.rows.map(InspectorDigest.Item.init))
-            if !topApps.isEmpty {
-                Section {
+                let topApps = InspectorDigest.topGroups(summary.rows.map(InspectorDigest.Item.init))
+                if topApps.count > 1 {
+                    Text("Top apps").font(.system(size: DesignTokens.TextSize.metadata)).foregroundStyle(.secondary)
                     ForEach(topApps, id: \.name) { group in
-                        LabeledContent {
+                        DetailRow(group.count == 1 ? group.name : "\(group.name) × \(group.count)") {
                             Text("\(String(format: "%.0f%%", group.cpu)) · \(Format.bytes(group.bytes))")
-                                .foregroundStyle(.secondary)
-                        } label: {
-                            Text(group.name).lineLimit(1).truncationMode(.middle)
-                            Text(group.count == 1 ? "1 process" : "\(group.count) processes")
-                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                } header: {
-                    Text("Top Apps")
                 }
-            }
+                Divider()
 
-            if !session.agentHistory.isEmpty || !summary.agents.isEmpty {
-                Section {
+                processes(summary)
+                Divider()
+
+                ports(summary)
+
+                if let git = summary.git {
+                    Divider()
+                    gitSection(git)
+                }
+
+                if !session.agentHistory.isEmpty || !summary.agents.isEmpty {
+                    Divider()
+                    InspectorSectionTitle("Agents")
                     if let attention = session.attention {
-                        Label(attention.message ?? "A program is waiting for your answer", systemImage: "bell.badge.fill")
-                            .foregroundStyle(.orange)
+                        Label(attention.message ?? "A program is waiting for your answer", systemImage: "exclamationmark.circle.fill")
+                            .foregroundStyle(DesignTokens.Status.attention)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach(agentsForDisplay(summary)) { agent in
+                    ForEach(agents) { agent in
                         AgentCard(agent: agent, isRunning: summary.agentInfos.contains { $0.id == agent.id })
                     }
                     // Agents we could not read (another vendor, or no session file yet).
                     ForEach(summary.agents.filter { $0.agent == nil }) { row in
-                        LabeledContent(row.title, value: Format.usage(row))
+                        DetailRow(row.title) { Text(Format.usage(row)) }
                     }
-                } header: {
-                    Text("Agents")
-                } footer: {
                     if session.agentHistory.count > 1 {
                         Text(sessionTotal)
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                            .foregroundStyle(.secondary)
                     }
                 }
-            }
 
-            let actions = agentsForDisplay(summary).flatMap(\.actions).sorted { $0.startedAt > $1.startedAt }
-            if !actions.isEmpty {
-                Section {
-                    DisclosureGroup("Show latest", isExpanded: $showActions) {
-                        ForEach(actions.prefix(15)) { action in
-                            AgentActionRow(action: action)
-                        }
+                let actions = agents.flatMap(\.actions).sorted { $0.startedAt > $1.startedAt }
+                if !actions.isEmpty {
+                    Divider()
+                    InspectorSectionTitle("Agent activity",
+                                          trailing: String(agents.reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) }))
+                    ForEach(actions.prefix(showActions ? 15 : 5)) { action in
+                        AgentActionRow(action: action)
                     }
-                } header: {
-                    Text("Agent Actions · \(agentsForDisplay(summary).reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) })")
-                } footer: {
-                    Text(toolBreakdown(agentsForDisplay(summary)))
+                    if actions.count > 5 {
+                        Button(showActions ? "Show less" : "Show more") { showActions.toggle() }.buttonStyle(.link)
+                    }
+                    Text(toolBreakdown(agents))
+                        .font(.system(size: DesignTokens.TextSize.caption))
+                        .foregroundStyle(.secondary)
                 }
-            }
 
-            let finished = session.spawned.filter { $0.exitedAt != nil }.reversed().prefix(12)
-            if !finished.isEmpty {
-                Section {
-                    DisclosureGroup("Recently Finished · \(finished.count)", isExpanded: $showFinished) {
+                let finished = session.spawned.filter { $0.exitedAt != nil }.reversed().prefix(12)
+                if !finished.isEmpty {
+                    Divider()
+                    DisclosureGroup("Recently finished · \(finished.count)", isExpanded: $showFinished) {
                         ForEach(Array(finished)) { process in
                             SpawnedProcessRow(process: process)
                         }
                     }
                 }
-            }
 
-            if let git = summary.git, !git.changes.isEmpty {
-                Section {
-                    DisclosureGroup("Show files", isExpanded: $showChanges) {
-                        ForEach(git.changes.prefix(30), id: \.self) { change in
-                            ChangedFileRow(change: change, root: git.repositoryRoot)
-                        }
-                    }
-                } header: {
-                    Text("Changed Files · \(git.staged + git.modified + git.untracked + git.conflicted)")
-                } footer: {
-                    if git.changes.count > 30 {
-                        Text("The first 30 are shown.")
-                    }
+                Divider()
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                    Text("SID \(session.id)")
+                    if let pid = session.shellPID { Text("Shell PID \(String(pid))") }
                 }
+                .font(.system(size: DesignTokens.TextSize.caption))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
             }
-
-            Section {
-                DisclosureGroup("Process Tree", isExpanded: $showTree) {
-                    ForEach(visibleRows(summary.rows), id: \.row.id) { item in
-                        ProcessTreeRow(
-                            row: item.row,
-                            hasChildren: item.hasChildren,
-                            isCollapsed: collapsed.contains(item.row.id),
-                            toggle: { toggle(item.row.id) },
-                            branch: branch(of: item.row, in: summary.rows)
-                        )
-                    }
-                }
-            } header: {
-                Text("Processes · \(summary.processCount)")
-            } footer: {
-                HStack {
-                    Spacer()
-                    Button("Terminate All", role: .destructive) {
-                        store.requestStopJobs(session)
-                    }
-                    .disabled(summary.jobs.isEmpty)
-                    .help("Terminate every process of the session except the shell")
-                }
-            }
-
-            Section {
-                LabeledContent("SID", value: session.id)
-                if let pid = session.shellPID { LabeledContent("PID shell", value: String(pid)) }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .textSelection(.enabled)
+            .padding(DesignTokens.Spacing.lg)
         }
-        .formStyle(.grouped)
+        .font(.system(size: DesignTokens.TextSize.body))
         .monospacedDigit()
+    }
+
+    /// Agent, running time and directory, as in the head of docs/mockups/31-session.png.
+    @ViewBuilder private func sessionRows(_ summary: SessionSummary) -> some View {
+        let label = store.label(for: session)
+        if let detail = label.detail {
+            DetailRow("Agent") {
+                Text(label.title).lineLimit(1).help(detail).textSelection(.enabled)
+            }
+        }
+        DetailRow("Running for") { Text(session.startedAt, style: .relative) }
+        let directory = summary.workingDirectory ?? session.workingDirectory
+        DetailRow("Directory") {
+            Button(Format.abbreviatePath(directory)) { revealInFinder(directory) }
+                .buttonStyle(.plain)
+                .lineLimit(1)
+                .truncationMode(.head)
+                .help("\(directory) · Show in Finder")
+        }
+    }
+
+    /// The session's processes with their PIDs; the whole tree on request.
+    @ViewBuilder private func processes(_ summary: SessionSummary) -> some View {
+        let rows = visibleRows(summary.rows)
+        InspectorSectionTitle("Processes", trailing: "CPU · Memory")
+        ForEach(rows.prefix(showAllProcesses ? rows.count : 6), id: \.row.id) { item in
+            ProcessTreeRow(
+                row: item.row,
+                hasChildren: item.hasChildren,
+                isCollapsed: collapsed.contains(item.row.id),
+                toggle: { toggle(item.row.id) },
+                branch: branch(of: item.row, in: summary.rows)
+            )
+        }
+        HStack {
+            if rows.count > 6 {
+                Button(showAllProcesses ? "Show less" : "Show all \(summary.processCount)") { showAllProcesses.toggle() }
+                    .buttonStyle(.link)
+            }
+            Spacer()
+            Button("Terminate All", role: .destructive) { store.requestStopJobs(session) }
+                .disabled(summary.jobs.isEmpty)
+                .help("Terminate every process of the session except the shell")
+        }
+    }
+
+    /// Listening ports with the process that owns each; a click opens it in the browser.
+    @ViewBuilder private func ports(_ summary: SessionSummary) -> some View {
+        if summary.ports.isEmpty {
+            InspectorSectionTitle("Open ports", trailing: "None")
+        } else {
+            let owners = InspectorDigest.portOwners(summary.rows.map(InspectorDigest.Item.init))
+            InspectorSectionTitle("Open ports")
+            ForEach(summary.ports, id: \.self) { port in
+                Button {
+                    NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!)
+                } label: {
+                    DetailRow(owners[port] ?? "Port") { Text(String(port)) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open localhost:\(port) in the browser")
+            }
+        }
+    }
+
+    /// Branch, working tree and the changed files, as in docs/mockups/04-inspector.png.
+    @ViewBuilder private func gitSection(_ git: GitStatus) -> some View {
+        InspectorSectionTitle("Git")
+        DetailRow("Branch") {
+            Text(([git.branch ?? "detached"] + (git.ahead > 0 ? ["↑\(git.ahead)"] : []) + (git.behind > 0 ? ["↓\(git.behind)"] : []))
+                .joined(separator: " "))
+                .lineLimit(1)
+                .help(Format.git(git))
+        }
+        let changed = git.staged + git.modified + git.untracked + git.conflicted
+        DetailRow("Working tree") {
+            Text(changed == 0 ? "Clean" : Format.count(changed, "changed file", "changed files"))
+        }
+        ForEach(git.changes.prefix(showChanges ? 30 : 5), id: \.self) { change in
+            ChangedFileRow(change: change, root: git.repositoryRoot)
+        }
+        if git.changes.count > 5 {
+            Button(showChanges ? "Show less" : "Show \(min(git.changes.count, 30) - 5) more") { showChanges.toggle() }
+                .buttonStyle(.link)
+        }
+        if showChanges && git.changes.count > 30 {
+            Text("The first 30 are shown.").font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     /// The room agent running in this session, with its project, if it is one.
@@ -276,6 +290,7 @@ struct SessionInspector: View {
     }
 }
 
+/// `CPU   12.4%` with the last two minutes as a sparkline under it (docs/mockups/31-session.png).
 private struct ResourceRow: View {
     let title: String
     let value: String
@@ -283,22 +298,42 @@ private struct ResourceRow: View {
     let values: [Double]
     /// Minimum top of the y-scale, so idle noise does not look like a spike.
     let floor: Double
+    var tint: Color = .accentColor
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.secondary)
-                Text(value).font(.title3.weight(.medium))
-                if let peak {
-                    Text(peak).font(.caption).foregroundStyle(.tertiary)
-                }
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+            DetailRow(title) {
+                Text(value).fontWeight(.medium).help(peak ?? value)
             }
-            .frame(minWidth: 90, alignment: .leading)
-            Sparkline(values: values, floor: floor)
-                .frame(maxWidth: .infinity)
+            Sparkline(values: values, floor: floor, tint: tint)
                 .accessibilityLabel("\(title) over the last 2 minutes")
+                .accessibilityValue([value, peak].compactMap(\.self).joined(separator: ", "))
         }
-        .padding(.vertical, 2)
+    }
+}
+
+/// A section heading of the inspector, with an optional column label on the right.
+private struct InspectorSectionTitle: View {
+    let title: String
+    var trailing: String?
+
+    init(_ title: String, trailing: String? = nil) {
+        self.title = title
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let trailing {
+                Text(trailing)
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -307,6 +342,7 @@ private struct ResourceRow: View {
 private struct Sparkline: View {
     let values: [Double]
     let floor: Double
+    var tint: Color = .accentColor
 
     var body: some View {
         let offset = TerminalSession.historyCapacity - values.count
@@ -315,13 +351,13 @@ private struct Sparkline: View {
                 x: .value("Time", item.offset + offset),
                 y: .value("Value", item.element)
             )
-            .foregroundStyle(Color.accentColor.opacity(0.12))
+            .foregroundStyle(tint.opacity(0.14))
             .interpolationMethod(.monotone)
             LineMark(
                 x: .value("Time", item.offset + offset),
                 y: .value("Value", item.element)
             )
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(tint)
             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             .interpolationMethod(.monotone)
         }

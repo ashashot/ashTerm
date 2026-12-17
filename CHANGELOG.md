@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Start a project, with Get started on the last one.
 - The menu bar menu shows each tab's status symbol and 2.0 status word; with no open
   sessions the window offers Launch agent next to New session.
+- The session's right column follows the 2.0 design: agent, running time and folder, resources
+  with coloured sparklines, processes, open ports, Git with changed files, agents and their
+  activity as titled sections instead of a grouped form.
 
 ### Fixed
 

@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Import iTerm2 theme in the Terminal header and sentence-case section titles.
 - Add agent and Task sheets use the 2.0 sheet layout; the Task sheet shows the project, room
   and agent path with the agent's status.
+- The spending report follows the 2.0 design: stat cards, Cost by day with today highlighted,
+  and tables with their own heading row; its window is called Spending report.
 
 ### Fixed
 

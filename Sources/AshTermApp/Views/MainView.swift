@@ -8,6 +8,7 @@ struct MainView: View {
     @AppStorage(Preferences.onboardingCompleted) private var onboardingCompleted = false
     #if DEBUG
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     #endif
     @State private var isPortrait = false
     @State private var isNarrow = false
@@ -119,6 +120,8 @@ struct MainView: View {
             if let selection = UserDefaults.standard.string(forKey: "DebugSelect") {
                 store.sidebarSelection = selection
             }
+            // `-DebugReport YES` opens the spending report at launch.
+            if UserDefaults.standard.bool(forKey: "DebugReport") { openWindow(id: "report") }
             // `-DebugSettings <page>` opens Settings on that page at launch.
             if let page = UserDefaults.standard.string(forKey: "DebugSettings") {
                 UserDefaults.standard.set(page, forKey: "settingsPage")

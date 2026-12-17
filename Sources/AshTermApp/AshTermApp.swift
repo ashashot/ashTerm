@@ -17,7 +17,7 @@ struct AshTermApp: App {
         .defaultSize(width: 1400, height: 860)
         .commands { SessionCommands(store: store) }
 
-        Window("Report", id: "report") {
+        Window("Spending report", id: "report") {
             ReportView()
                 .environment(store)
                 .environment(\.locale, Format.locale)

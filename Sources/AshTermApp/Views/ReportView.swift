@@ -35,7 +35,7 @@ struct ReportView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.lg) {
                 HStack {
                     Picker("Period", selection: $period) {
                         ForEach(ReportPeriod.allCases) { Text($0.title).tag($0) }
@@ -52,9 +52,9 @@ struct ReportView: View {
                     .disabled(records.isEmpty)
                 }
 
-                HStack(spacing: 12) {
+                HStack(spacing: DesignTokens.Spacing.sm) {
                     if hasAPICost {
-                        StatTile(title: "API cost", value: "≈ " + Format.dollars(totalCost))
+                        StatTile(title: "At API prices", value: "≈ " + Format.dollars(totalCost))
                     }
                     StatTile(title: "Tokens", value: Format.tokens(totalTokens))
                     StatTile(title: "Sessions with agents", value: String(Set(records.map(\.sessionID)).count))
@@ -62,16 +62,17 @@ struct ReportView: View {
                 }
 
                 if records.isEmpty {
-                    ContentUnavailableView("No data for the period", systemImage: "chart.bar",
-                                           description: Text("Agents launched in ashTerm will appear here."))
+                    // docs/mockups/38-no-spend.png
+                    ContentUnavailableView("No spending data", systemImage: "chart.bar",
+                                           description: Text("Agents launched in ashTerm appear here once they answer. Try a longer period."))
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
                     if period != .today, hasAPICost {
                         dailyChart
                     }
-                    BreakdownTable(title: "By project", rows: breakdown { Format.abbreviatePath($0.directory) },
-                                   showsCost: hasAPICost)
-                    BreakdownTable(title: "By model", rows: breakdown { $0.agent.model ?? "unknown" },
+                    BreakdownTable(title: "Project", rows: breakdown { Format.abbreviatePath($0.directory) },
+                                   showsCost: hasAPICost, label: { URL(fileURLWithPath: $0).lastPathComponent })
+                    BreakdownTable(title: "Model", rows: breakdown { $0.agent.model ?? "unknown" },
                                    showsCost: hasAPICost)
                     BreakdownTable(title: hasAPICost ? "Most expensive sessions" : "Heaviest sessions",
                                    rows: Array(breakdown { $0.sessionName }.prefix(10)), showsCost: hasAPICost)
@@ -82,8 +83,9 @@ struct ReportView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .padding(20)
+            .padding(DesignTokens.Spacing.lg)
         }
+        .controlSize(.large)
         .frame(minWidth: 640, minHeight: 520)
         .task(id: period) { await load() }
     }
@@ -132,12 +134,15 @@ struct ReportView: View {
     }
 
     private var dailyChart: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("API cost by day").font(.headline)
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            Text("Cost by day")
+                .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
             Chart {
                 ForEach(dailyCosts, id: \.day) { item in
+                    // Today stands out, as in docs/mockups/07-report.png.
                     BarMark(x: .value("Day", item.day, unit: .day), y: .value("$", item.cost), width: .ratio(0.6))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Calendar.current.isDateInToday(item.day) ? Color.cyan : Color.accentColor)
                         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
                 }
                 if let selectedDay, let item = dailyCosts.first(where: { Calendar.current.isDate($0.day, inSameDayAs: selectedDay) }) {
@@ -166,7 +171,7 @@ struct ReportView: View {
                     AxisValueLabel(format: .dateTime.day().month(.abbreviated))
                 }
             }
-            .frame(height: 180)
+            .frame(height: 220)
         }
     }
 
@@ -220,46 +225,64 @@ private struct StatTile: View {
     let value: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
+            Text(title)
+                .font(.system(size: DesignTokens.TextSize.body))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .help(title)
+            Text(value)
+                .font(.system(size: DesignTokens.TextSize.display, weight: .semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding(DesignTokens.Spacing.md)
+        .dashboardCardBackground()
+        .accessibilityElement(children: .combine)
     }
 }
 
+/// A table under a heading row of its own: the group name, Runs, Tokens and At API prices.
 private struct BreakdownTable: View {
     let title: String
     let rows: [ReportView.BreakdownRow]
     let showsCost: Bool
+    /// What a row shows for its key, e.g. a project's name for its path; the key goes to help.
+    var label: (String) -> String = { $0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+        Grid(alignment: .leading, horizontalSpacing: DesignTokens.Spacing.md, verticalSpacing: DesignTokens.Spacing.sm) {
+            GridRow {
+                Text(title).gridColumnAlignment(.leading)
+                Text("Runs").gridColumnAlignment(.trailing)
+                Text("Tokens").gridColumnAlignment(.trailing)
+                if showsCost { Text("At API prices").gridColumnAlignment(.trailing) }
+            }
+            .font(.system(size: DesignTokens.TextSize.body, weight: .medium))
+            .foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+            ForEach(rows) { row in
+                Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
-                    Text("").gridColumnAlignment(.leading)
-                    Text("Runs").gridColumnAlignment(.trailing)
-                    Text("Tokens").gridColumnAlignment(.trailing)
-                    if showsCost { Text("API ≈ $").gridColumnAlignment(.trailing) }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                ForEach(rows) { row in
-                    GridRow {
-                        Text(row.name).lineLimit(1).truncationMode(.middle)
-                        Text(String(row.runs))
-                        Text(Format.tokens(row.tokens))
-                        if showsCost {
-                            Text(row.cost.map { Format.dollars($0) } ?? "—")
-                                .fontWeight(.medium)
-                                .accessibilityLabel(row.cost.map { Format.dollars($0) } ?? "No API cost")
-                        }
+                    Text(label(row.name))
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(row.name)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(String(row.runs))
+                    Text(Format.tokens(row.tokens))
+                    if showsCost {
+                        Text(row.cost.map { "≈ " + Format.dollars($0) } ?? "—")
+                            .fontWeight(.medium)
+                            .accessibilityLabel(row.cost.map { Format.dollars($0) } ?? "No API cost")
                     }
-                    .monospacedDigit()
                 }
+                .font(.system(size: DesignTokens.TextSize.body))
+                .monospacedDigit()
             }
         }
     }

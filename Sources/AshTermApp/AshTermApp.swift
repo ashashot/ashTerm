@@ -46,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when started as a bare executable (swift run) rather than from the .app bundle.
         NSApp.setActivationPolicy(.regular)
+        #if DEBUG
+        // `-DebugBackground YES` starts a preview copy for screenshots without taking focus
+        // or starting the built-in model server.
+        if UserDefaults.standard.bool(forKey: "DebugBackground") { return }
+        #endif
         NSApp.activate()
         Task { await LocalModels.syncBuiltinServer() }
     }

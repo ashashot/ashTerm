@@ -37,24 +37,38 @@ struct ProjectChatView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding([.horizontal, .top], DesignTokens.Spacing.lg)
+                .padding(.bottom, DesignTokens.Spacing.xs)
+            if let loop = ChatLoopDetector.detect(allMessages.suffix(ChatLoopDetector.rounds * 2).map(ChatLoopDetector.Turn.init)) {
+                loopWarning(loop)
+            }
+            transcript
+            composer
+                .padding([.horizontal, .bottom], DesignTokens.Spacing.lg)
+                .padding(.top, DesignTokens.Spacing.xs)
+        }
+        .task { store.reloadChat(projectPath) }
+    }
+
+    /// `Project chat` with the room filter, as in docs/mockups/02-chat.png.
+    private var header: some View {
+        HStack(spacing: DesignTokens.Spacing.sm) {
+            Text("Project chat")
+                .font(.system(size: DesignTokens.TextSize.page, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: DesignTokens.Spacing.sm)
             if roster.rooms.count > 1 {
                 Picker("Room", selection: $roomFilter) {
                     Text("All rooms").tag("")
                     ForEach(roster.rooms) { Text($0.name).tag($0.id) }
                 }
+                .labelsHidden()
                 .fixedSize()
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, 20)
+                .help("Show the letters of one room; sending is not affected")
             }
-            if let loop = ChatLoopDetector.detect(allMessages.suffix(ChatLoopDetector.rounds * 2).map(ChatLoopDetector.Turn.init)) {
-                loopWarning(loop)
-            }
-            transcript
-            Divider()
-            composer
         }
-        .task { store.reloadChat(projectPath) }
     }
 
     /// A non-blocking hint: the agents keep sending each other the same letters and spend tokens.
@@ -62,60 +76,124 @@ struct ProjectChatView: View {
         Label("\(loop.first) and \(loop.second) keep repeating the same messages to each other. "
               + "Check whether they are stuck and step in if so.",
               systemImage: "exclamationmark.triangle.fill")
-            .font(.caption)
-            .foregroundStyle(.orange)
+            .font(.system(size: DesignTokens.TextSize.metadata))
+            .foregroundStyle(DesignTokens.Status.attention)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 6)
-            .background(Color.orange.opacity(0.1))
+            .padding(.horizontal, DesignTokens.Spacing.lg)
+            .padding(.vertical, DesignTokens.Spacing.xs)
+            .background(DesignTokens.Status.attention.opacity(0.1))
             .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
     private var transcript: some View {
         if messages.isEmpty {
-            ContentUnavailableView(
-                "No messages yet",
-                systemImage: "bubble.left.and.bubble.right",
-                description: Text(roster.agents.isEmpty
-                    ? "Add agents to a room to chat with them."
-                    : "Letters between agents and your messages to them appear here.")
-            )
+            ContentUnavailableView {
+                Label("No messages yet", systemImage: "bubble.left.and.bubble.right")
+            } description: {
+                Text(roster.agents.isEmpty
+                     ? "Add agents to a room to chat with them."
+                     : allMessages.isEmpty ? "Send a message to the room to start a conversation."
+                                           : "No letters in this room yet. Choose All rooms to see the rest.")
+            }
             .frame(maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(messages) { bubble($0) }
+                LazyVStack(alignment: .leading, spacing: DesignTokens.Spacing.lg) {
+                    ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                        if index == 0 || !Calendar.current.isDate(messages[index - 1].date, inSameDayAs: message.date) {
+                            DaySeparator(date: message.date)
+                        }
+                        if message.isFromUser { ownLetter(message) } else { agentLetter(message) }
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+                .padding(.horizontal, DesignTokens.Spacing.lg)
+                .padding(.vertical, DesignTokens.Spacing.md)
             }
             .defaultScrollAnchor(.bottom)
         }
     }
 
-    private func bubble(_ message: ChatMessage) -> some View {
-        let mine = message.isFromUser
-        let sender = mine ? "You" : [message.fromTitle, message.from].compactMap(\.self).joined(separator: " · ")
-        let addressees = message.to.map { $0.agentID == nil ? "you" : $0.name }.joined(separator: ", ")
-        return VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-            Text("\(sender) → \(addressees) · \(message.date.formatted(date: .abbreviated, time: .shortened))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(message.text)
-                .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(mine ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 10))
-            if message.to.contains(where: { $0.agentID != nil }) {
-                Text(status(of: message))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+    /// An agent's letter: role tile, name, recipient, room and time, then the text, without a bubble.
+    private func agentLetter(_ message: ChatMessage) -> some View {
+        let agent = roster.agents.first { $0.name == message.from }
+        let room = message.roomIDs.first.flatMap { id in roster.rooms.first { $0.id == id }?.name }
+        return HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
+            Image(systemName: agent.flatMap { store.role(id: $0.roleID)?.icon } ?? "person.crop.circle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 36, height: 36)
+                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {
+                    Text(message.from)
+                        .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
+                        .lineLimit(1)
+                        .help(message.fromTitle.map { "\($0) · \(message.from)" } ?? message.from)
+                    Text(([addressees(message).map { "→ " + $0 }, room, message.date.formatted(date: .omitted, time: .shortened)])
+                        .compactMap(\.self).joined(separator: " · "))
+                        .font(.system(size: DesignTokens.TextSize.metadata))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(message.text)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                deliveryStatus(message)
             }
+            Spacer(minLength: DesignTokens.Spacing.xl)
         }
-        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
-        .padding(mine ? .leading : .trailing, 60)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The user's letter: a card on the right, `You → Main` and the time above the text.
+    private func ownLetter(_ message: ChatMessage) -> some View {
+        HStack {
+            Spacer(minLength: 120)
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sm) {
+                    Text("You → \(addressees(message) ?? "Everyone")")
+                        .font(.system(size: DesignTokens.TextSize.body, weight: .semibold))
+                        .lineLimit(2)
+                    Spacer(minLength: DesignTokens.Spacing.sm)
+                    Text(message.date.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: DesignTokens.TextSize.metadata))
+                        .foregroundStyle(.secondary)
+                }
+                Text(message.text)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                deliveryStatus(message)
+            }
+            .padding(DesignTokens.Spacing.md)
+            .background(Color.accentColor.opacity(0.22), in: .rect(cornerRadius: DesignTokens.Radius.card))
+            .frame(maxWidth: 560, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func deliveryStatus(_ message: ChatMessage) -> some View {
+        if message.to.contains(where: { $0.agentID != nil }) {
+            Text(status(of: message))
+                .font(.system(size: DesignTokens.TextSize.caption))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Who a letter went to, shown apart from the sender: a whole room by its name, everybody as
+    /// `Everyone`, the user as `you`; nil for an agent's answer to nobody in particular.
+    private func addressees(_ message: ChatMessage) -> String? {
+        guard !message.to.isEmpty else { return nil }
+        let ids = Set(message.to.compactMap(\.agentID))
+        if message.isFromUser, roster.agents.count > 1, ids == Set(roster.agents.map(\.id)) { return "Everyone" }
+        if message.isFromUser, ids.count > 1,
+           let room = roster.rooms.first(where: { Set(roster.agents(in: $0.id).map(\.id)) == ids }) {
+            return room.name
+        }
+        return message.to.map { $0.agentID == nil ? "you" : $0.name }.joined(separator: ", ")
     }
 
     /// Where a letter is, per recipient when there are several.
@@ -142,40 +220,90 @@ struct ProjectChatView: View {
         return states.map { "\($0.name): \($0.state)" }.joined(separator: " · ")
     }
 
+    /// The composer as a card: `To` with the recipient on top, the message and Send below.
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            Picker("To", selection: $recipient) {
-                Text("Everyone").tag("")
-                ForEach(roster.rooms) { room in
-                    Section(room.name) {
-                        if roster.rooms.count > 1 {
-                            Text("Whole room “\(room.name)”").tag("room:" + room.id)
-                        }
-                        ForEach(roster.agents(in: room.id)) { agent in
-                            Text("\(store.role(id: agent.roleID)?.title ?? agent.roleID) · \(agent.name)")
-                                .tag("agent:" + agent.id)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                Text("To").foregroundStyle(.secondary)
+                Picker("To", selection: $recipient) {
+                    Text("Everyone").tag("")
+                    ForEach(roster.rooms) { room in
+                        Section(room.name) {
+                            if roster.rooms.count > 1 {
+                                Text("Whole room “\(room.name)”").tag("room:" + room.id)
+                            }
+                            ForEach(roster.agents(in: room.id)) { agent in
+                                Text("\(store.role(id: agent.roleID)?.title ?? agent.roleID) · \(agent.name)")
+                                    .tag("agent:" + agent.id)
+                            }
                         }
                     }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                Spacer()
             }
-            .labelsHidden()
-            .fixedSize()
-            TextField("Message the agents…", text: $draft, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...6)
-                .onSubmit(send)
-            Button("Send", systemImage: "paperplane.fill", action: send)
-                .disabled(!canSend)
-                .help("Every recipient spends tokens reading and answering")
+            .font(.system(size: DesignTokens.TextSize.body))
+            .padding(.bottom, DesignTokens.Spacing.sm)
+            Divider()
+            HStack(alignment: .bottom, spacing: DesignTokens.Spacing.sm) {
+                TextField("Message the agents…", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .lineLimit(1...6)
+                    .onSubmit(send)
+                Button("Send", systemImage: "paperplane.fill", action: send)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 18))
+                    .foregroundStyle(canSend ? Color.accentColor : Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .disabled(!canSend)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Send (⌘Return). Every recipient spends tokens reading and answering")
+            }
+            .padding(.top, DesignTokens.Spacing.sm)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(DesignTokens.Spacing.md)
+        .dashboardCardBackground()
     }
 
     private func send() {
         guard canSend else { return }
         store.sendFromUser(draft, to: recipients, project: projectPath)
         if store.roomError == nil { draft = "" }
+    }
+}
+
+/// `Today`, `Yesterday` or the date, centred between two hairlines.
+private struct DaySeparator: View {
+    let date: Date
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sm) {
+            line
+            Text(title)
+                .font(.system(size: DesignTokens.TextSize.metadata, weight: .medium))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            line
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var line: some View {
+        Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+    }
+
+    private var title: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(date: .complete, time: .omitted)
     }
 }
 

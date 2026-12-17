@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resources on the right; each pending approval as its own card.
 - The project task list follows the 2.0 design: Open and Done cards, one action per row and
   every other action under its overflow menu.
+- The project chat follows the 2.0 design: day separators, agents' letters with their role,
+  recipient, room and time, your own letters as cards, and a composer card with the recipient.
 
 ### Fixed
 

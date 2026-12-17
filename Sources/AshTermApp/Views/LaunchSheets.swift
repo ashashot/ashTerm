@@ -363,6 +363,8 @@ struct LocalModelField: View {
     @AppStorage(Preferences.localModelServer) private var server = LocalModels.defaultServer
     @State private var available: [String] = []
     @State private var status: String?
+    @State private var failed = false
+    @State private var loading = false
 
     var body: some View {
         LabeledContent("Model") {
@@ -391,7 +393,27 @@ struct LocalModelField: View {
             await LocalModels.syncBuiltinServer()
             await reload()
         }
-        if let status {
+        // The error pattern of docs/mockups/25-error.png, inline: the form and its values stay.
+        if failed {
+            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(DesignTokens.Status.attention)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                    Text("Couldn’t load models").fontWeight(.medium)
+                    if let status {
+                        Text(status)
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: DesignTokens.Spacing.xs)
+                Button(loading ? "Trying…" : "Try again") { Task { await reload() } }
+                    .disabled(loading)
+            }
+            .accessibilityElement(children: .combine)
+        } else if let status {
             Text(status)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -399,13 +421,17 @@ struct LocalModelField: View {
     }
 
     private func reload() async {
+        loading = true
+        defer { loading = false }
         do {
             available = try await LocalModels.fetch(server: LocalModels.server)
+            failed = false
             status = available.isEmpty ? "The server has no models. Download one: ollama pull qwen3-coder" : nil
             if model.isEmpty, let first = available.first { model = first }
         } catch {
             available = []
-            status = "The server \(LocalModels.server) does not respond. Start Ollama or LM Studio; the address is in Settings → Agents."
+            failed = true
+            status = "The server \(LocalModels.server) does not respond. Start Ollama or LM Studio, or check the server address in Settings → Agents."
         }
     }
 }

@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and tables with their own heading row; its window is called Spending report.
 - A sidebar search without matches offers Clear search; a plain shell shows its shell in the
   session's right column.
+- When the local model server does not answer, the model field shows Couldn’t load models with
+  the reason and Try again, keeping the form as it is.
 
 ### Fixed
 

@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Resume conversation. Deleting a session from history now asks first.
 - First-run screens use the 2.0 texts and look: See what’s running, Bring agents together,
   Start a project, with Get started on the last one.
+- The menu bar menu shows each tab's status symbol and 2.0 status word; with no open
+  sessions the window offers Launch agent next to New session.
 
 ### Fixed
 

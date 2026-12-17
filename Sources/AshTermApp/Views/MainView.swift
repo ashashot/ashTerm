@@ -166,11 +166,19 @@ struct MainView: View {
             } else if let past = store.selectedHistory {
                 HistoryDetailView(session: past)
             } else {
+                // docs/mockups/32-no-sessions.png
                 ContentUnavailableView {
-                    Label("No open sessions", systemImage: "terminal")
+                    Label("No open sessions", systemImage: "apple.terminal")
+                } description: {
+                    Text("Start a shell or launch an agent.")
                 } actions: {
-                    Button("New Session") { store.newSession() }
-                        .keyboardShortcut(.defaultAction)
+                    HStack(spacing: DesignTokens.Spacing.sm) {
+                        Button("Launch agent") { store.presentedSheet = .launchAgent }
+                        Button("New session") { store.newSession() }
+                            .keyboardShortcut(.defaultAction)
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .controlSize(.large)
                 }
             }
         }
@@ -191,7 +199,7 @@ struct MainView: View {
             return label.detail == nil ? session.terminalTitle ?? label.title : label.title
         }
         return store.selectedHistory?.name
-            ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "ashTerm"
+            ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Sessions"
     }
 
     private var alertTitle: String {

@@ -6,6 +6,9 @@ struct MainView: View {
     @AppStorage(Preferences.inspectorDock) private var dock = InspectorDock.auto
     @AppStorage(Preferences.inspectorBottomHeight) private var bottomHeight = 320.0
     @AppStorage(Preferences.onboardingCompleted) private var onboardingCompleted = false
+    #if DEBUG
+    @Environment(\.openSettings) private var openSettings
+    #endif
     @State private var isPortrait = false
     @State private var isNarrow = false
     @State private var showOnboarding = false
@@ -115,6 +118,11 @@ struct MainView: View {
             // `-DebugSelect <path or id>` opens a project or session at launch, for screenshots.
             if let selection = UserDefaults.standard.string(forKey: "DebugSelect") {
                 store.sidebarSelection = selection
+            }
+            // `-DebugSettings <page>` opens Settings on that page at launch.
+            if let page = UserDefaults.standard.string(forKey: "DebugSettings") {
+                UserDefaults.standard.set(page, forKey: "settingsPage")
+                openSettings()
             }
             // `-DebugSheet launchAgent|newProject|addAgent|roomTask:<agent id>` opens a sheet at launch.
             if let sheet = UserDefaults.standard.string(forKey: "DebugSheet") {

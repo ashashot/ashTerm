@@ -15,7 +15,7 @@ struct RolesView: View {
                     row(role)
                 }
             } header: {
-                Text("Agent Roles")
+                Text("Agent roles")
             } footer: {
                 Text("Shared by all projects. Agents added after a change get it: running agents got their instructions at launch. Mail rules are added automatically.")
             }

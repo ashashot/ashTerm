@@ -3,22 +3,83 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
 
+/// Settings with a sidebar of pages, as in docs/mockups/13-terminal.png. Every page keeps its
+/// existing preference keys; only the navigation and the page headers are new.
 struct SettingsView: View {
+    @AppStorage("settingsPage") private var page = SettingsPage.terminal
+
     var body: some View {
-        TabView {
-            TerminalSettings()
-                .tabItem { Label("Terminal", systemImage: "terminal") }
-            AgentSettings()
-                .tabItem { Label("Agents", systemImage: "sparkles") }
-            RolesView()
-                .frame(height: 560)
-                .tabItem { Label("Roles", systemImage: "person.2") }
-            HistorySettings()
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-            RemoteSettingsView()
-                .tabItem { Label("Remote", systemImage: "iphone") }
+        NavigationSplitView {
+            List(SettingsPage.allCases, selection: Binding(get: { page }, set: { if let value = $0 { page = value } })) { item in
+                Label(item.title, systemImage: item.symbol).tag(item)
+            }
+            .navigationSplitViewColumnWidth(200)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            switch page {
+            case .terminal: TerminalSettings()
+            case .agents: SettingsPageView("Agents") { AgentSettings() }
+            case .roles: SettingsPageView("Roles") { RolesView() }
+            case .history: SettingsPageView("History") { HistorySettings() }
+            case .remote: SettingsPageView("Remote") { RemoteSettingsView() }
+            }
         }
-        .frame(width: 540)
+        .frame(minWidth: 760, idealWidth: 820, minHeight: 560, idealHeight: 640)
+    }
+}
+
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case terminal, agents, roles, history, remote
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .terminal: "Terminal"
+        case .agents: "Agents"
+        case .roles: "Roles"
+        case .history: "History"
+        case .remote: "Remote"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .terminal: "apple.terminal"
+        case .agents: "sparkles"
+        case .roles: "person.2"
+        case .history: "clock.arrow.circlepath"
+        case .remote: "iphone"
+        }
+    }
+}
+
+/// A settings page: its title, an optional action on the right, then the page.
+struct SettingsPageView<Accessory: View, Content: View>: View {
+    let title: String
+    @ViewBuilder var accessory: Accessory
+    @ViewBuilder var content: Content
+
+    init(_ title: String, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.accessory = accessory()
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: DesignTokens.TextSize.page, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                accessory.controlSize(.large)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.lg)
+            .padding(.top, DesignTokens.Spacing.lg)
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -34,40 +95,45 @@ private struct TerminalSettings: View {
     private let fonts = TerminalProfile.availableFonts
 
     var body: some View {
-        Form {
-            Section("Appearance") {
-                Picker("Theme", selection: $themeID) {
-                    Text("System (light or dark)").tag(ThemeLibrary.systemID)
-                    ForEach(ThemeLibrary.builtIn) { Text($0.name).tag($0.id) }
-                    if !imported.isEmpty {
-                        Divider()
-                        ForEach(imported) { Text($0.name).tag($0.id) }
+        SettingsPageView("Terminal") {
+            Button("Import iTerm2 theme…") { importTheme() }
+        } content: {
+            Form {
+                Section {
+                    Picker("Theme", selection: $themeID) {
+                        Text("System").tag(ThemeLibrary.systemID)
+                        ForEach(ThemeLibrary.builtIn) { Text($0.name).tag($0.id) }
+                        if !imported.isEmpty {
+                            Divider()
+                            ForEach(imported) { Text($0.name).tag($0.id) }
+                        }
+                    }
+                    .help("System follows light and dark appearance")
+                    Picker("Font", selection: $fontName) {
+                        ForEach(fonts, id: \.self) { Text($0).tag($0) }
+                    }
+                    LabeledContent("Size") {
+                        HStack(spacing: DesignTokens.Spacing.xs) {
+                            Text("\(Int(fontSize)) pt").monospacedDigit()
+                            Stepper("Size", value: $fontSize, in: 9...28, step: 1).labelsHidden()
+                        }
+                    }
+                    if let importError {
+                        Label(importError, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(DesignTokens.danger)
                     }
                 }
-                HStack {
-                    Spacer()
-                    Button("Import iTerm2 Theme…") { importTheme() }
-                }
-                if let importError {
-                    Text(importError).foregroundStyle(.red).font(.callout)
+                Section("Cursor and keyboard") {
+                    Picker("Cursor", selection: $cursor) {
+                        ForEach(CursorShape.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Blinking cursor", isOn: $cursorBlinks)
+                    Toggle("Option as Meta", isOn: $optionAsMeta)
+                        .help("Turn on for Emacs bindings and Alt keys in TUIs. Off: Option types special characters, as in Terminal.app.")
                 }
             }
-            Section("Font") {
-                Picker("Font", selection: $fontName) {
-                    ForEach(fonts, id: \.self) { Text($0).tag($0) }
-                }
-                Stepper("Size: \(Int(fontSize)) pt", value: $fontSize, in: 9...28, step: 1)
-            }
-            Section("Cursor and Keyboard") {
-                Picker("Cursor", selection: $cursor) {
-                    ForEach(CursorShape.allCases) { Text($0.title).tag($0) }
-                }
-                Toggle("Blinking cursor", isOn: $cursorBlinks)
-                Toggle("Option as Meta", isOn: $optionAsMeta)
-                    .help("Turn on for Emacs bindings and Alt keys in TUIs. Off: Option types special characters, as in Terminal.app.")
-            }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
     }
 
     private func importTheme() {
@@ -116,7 +182,7 @@ private struct AgentSettings: View {
                         }
                     }
             } header: {
-                Text("Standing Instructions for Agents")
+                Text("Standing instructions")
             } footer: {
                 Text("Passed to Claude Code (also with a local model) at every launch from ashTerm: the agent button, ⌘⇧A, new projects, resumed conversations. They apply to all projects. An agent started by typing claude in a terminal does not get them.")
             }
@@ -136,7 +202,7 @@ private struct AgentSettings: View {
                 }
                 LocalModelField()
             } header: {
-                Text("Local Models")
+                Text("Local models")
             } footer: {
                 Text("The “local model” presets run Claude Code or Codex against this server, without your login and free of charge. Ollama 0.14+: http://localhost:11434, LM Studio: http://localhost:1234 (Codex uses these standard addresses). Code work needs a model with tool support and a context of 32k or more, for example qwen3-coder or gpt-oss.")
             }
@@ -145,7 +211,7 @@ private struct AgentSettings: View {
                 Toggle("Codex", isOn: $showCodex)
                 Toggle("Gemini", isOn: $showGemini)
             } header: {
-                Text("Sidebar Limits")
+                Text("Sidebar limits")
             } footer: {
                 Text("Shows usage reported by Claude Code in ashTerm, local Codex session logs and Gemini CLI. Run /stats in Gemini to show its daily quota. Hover over a row for reset times.")
             }

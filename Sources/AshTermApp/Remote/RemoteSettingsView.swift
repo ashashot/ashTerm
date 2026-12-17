@@ -40,7 +40,7 @@ struct RemoteSettingsView: View {
                     Text("Typing gives the phone the same power as your keyboard in every session. Without it, the phone can still chat with agents and answer their approvals. Traffic on the local network is not encrypted: use trusted Wi‑Fi, or a VPN such as Tailscale to reach the Mac from outside.")
                 }
                 if !remote.devices.isEmpty {
-                    Section("Recently Connected") {
+                    Section("Recently connected") {
                         ForEach(remote.devices) { device in
                             LabeledContent(device.agent) {
                                 Text("\(device.address) · \(device.lastSeen.formatted(.relative(presentation: .named)))")

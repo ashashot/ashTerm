@@ -33,88 +33,94 @@ struct AddAgentSheet: View {
 
     private var isClaude: Bool { preset.executable == "claude" }
 
+    /// docs/mockups/10-add-agent.png
     var body: some View {
-        Form {
-            Section {
-                if linkedTask?.roomID == nil, let rooms = store.rooms[projectPath]?.rooms, rooms.count > 1 {
+        SheetScaffold(title: "Add agent to \(URL(fileURLWithPath: projectPath).lastPathComponent)",
+                      icon: "person.badge.plus", primaryTitle: "Add and launch",
+                      primaryDisabled: roomIsPaused, primary: add) {
+            if linkedTask?.roomID == nil, let rooms = store.rooms[projectPath]?.rooms, rooms.count > 1 {
+                SheetRow("Room") {
                     Picker("Room", selection: $roomID) {
                         ForEach(rooms) { Text($0.name).tag($0.id) }
                     }
+                    .labelsHidden()
                 }
-                Picker("Role", selection: $roleID) {
-                    ForEach(store.roles) { role in
-                        Label(role.title, systemImage: role.icon).tag(role.id)
+            }
+            SheetRow("Role") {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    Picker("Role", selection: $roleID) {
+                        ForEach(store.roles) { role in
+                            Label(role.title, systemImage: role.icon).tag(role.id)
+                        }
                     }
-                }
-                .onChange(of: roleID) { _, _ in fillRoleDefaults() }
-                HStack {
+                    .labelsHidden()
+                    .onChange(of: roleID) { _, _ in fillRoleDefaults() }
                     Text(role.summary)
-                        .font(.caption)
+                        .font(.system(size: DesignTokens.TextSize.metadata))
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Manage Roles…") { managingRoles = true }
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Manage roles…") { managingRoles = true }
                         .buttonStyle(.link)
                 }
+            }
+            SheetRow("Agent") {
                 Picker("Agent", selection: $presetID) {
                     ForEach(roomPresets) { Text($0.title).tag($0.id) }
                 }
-                if !preset.usesLocalModel, isClaude {
+                .labelsHidden()
+            }
+            if !preset.usesLocalModel, isClaude {
+                SheetRow("Model") {
                     Picker("Model", selection: $model) {
                         Text("Default").tag("")
-                        Text("sonnet").tag("sonnet")
-                        Text("opus").tag("opus")
-                        Text("haiku").tag("haiku")
+                        Text("Sonnet").tag("sonnet")
+                        Text("Opus").tag("opus")
+                        Text("Haiku").tag("haiku")
                     }
+                    .labelsHidden()
                     .help("Claude Code model for this role. “Default” is your plan's model.")
-                } else if !preset.usesLocalModel {
+                }
+            } else if !preset.usesLocalModel {
+                SheetRow("Model") {
                     TextField("Model", text: $model, prompt: Text("Default"))
+                        .labelsHidden()
                         .help("Model name passed to \(preset.toolName). Leave empty for its default.")
                 }
+            }
+            SheetRow("Agent name") {
                 TextField("Agent name", text: $agentName, prompt: Text(role.id))
+                    .labelsHidden()
                     .help("What the agent is called in the room; its mail is in .ashterm/inbox/<name>.md")
-                if let linkedTask {
-                    LabeledContent("Task", value: linkedTask.title)
-                } else {
-                    TextField("First task (optional)", text: $prompt, axis: .vertical)
-                        .lineLimit(2...5)
-                }
-                Toggle("In a separate git worktree", isOn: $useWorktree)
-                    .disabled(linkedTask != nil)
-                    .help("A new branch and folder next to the repository: agents do not get in your way or each other's.")
-                if useWorktree {
-                    TextField("Branch", text: $branch)
-                    Text("Folder: \(Format.abbreviatePath(projectPath))-\(GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                AgentPresetOptions(preset: preset)
-                if roomIsPaused {
-                    Label("The room is paused: resume it to add an agent.", systemImage: "pause.circle")
-                        .foregroundStyle(.orange)
-                }
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+            }
+            if let linkedTask {
+                SheetRow("Task") { Text(linkedTask.title).lineLimit(2) }
+            } else {
+                SheetRow("First task") {
+                    TextField("First task", text: $prompt, prompt: Text("Optional"), axis: .vertical)
+                        .labelsHidden()
+                        .lineLimit(1...5)
                 }
             }
-            Section {
-                Text("Role instructions are written once and passed to the agent at every launch, together with the room's mail rules.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            AgentPresetOptions(preset: preset)
+            Divider()
+            SheetToggle("Use a separate Git worktree", isOn: $useWorktree,
+                        help: "A new branch and folder next to the repository: agents do not get in your way or each other's.")
+                .disabled(linkedTask != nil)
+            if useWorktree {
+                SheetRow("Branch") { TextField("Branch", text: $branch).labelsHidden() }
+                SheetNote(Format.abbreviatePath(projectPath) + "-"
+                          + GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))
             }
+            if roomIsPaused {
+                Label("The room is paused: resume it to add an agent.", systemImage: "pause.circle")
+                    .foregroundStyle(DesignTokens.Status.attention)
+            }
+            if let error { SheetError(error) }
+            Text("Role instructions are included at every launch, together with the room's mail rules.")
+                .font(.system(size: DesignTokens.TextSize.metadata))
+                .foregroundStyle(.secondary)
         }
-        .formStyle(.grouped)
         .onChange(of: presetID) { _, _ in fillModel() }
-        .frame(width: 560)
-        .navigationTitle("New Agent · \(URL(fileURLWithPath: projectPath).lastPathComponent)")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Add and Launch") { add() }
-                    .disabled(roomIsPaused)
-                    .help(roomIsPaused ? "The room is paused: resume it first" : "")
-            }
-        }
         .sheet(isPresented: $managingRoles, onDismiss: rolesChanged) {
             NavigationStack {
                 RolesView()
@@ -406,52 +412,57 @@ struct RoomTaskSheet: View {
         return store.relaunchProblem(agent, project: projectPath) == nil
     }
 
+    /// docs/mockups/11-task.png
     var body: some View {
-        Form {
+        SheetScaffold(title: "Task for \(agent?.name ?? "agent")", icon: "text.badge.plus",
+                      primaryTitle: session == nil ? "Start and send" : "Send",
+                      primaryDisabled: !canSend || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      primary: send) {
             if let agent {
-                LabeledContent("Agent", value: agent.name)
-                LabeledContent("Role", value: store.role(id: agent.roleID)?.title ?? agent.roleID)
-                RoomStatusBadge(activity: store.activity(of: agent))
+                HStack(spacing: DesignTokens.Spacing.sm) {
+                    Text(path(for: agent))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    RoomStatusBadge(activity: store.activity(of: agent))
+                }
             }
             TextField("Task", text: $task,
                       prompt: Text("For example: add tests for the /users API and fix what fails"),
                       axis: .vertical)
-                .lineLimit(2...6)
+                .labelsHidden()
+                .lineLimit(3...8)
+                .controlSize(.large)
             if let session {
                 if session.summary.jobs.isEmpty {
                     Label("The agent in this session has already exited: the text would go to the shell. Open the session and restart the agent.",
                           systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .font(.callout)
+                        .foregroundStyle(DesignTokens.Status.attention)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else if let agent {
                 if let problem = store.relaunchProblem(agent, project: projectPath) {
-                    Label("The agent's session is closed and cannot be started. \(problem).", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .font(.callout)
+                    SheetError("The agent's session is closed and cannot be started. \(problem).")
                 } else {
                     Label("The agent's session is closed: a new one starts with the same role and gets this task.",
                           systemImage: "arrow.clockwise.circle")
-                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
                     if store.canResume(agent) {
-                        Toggle("Continue the agent's last conversation", isOn: $resume)
+                        SheetToggle("Continue the agent's last conversation", isOn: $resume)
                     }
                 }
             }
-            Text(session == nil ? "The task becomes the agent's first prompt." : "The task is typed into the agent's session like ordinary input.")
-                .font(.caption)
+            Text(session == nil ? "The task becomes the agent's first prompt." : "This message goes directly to the agent's terminal.")
+                .font(.system(size: DesignTokens.TextSize.metadata))
                 .foregroundStyle(.secondary)
         }
-        .formStyle(.grouped)
-        .frame(width: 480)
-        .navigationTitle("Task · \(agent?.name ?? "")")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(session == nil ? "Start and Send" : "Send") { send() }
-                    .disabled(!canSend || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
+    }
+
+    /// `ashTerm / Main / Frontend`.
+    private func path(for agent: RoomAgent) -> String {
+        let room = store.rooms[projectPath]?.room(of: agent)?.name
+        return [URL(fileURLWithPath: projectPath).lastPathComponent, room, agent.name]
+            .compactMap(\.self).joined(separator: " / ")
     }
 
     private func send() {

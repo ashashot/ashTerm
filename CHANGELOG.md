@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows the working glyph instead of a colour-only dot, and Limits remaining can be collapsed.
 - Settings use a sidebar of pages (Terminal, Agents, Roles, History, Remote) with page titles,
   Import iTerm2 theme in the Terminal header and sentence-case section titles.
+- Add agent and Task sheets use the 2.0 sheet layout; the Task sheet shows the project, room
+  and agent path with the agent's status.
 
 ### Fixed
 

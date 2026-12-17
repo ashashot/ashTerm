@@ -8,6 +8,7 @@ struct OnboardingView: View {
 
     @State private var page = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private struct Page {
         let symbol: String
@@ -15,20 +16,21 @@ struct OnboardingView: View {
         let body: String
     }
 
+    // Texts of docs/mockups/20-welcome.png, 21-team.png and 22-start.png.
     private static let pages: [Page] = [
         Page(
-            symbol: "eye",
-            title: "ashTerm sees what runs in your terminal",
-            body: "Processes, resources, ports, git — and your AI agents. See what's working, what it costs, and who's waiting for you, at a glance."
+            symbol: "apple.terminal",
+            title: "See what’s running",
+            body: "Track processes, ports and resource use alongside your terminal. See which agents need your input."
         ),
         Page(
             symbol: "person.3",
-            title: "Run a room of agents",
-            body: "Give each agent a role and let them work together. They mail each other through the app, and every room has a lead. Pause any of them without spending tokens."
+            title: "Bring agents together",
+            body: "Give agents roles and let them share updates in a room. Pause one agent or the entire room at any time."
         ),
         Page(
             symbol: "folder.badge.plus",
-            title: "Open a folder or start a project",
+            title: "Start a project",
             body: "Open a project folder to see its sessions, or create a new project and launch your first agent."
         ),
     ]
@@ -42,7 +44,7 @@ struct OnboardingView: View {
             pageContent
                 .id(page)
                 .transition(.opacity)
-                .frame(width: 440, height: 220)
+                .frame(width: 460, height: 250)
 
             pageDots
 
@@ -51,21 +53,33 @@ struct OnboardingView: View {
             controls
         }
         .padding(DesignTokens.Spacing.xl)
-        .frame(width: 520)
+        .frame(width: 560, height: 460)
+        .background(alignment: .top) {
+            // The soft accent glow behind the symbol; plain surface with Reduce Transparency.
+            if !reduceTransparency {
+                RadialGradient(colors: [Color.accentColor.opacity(0.18), .clear],
+                               center: .center, startRadius: 0, endRadius: 200)
+                    .frame(width: 420, height: 320)
+                    .offset(y: 10)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     private var pageContent: some View {
         VStack(spacing: DesignTokens.Spacing.md) {
             Image(systemName: Self.pages[page].symbol)
-                .font(.system(size: 40, weight: .regular))
+                .font(.system(size: 52, weight: .regular))
                 .foregroundStyle(.tint)
-                .frame(height: 52)
+                .frame(height: 80)
+                .padding(.bottom, DesignTokens.Spacing.sm)
                 .accessibilityHidden(true)
             Text(Self.pages[page].title)
-                .font(.title2.weight(.semibold))
+                .font(.system(size: DesignTokens.TextSize.display, weight: .semibold))
                 .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text(Self.pages[page].body)
-                .font(.body)
+                .font(.system(size: DesignTokens.TextSize.body))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -91,12 +105,15 @@ struct OnboardingView: View {
             Button("Skip", action: onFinished)
                 .keyboardShortcut(.cancelAction)
             Spacer()
-            Button(page < Self.pages.count - 1 ? "Next" : "Get Started") {
+            Button(page < Self.pages.count - 1 ? "Next" : "Get started") {
                 advance()
             }
             .keyboardShortcut(.defaultAction)
+            .buttonStyle(.borderedProminent)
+            .frame(minWidth: 140)
         }
-        .frame(width: 440)
+        .controlSize(.large)
+        .frame(width: 480)
     }
 
     private func advance() {

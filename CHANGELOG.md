@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Closed sessions follow the 2.0 design: Output, Timeline and Reopen in the toolbar, a
   timeline of symbol tiles, and a right column with resource peaks, each agent's tokens and
   Resume conversation. Deleting a session from history now asks first.
+- First-run screens use the 2.0 texts and look: See what’s running, Bring agents together,
+  Start a project, with Get started on the last one.
 
 ### Fixed
 

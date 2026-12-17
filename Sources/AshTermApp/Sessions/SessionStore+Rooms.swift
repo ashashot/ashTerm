@@ -331,6 +331,10 @@ extension SessionStore {
 
     func saveProjectTask(_ task: ProjectTask, project: String, creating: Bool) throws {
         let roster = rooms[project] ?? Roster()
+        // A project not seen yet: remember its tasks before this change, or the change goes unnoticed.
+        if taskTransitions[project]?.hasBaseline != true {
+            _ = taskTransitions[project, default: TaskTransitions()].update(try ProjectTaskStore.load(project: project))
+        }
         try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating)
         refreshTaskDelivery(project, roster: roster)
     }
@@ -344,12 +348,23 @@ extension SessionStore {
                 }
             }
             taskDeliveries[project, default: ProjectTaskDelivery()].update(tasks, roster: roster)
+            notifyTransitions(taskTransitions[project, default: TaskTransitions()].update(tasks), project: project)
         } catch {
             taskDeliveries[project] = nil
             meteredTasks[project] = nil
             roomError = "Cannot load project tasks: " + error.localizedDescription
         }
         taskRevision += 1
+    }
+
+    private func notifyTransitions(_ tasks: [ProjectTask], project: String) {
+        let name = URL(fileURLWithPath: project).lastPathComponent
+        for task in tasks {
+            let blocked = task.status == .blocked
+            Notifier.shared.post(blocked ? .critical : .taskCompleted,
+                                 title: "Task \(blocked ? "blocked" : "completed") · \(name)",
+                                 body: String(task.title.prefix(200)), target: project)
+        }
     }
 
     // MARK: Mail
@@ -440,12 +455,11 @@ extension SessionStore {
     }
 
     private func notifyReply(from agent: RoomAgent, project: String, text: String) {
-        guard !NSApp.isActive || selectedID != project,
-              UserDefaults.standard.bool(forKey: Preferences.notifyAttention), let sessionID = agent.sessionID
-        else { return }
+        // The letter is in the project chat, so that is where a click goes.
+        guard !NSApp.isActive || selectedID != project else { return }
         let name = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(title: "\(role(id: agent.roleID)?.title ?? agent.name) · \(name)",
-                             body: String(text.prefix(200)), sessionID: sessionID)
+        Notifier.shared.post(.attention, title: "\(role(id: agent.roleID)?.title ?? agent.name) · \(name)",
+                             body: String(text.prefix(200)), target: project)
     }
 
     /// An idle agent may be flagged as needing attention only because it rang the bell when it
@@ -511,7 +525,10 @@ extension SessionStore {
         }
         guard let moved = rooms[project]?.agents.first(where: { $0.id == agent.id }) else { return }
         let shown = selectedID
-        guard let session = relaunch(moved, project: project, resume: resumes) else { return }
+        guard let session = relaunch(moved, project: project, resume: resumes) else {
+            notifyFailure(of: moved, project: project, reason: roomError ?? "The local model session did not start.")
+            return
+        }
         selectedID = shown
         var note = "Your paid model is unavailable: \(reason). ashTerm moved you to the local model \(model)"
         note += resumes ? " and resumed this conversation. Carry on." : "."
@@ -547,8 +564,8 @@ extension SessionStore {
 
     private func postFallback(title: String, body: String, agent: RoomAgent, project: String, sessionID: String? = nil) {
         let projectName = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(title: "\(title) · \(projectName)", body: body,
-                             sessionID: sessionID ?? agent.sessionID ?? project)
+        Notifier.shared.post(.resources, title: "\(title) · \(projectName)", body: body,
+                             target: sessionID ?? project)
     }
 
     // MARK: Approvals
@@ -584,6 +601,15 @@ extension SessionStore {
             ))
         }
         let waiting = Set(found.map(\.sessionID))
+        attentionLedger.keep(waiting, at: now)
+        for approval in found where attentionLedger.announce(approval.sessionID, at: now) {
+            // Already on screen: the user sees the session or its project.
+            if NSApp.isActive, selectedID == approval.sessionID || (approval.project != nil && selectedID == approval.project) { continue }
+            Notifier.shared.post(.attention, title: "\(approval.title) is waiting for you",
+                                 // A menu read off the screen may hold code or secrets: keep it off the lock screen.
+                                 body: (approval.keys == nil ? approval.question : nil) ?? "Your answer or confirmation is needed.",
+                                 target: approval.sessionID)
+        }
         waitingSince = waitingSince.filter { waiting.contains($0.key) }
         found.sort { $0.since < $1.since }
         if found != approvals { approvals = found }
@@ -601,6 +627,7 @@ extension SessionStore {
         session.press(approve ? keys.approve : keys.reject)
         approvals.removeAll { $0.sessionID == approval.sessionID }
         waitingSince[approval.sessionID] = nil
+        attentionLedger.answer(approval.sessionID, at: Date())
     }
 
     private static func executable(ofTool label: String?) -> String? {

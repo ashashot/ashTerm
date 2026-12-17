@@ -99,6 +99,7 @@ final class SessionStore {
             for project in oldValue.keys where rooms[project] == nil {
                 taskDeliveries[project] = nil
                 meteredTasks[project] = nil
+                taskTransitions[project] = nil
             }
         }
     }
@@ -106,6 +107,12 @@ final class SessionStore {
     @ObservationIgnored var meteredTasks: [String: [String: [String]]] = [:]
     @ObservationIgnored private var checkedRecovery = Set<String>()
     @ObservationIgnored private var warnedLimits: [String: Double] = [:]
+    @ObservationIgnored var taskTransitions: [String: TaskTransitions] = [:]
+    @ObservationIgnored var attentionLedger = AttentionLedger()
+    @ObservationIgnored private var usageAlerts = UsageAlerts()
+    @ObservationIgnored private var usageCheckedAt = Date.distantPast
+    /// Sessions whose running command is a coding agent.
+    @ObservationIgnored private var agentCommands: Set<TerminalSession.ID> = []
     var taskRevision = 0
     @ObservationIgnored let roleStore = RoleStore(url: HistoryRecorder.supportDirectory.appendingPathComponent("roles.json"))
     /// Built-in roles with the user's edits, and the user's own.
@@ -184,7 +191,9 @@ final class SessionStore {
         ShellIntegration.install()
         Notifier.shared.setUp()
         Notifier.shared.onOpenSession = { [weak self] id in
-            if self?.sessions.contains(where: { $0.id == id }) == true { self?.selectedID = id }
+            guard let self else { return }
+            // A project folder opens its dashboard.
+            if sessions.contains(where: { $0.id == id }) || rooms[id] != nil { selectedID = id }
         }
         roles = roleStore.all()
         // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in a session of its own.
@@ -437,9 +446,12 @@ final class SessionStore {
                     guard session(for: agent) == nil else { continue }
                     if agent.worktree && !FileManager.default.fileExists(atPath: agent.directory) {
                         roomError = "Cannot resume \(agent.name). The task worktree is missing."
+                        notifyFailure(of: agent, project: project, reason: "The task worktree is missing.")
                         continue
                     }
-                    relaunch(agent, project: project, resume: true)
+                    if relaunch(agent, project: project, resume: true) == nil {
+                        notifyFailure(of: agent, project: project, reason: roomError ?? "It could not be started.")
+                    }
                 }
                 selectedID = selection
             }
@@ -475,31 +487,75 @@ final class SessionStore {
     private func handle(_ event: SessionEvent, from session: TerminalSession) {
         // No banner for what the user is looking at right now.
         let isVisible = NSApp.isActive && selectedID == session.id
-        let defaults = UserDefaults.standard
         switch event {
         case .attention(let message):
             recorder.addEvent(session, kind: "attention", detail: message)
-            guard !isVisible, defaults.bool(forKey: Preferences.notifyAttention) else { return }
+            // A question already announced from the screen is not announced again by its bell.
+            let isNew = attentionLedger.announce(session.id, at: Date())
+            guard !isVisible, isNew || !approvals.contains(where: { $0.sessionID == session.id }) else { return }
             let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "A process"
             Notifier.shared.post(
+                .attention,
                 title: "\(label(for: session).detail == nil ? "\(agent) in “\(session.displayName)”" : label(for: session).title) is waiting for you",
                 body: message ?? "Your answer or confirmation is needed.",
-                sessionID: session.id
+                target: session.id
             )
         case .shell(let shellEvent):
             recorder.handle(shellEvent, in: session)
+            watchForCrash(shellEvent, in: session, isVisible: isVisible)
             return
         case .processExited(let process):
             recorder.recordExited(process, in: session)
             return
         case .agentFinishedTurn(let agent):
             recorder.addEvent(session, kind: "agent-finished", detail: agent.name ?? agent.label)
-            guard !isVisible, defaults.bool(forKey: Preferences.notifyAgentFinished) else { return }
+            guard !isVisible else { return }
             Notifier.shared.post(
+                .agentFinished,
                 title: "\(label(for: session).title) has finished",
                 body: agent.name.map { "\($0) — waiting for the next task." } ?? "Waiting for the next task.",
-                sessionID: session.id
+                target: session.id
             )
+        }
+    }
+
+    /// An agent that exits with an error, not because somebody stopped it.
+    private func watchForCrash(_ event: ShellEvent, in session: TerminalSession, isVisible: Bool) {
+        switch event {
+        case .commandStarted(let command):
+            if AgentFailure.startsAgent(command) { agentCommands.insert(session.id) }
+        case .commandFinished(let code):
+            guard agentCommands.remove(session.id) != nil, AgentFailure.isCrash(exitCode: code), !isVisible else { return }
+            Notifier.shared.post(.critical, title: "\(label(for: session).title) stopped with an error",
+                                 body: "The agent exited with code \(code ?? 0).", target: session.id)
+        case .directoryChanged, .ready:
+            break
+        }
+    }
+
+    func notifyFailure(of agent: RoomAgent, project: String, reason: String) {
+        let projectName = URL(fileURLWithPath: project).lastPathComponent
+        Notifier.shared.post(.critical, title: "\(role(id: agent.roleID)?.title ?? agent.name) could not resume · \(projectName)",
+                             body: reason, target: project)
+    }
+
+    /// Warns when a subscription window of Claude, Codex or Gemini is nearly used up.
+    private func checkUsageAlerts() async {
+        // While switched off nothing is marked as warned, so switching on still tells.
+        guard Date().timeIntervalSince(usageCheckedAt) >= 30,
+              Preferences.notificationSettings.allows(.resources) else { return }
+        usageCheckedAt = Date()
+        let quotas = await SidebarQuota.load(claude: true, codex: true)
+        let threshold = UserDefaults.standard.integer(forKey: Preferences.notifyUsageThreshold)
+        let readings = [("Claude", quotas.claude), ("Codex", quotas.codex), ("Gemini", SidebarQuota.gemini(in: sessions))]
+        for (name, quota) in readings {
+            for window in quota?.windows ?? [] {
+                guard usageAlerts.shouldWarn("\(name):\(window.label)", usedPercent: window.used, resetsAt: window.reset,
+                                             threshold: threshold, at: Date()) else { continue }
+                let reset = window.reset.map { " Resets \(Format.dateTime($0))." } ?? ""
+                Notifier.shared.post(.resources, title: "\(name) usage limit: \(window.label)",
+                                     body: "\(Int(window.used))% used.\(reset)", target: selectedID ?? "")
+            }
         }
     }
 
@@ -509,9 +565,10 @@ final class SessionStore {
         overBudget.insert(session.id)
         recorder.addEvent(session, kind: "budget", detail: String(format: "$%.2f", cost))
         Notifier.shared.post(
+            .resources,
             title: "Session budget of “\(session.displayName)” exceeded",
             body: String(format: "Spent ≈ $%.2f at API prices with a budget of $%.2f.", cost, budget),
-            sessionID: session.id
+            target: session.id
         )
     }
 
@@ -561,6 +618,8 @@ final class SessionStore {
                     await terminate(session, includingShell: true)
                 }
             case .stopJobs:
+                // Stopped on purpose, even if it takes SIGKILL.
+                agentCommands.remove(session.id)
                 Task { await terminate(session, includingShell: false) }
             }
         }
@@ -742,9 +801,10 @@ final class SessionStore {
         guard budget > 0, todaySpendUSD >= budget, dailyBudgetWarnedOn != today else { return }
         dailyBudgetWarnedOn = today
         Notifier.shared.post(
+            .resources,
             title: "Daily budget exceeded",
             body: String(format: "Today agents spent ≈ $%.2f at API prices with a budget of $%.2f.", todaySpendUSD, budget),
-            sessionID: selectedID ?? ""
+            target: selectedID ?? ""
         )
     }
 
@@ -785,6 +845,7 @@ final class SessionStore {
                 }
                 deliverNotes()
                 await refreshTodaySpend()
+                await checkUsageAlerts()
                 rememberConversations()
                 refreshApprovals()
                 checkFallbacks()
@@ -856,9 +917,9 @@ extension SessionStore {
             else { setPaused(true, project: project) }
         }
         let name = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(title: taskID.map { "Task \($0) reached its budget" } ?? "Monthly project budget reached",
+        Notifier.shared.post(.resources, title: taskID.map { "Task \($0) reached its budget" } ?? "Monthly project budget reached",
                              body: "\(name) · Estimated \(Format.dollars(amount)) of \(Format.dollars(budget)) at API rates.",
-                             sessionID: agent?.sessionID ?? selectedID ?? "")
+                             target: agent?.sessionID ?? project)
     }
 
     private func checkMonthlyLimits() async {

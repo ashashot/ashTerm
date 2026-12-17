@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 
 struct SettingsView: View {
     var body: some View {
@@ -92,12 +93,9 @@ private struct AgentSettings: View {
     @AppStorage(Preferences.showClaudeLimits) private var showClaude = true
     @AppStorage(Preferences.showCodexLimits) private var showCodex = true
     @AppStorage(Preferences.showGeminiLimits) private var showGemini = true
-    @AppStorage(Preferences.notifyAgentFinished) private var notifyAgentFinished = true
-    @AppStorage(Preferences.notifyAttention) private var notifyAttention = true
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
     @AppStorage(Preferences.dailyBudgetUSD) private var dailyBudget = 0.0
     @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
-    @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
     @AppStorage(Preferences.agentInstructions) private var agentInstructions = ""
     @AppStorage(Preferences.useBuiltinUzuServer) private var useBuiltinUzuServer = false
     @AppStorage(Preferences.localModelServer) private var localModelServer = LocalModels.defaultServer
@@ -151,11 +149,7 @@ private struct AgentSettings: View {
             } footer: {
                 Text("Shows usage reported by Claude Code in ashTerm, local Codex session logs and Gemini CLI. Run /stats in Gemini to show its daily quota. Hover over a row for reset times.")
             }
-            Section("Notifications") {
-                Toggle("Menu bar icon", isOn: $showMenuBarItem)
-                Toggle("An agent has finished and waits for a task", isOn: $notifyAgentFinished)
-                Toggle("A program asks for attention (bell, confirmation request)", isOn: $notifyAttention)
-            }
+            NotificationSettings()
             Section {
                 TextField("Session budget, $", value: $sessionBudget, format: .number.precision(.fractionLength(0...2)))
                 TextField("Daily budget, $", value: $dailyBudget, format: .number.precision(.fractionLength(0...2)))
@@ -173,7 +167,90 @@ private struct AgentSettings: View {
             }
         }
         .formStyle(.grouped)
+        // The sections are taller than a screen: a fixed height makes the form scroll.
+        .frame(height: 560)
         .onChange(of: projectsDirectory) { store.reloadProjects() }
+    }
+}
+
+private struct NotificationSettings: View {
+    @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
+    @AppStorage(Preferences.notificationsEnabled) private var isEnabled = true
+    @AppStorage(Preferences.notifyTaskCompleted) private var taskCompleted = true
+    @AppStorage(Preferences.notifyAgentFinished) private var agentFinished = true
+    @AppStorage(Preferences.notifyAttention) private var attention = true
+    @AppStorage(Preferences.notifyCritical) private var critical = true
+    @AppStorage(Preferences.notifyResources) private var resources = true
+    @AppStorage(Preferences.notifyUsageThreshold) private var usageThreshold = 90
+    @AppStorage(Preferences.notificationSound) private var sound = true
+    @State private var permission: UNAuthorizationStatus?
+
+    // UNUserNotificationCenter crashes outside an app bundle (e.g. `swift run`).
+    private let isBundled = Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app"
+
+    var body: some View {
+        Section("Notifications") {
+            Toggle("Menu bar icon", isOn: $showMenuBarItem)
+            Toggle("Enable notifications", isOn: $isEnabled)
+            Group {
+                Toggle("A task is completed", isOn: $taskCompleted)
+                Toggle("An agent has finished and waits for a task", isOn: $agentFinished)
+                Toggle("Requests for input, approvals, and agent messages", isOn: $attention)
+                Toggle("Blocked tasks and agent failures", isOn: $critical)
+                Toggle("Resource and usage limit warnings", isOn: $resources)
+                Picker("Warn at quota usage", selection: $usageThreshold) {
+                    ForEach([75, 80, 90, 95, 100], id: \.self) { Text("\($0)%").tag($0) }
+                }
+                .disabled(!resources)
+                Toggle("Play sound", isOn: $sound)
+            }
+            .disabled(!isEnabled)
+            LabeledContent("macOS permission") {
+                Label(permissionTitle, systemImage: permissionIcon)
+                    .foregroundStyle(.secondary)
+            }
+            if permission == .denied {
+                HStack {
+                    Spacer()
+                    Button("Open System Settings…") { openSystemSettings() }
+                }
+            }
+        }
+        .task { await refreshPermission() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await refreshPermission() }
+        }
+    }
+
+    private var permissionTitle: String {
+        guard isBundled else { return "Unavailable outside the app bundle" }
+        return switch permission {
+        case nil: "Checking…"
+        case .denied: "Denied"
+        case .notDetermined: "Not requested yet"
+        default: "Allowed"
+        }
+    }
+
+    private var permissionIcon: String {
+        guard isBundled else { return "minus.circle" }
+        return switch permission {
+        case nil, .notDetermined: "questionmark.circle"
+        case .denied: "exclamationmark.triangle"
+        default: "checkmark.circle"
+        }
+    }
+
+    private func refreshPermission() async {
+        guard isBundled else { return }
+        permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    private func openSystemSettings() {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 

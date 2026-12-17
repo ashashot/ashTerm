@@ -1,12 +1,13 @@
 import AppKit
+import AshCore
 import UserNotifications
 
-/// Posts macOS notifications about sessions and routes clicks back to them.
+/// Posts macOS notifications and routes clicks back to their session or project.
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
 
-    /// Called with the session ID when the user clicks a notification.
+    /// Called with the session ID or project folder when the user clicks a notification.
     var onOpenSession: ((String) -> Void)?
     private var isAvailable = false
 
@@ -19,14 +20,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    func post(title: String, body: String, sessionID: String) {
-        guard isAvailable else { return }
+    /// The one way out: every notification passes the user's switches here.
+    /// `target` is a session ID or a project folder, opened on click.
+    func post(_ category: NotificationCategory, title: String, body: String, target: String) {
+        guard isAvailable, Preferences.notificationSettings.allows(category) else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
-        content.userInfo = ["sessionID": sessionID]
-        content.threadIdentifier = sessionID
+        content.sound = UserDefaults.standard.bool(forKey: Preferences.notificationSound) ? .default : nil
+        content.userInfo = ["target": target]
+        content.threadIdentifier = target
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
@@ -35,10 +38,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        guard let sessionID = response.notification.request.content.userInfo["sessionID"] as? String else { return }
+        guard let target = response.notification.request.content.userInfo["target"] as? String else { return }
         await MainActor.run {
             NSApp.activate()
-            onOpenSession?(sessionID)
+            onOpenSession?(target)
         }
     }
 
@@ -47,7 +50,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        notification.request.content.sound == nil ? [.banner] : [.banner, .sound]
     }
 }
 
@@ -55,6 +58,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 enum Preferences {
     static let notifyAgentFinished = "notifyAgentFinished"
     static let notifyAttention = "notifyAttention"
+    static let notificationsEnabled = "notificationsEnabled"
+    static let notifyTaskCompleted = "notifyTaskCompleted"
+    static let notifyCritical = "notifyCritical"
+    static let notifyResources = "notifyResources"
+    static let notificationSound = "notificationSound"
+    /// Percent of a usage window used, 75…100.
+    static let notifyUsageThreshold = "notifyUsageThreshold"
     static let sessionBudgetUSD = "sessionBudgetUSD"
     static let projectsDirectory = "projectsDirectory"
     static let dailyBudgetUSD = "dailyBudgetUSD"
@@ -77,11 +87,27 @@ enum Preferences {
     /// First-run onboarding was shown and dismissed (docs/DESIGN.md §3).
     static let onboardingCompleted = "onboardingCompleted"
 
+    static var notificationSettings: NotificationSettings {
+        let switches: [(NotificationCategory, String)] = [
+            (.taskCompleted, notifyTaskCompleted), (.agentFinished, notifyAgentFinished),
+            (.attention, notifyAttention), (.critical, notifyCritical), (.resources, notifyResources),
+        ]
+        let defaults = UserDefaults.standard
+        return NotificationSettings(isEnabled: defaults.bool(forKey: notificationsEnabled),
+                                    categories: Set(switches.filter { defaults.bool(forKey: $0.1) }.map(\.0)))
+    }
+
     static func register() {
         let sites = NSHomeDirectory() + "/Sites"
         UserDefaults.standard.register(defaults: [
             notifyAgentFinished: true,
             notifyAttention: true,
+            notificationsEnabled: true,
+            notifyTaskCompleted: true,
+            notifyCritical: true,
+            notifyResources: true,
+            notificationSound: true,
+            notifyUsageThreshold: 90,
             sessionBudgetUSD: 0.0,
             dailyBudgetUSD: 0.0,
             recordCommands: true,

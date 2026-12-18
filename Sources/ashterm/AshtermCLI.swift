@@ -411,6 +411,29 @@ func projectsCommand(_ arguments: [String]) {
     print(nodes, indent: "")
 }
 
+/// `ashterm service add NAME` adds services/NAME to the project in the current folder;
+/// `ashterm layout [web server database docs scripts app]` creates the missing folders of a project.
+func layoutCommand(_ command: String, _ arguments: [String]) {
+    let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    do {
+        if command == "service" {
+            guard arguments.first == "add", arguments.count >= 2 else { fail("usage: ashterm service add NAME") }
+            Swift.print("created " + (try ProjectLayout.addService(named: arguments[1], at: root)))
+        } else {
+            let areas = try arguments.map { name -> ProjectArea in
+                guard let area = ProjectArea(rawValue: name) else {
+                    fail("unknown area \(name); use " + ProjectArea.allCases.map(\.rawValue).joined(separator: ", "))
+                }
+                return area
+            }
+            let created = try ProjectLayout.scaffold(at: root, areas: areas)
+            Swift.print(created.isEmpty ? "nothing to create" : created.map { "created " + $0 }.joined(separator: "\n"))
+        }
+    } catch {
+        fail("\(error)")
+    }
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("ashterm: \(message)\n".utf8))
     exit(1)
@@ -436,6 +459,7 @@ enum AshtermCLI {
         case "git": gitCommand(Array(arguments.dropFirst()))
         case "agents": agentsCommand()
         case "projects": projectsCommand(Array(arguments.dropFirst()))
+        case "service", "layout": layoutCommand(arguments[0], Array(arguments.dropFirst()))
         case "notify": control(.notify, Array(arguments.dropFirst()))
         case "name": control(.name, Array(arguments.dropFirst()))
         case "run": control(.run, Array(arguments.dropFirst()))

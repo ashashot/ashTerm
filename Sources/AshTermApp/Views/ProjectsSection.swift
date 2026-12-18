@@ -240,6 +240,7 @@ private struct ProjectTreeRow: View {
         }
         Button("Add Agent…") { store.presentedSheet = .addAgent(node.path) }
         Button("Open a Session in the Folder") { store.newSession(in: node.path) }
+        Button("Add Service…") { ServicePrompt.run(in: node.path) }
         Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }
         Button("Copy Path") {
@@ -990,3 +991,27 @@ struct VoiceTaskDraft: Equatable, Sendable {
     }
 }
 // VoiceTaskDraft end
+
+/// Asks for a service name and adds `services/<name>/` to the project, keeping its structure document current.
+enum ServicePrompt {
+    @MainActor static func run(in project: String) {
+        let alert = NSAlert()
+        alert.messageText = "Add a service"
+        alert.informativeText = "Creates services/<name> in the project, lists it in docs/STRUCTURE.md and adds its ignore rules."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = "telegram-bot"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try ProjectLayout.addService(named: field.stringValue, at: URL(fileURLWithPath: project))
+        } catch {
+            let failure = NSAlert(error: error)
+            failure.messageText = "Could not add the service"
+            failure.informativeText = "\(error)"
+            failure.runModal()
+        }
+    }
+}

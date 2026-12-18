@@ -39,18 +39,19 @@ public enum ProjectTaskCommand {
             throw ProjectTaskCommandError.badArguments("The arguments are not a list of words.")
         }
         guard let caller = roster.agents.first(where: { $0.id == caller.id }) else { throw ProjectTaskError.forbidden }
-        let tasks = try ProjectTaskStore.load(project: project)
+        let all = try ProjectTaskStore.load(project: project)
+        let tasks = all
             .filter { ProjectTaskStore.canAccess($0, roster: roster, caller: caller) }
             // Bindings to rooms and agents that are gone are dropped before anything is changed,
             // so they cannot hide a bad command behind a silent clean-up.
             .map { $0.normalized(in: roster) }
 
-        guard let id = words.first else { return (list(tasks, roster: roster), false) }
+        guard let id = words.first else { return (list(tasks, roster: roster, all: all), false) }
         if id == "help" { return (usage, false) }
         // The same answer for a task that does not exist and one the caller may not see.
         guard let task = tasks.first(where: { $0.id == id }) else { throw ProjectTaskError.notFound(id) }
         guard words.count > 1 else {
-            return (details(task, project: project, roster: roster, caller: caller, tasks: tasks, capacity: capacity), false)
+            return (details(task, project: project, roster: roster, caller: caller, tasks: tasks, all: all, capacity: capacity), false)
         }
 
         let value = words.dropFirst(2).joined(separator: " ")
@@ -143,29 +144,39 @@ public enum ProjectTaskCommand {
         return [room, agent.map { "@" + $0 }].compactMap { $0 }.joined(separator: " ")
     }
 
-    private static func list(_ tasks: [ProjectTask], roster: Roster) -> String {
+    private static func list(_ tasks: [ProjectTask], roster: Roster, all: [ProjectTask]) -> String {
         guard !tasks.isEmpty else { return "No tasks." }
         return tasks.map { task in
             let owner = owner(of: task, roster: roster)
+            let waiting = task.status == .done ? [] : ProjectTaskStore.unfinishedDependencies(of: task, in: all)
             return "\(task.id)  [\(task.status.rawValue)]  \(oneLine(task.title))" + (owner.isEmpty ? "" : "  (\(owner))")
+                + (waiting.isEmpty ? "" : "  waits for " + waiting.joined(separator: ", "))
         }.joined(separator: "\n")
     }
 
     private static func details(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent, tasks: [ProjectTask],
-                                capacity: [String: ProviderCapacity]) -> String {
+                                all: [ProjectTask], capacity: [String: ProviderCapacity]) -> String {
         var lines = ["Task \(task.id): \(oneLine(task.title))",
                      "Status: \(task.status.rawValue)",
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
                      "Agent: " + (task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name } ?? "nobody")]
         if let role = task.roleID { lines.append("Role: " + role) }
         if let parent = task.parentID { lines.append("Subtask of: " + parent) }
-        let waiting = ProjectTaskStore.unfinishedDependencies(of: task, in: tasks)
-        if !waiting.isEmpty { lines.append("Waits for: " + waiting.joined(separator: ", ")) }
+        // Whoever does the task sees what it builds on, though those tasks may be another agent's.
+        let before = (task.dependencies ?? []).compactMap { id in all.first { $0.id == id } }
+        let waiting = before.filter { $0.status != .done }
+        if task.status != .done, !waiting.isEmpty {
+            lines.append("Waits for: " + waiting.map { "\($0.id) (\(oneLine($0.title)))" }.joined(separator: ", ")
+                + ". ashTerm tells the assignee when it can start.")
+        }
         let children = tasks.filter { $0.parentID == task.id }
         if !children.isEmpty {
             lines.append("Subtasks:\n" + children.map { "\($0.id)  [\($0.status.rawValue)]  \(oneLine($0.title))" }.joined(separator: "\n"))
         }
         if !task.description.isEmpty { lines.append("Description:\n" + task.description) }
+        for dependency in before where dependency.status == .done {
+            lines.append("Result of \(dependency.id) (\(oneLine(dependency.title))):\n" + (dependency.result ?? "none recorded"))
+        }
         for revision in task.revisions ?? [] {
             if let previous = revision.previousResult { lines.append("Previous result:\n" + previous) }
             lines.append("Requested changes:\n" + revision.request)

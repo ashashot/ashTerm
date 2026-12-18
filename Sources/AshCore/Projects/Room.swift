@@ -398,7 +398,7 @@ public enum RoomStore {
         - `ashterm msg <name> "<text>"`: write to an agent;
         - `ashterm msg user "<text>"`: answer the user in the project chat: what you only write in your terminal is not seen there;
         - `ashterm tasks` lists accessible tasks. Use `ashterm tasks ID` for details and candidates.
-        - On startup run `ashterm tasks`. Inspect your own assignments, resume inProgress work and start todo tasks. Mark work inProgress when starting. Skip blocked and done tasks.
+        - On startup run `ashterm tasks`. Inspect your own assignments, resume inProgress work and start todo tasks. Mark work inProgress when starting. Skip blocked and done tasks and those that wait for others.
         - Managers and room leads distribute unassigned work with `ashterm tasks ID assign NAME`.
         - Managers and leads split complex work with `ashterm tasks ID child JSON`; any assignee may report with `ashterm tasks ID report JSON`. `ashterm tasks help` shows the fields.
         - Before marking a task done, record the outcome with `ashterm tasks ID result "TEXT"`.

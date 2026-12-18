@@ -75,6 +75,28 @@ import Testing
         }
     }
 
+    @Test func assigneeSeesWhatItWaitsForAndItsResult() throws {
+        try withProject { project, roster in
+            let parent = ProjectTask(title: "Parent", roomID: "a")
+            try ProjectTaskStore.save(parent, project: project, roster: roster, caller: nil, creating: true)
+            _ = try run([parent.id, "child", brief("First")], project, roster)
+            let first = try #require(ProjectTaskStore.load(project: project).first { $0.title == "First" })
+            _ = try run([parent.id, "child", brief("Second", dependencies: [first.id])], project, roster)
+            let second = try #require(ProjectTaskStore.load(project: project).first { $0.title == "Second" })
+            _ = try run([second.id, "assign", "worker"], project, roster)
+            // The worker cannot open the first task itself.
+            #expect(throws: ProjectTaskError.notFound(first.id)) { try run([first.id], project, roster, 1) }
+            #expect(try run([], project, roster, 1).message.hasSuffix("waits for " + first.id))
+            #expect(try run([second.id], project, roster, 1).message.contains("Waits for: \(first.id) (First)"))
+            _ = try run([first.id, "report", #"{"result":"Branch feature/x"}"#], project, roster)
+            _ = try run([first.id, "status", "done"], project, roster)
+            let ready = try run([second.id], project, roster, 1).message
+            #expect(!ready.contains("Waits for"))
+            #expect(ready.contains("Result of \(first.id) (First):\nBranch feature/x"))
+            #expect(try !run([], project, roster, 1).message.contains("waits for"))
+        }
+    }
+
     @Test func reportWithoutChecksSaysSo() throws {
         try withProject { project, roster in
             let task = ProjectTask(title: "Work", roomID: "a", agentID: "worker")

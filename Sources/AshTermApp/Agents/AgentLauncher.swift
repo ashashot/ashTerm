@@ -163,6 +163,27 @@ struct AgentPreset: Identifiable, Hashable {
     }
 }
 
+/// Approval belongs to this Mac's user and is independent of the project's roster.
+struct RoomAgentFullAccess {
+    let agentID: String
+    let project: String
+    let directory: String
+
+    private var key: String { "roomAgentFullAccess:" + agentID }
+
+    private var scope: [String] {
+        [project, directory].map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path }
+    }
+
+    func isApproved(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.stringArray(forKey: key) == scope
+    }
+
+    func approve(in defaults: UserDefaults = .standard) {
+        defaults.set(scope, forKey: key)
+    }
+}
+
 /// Claude Code or Codex against a local model server. Claude Code needs the Anthropic Messages API:
 /// Ollama (0.14+, port 11434) or LM Studio (0.4+, port 1234). Settings → Agents.
 enum LocalModels {

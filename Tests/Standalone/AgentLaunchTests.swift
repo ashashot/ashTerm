@@ -1,17 +1,43 @@
 // Stand-ins for app state that isn't needed to build a Codex command.
+import AshCore
 import CryptoKit
+import Foundation
 enum TerminalSession { static let cliDirectory: String? = nil }
-enum Preferences { static let agentInstructions = "AgentLaunchTestInstructions" }
+enum Preferences {
+    static let agentInstructions = "AgentLaunchTestInstructions"
+    static let localModelName = "AgentLaunchTestModel"
+    static let localModelServer = "AgentLaunchTestServer"
+    static let useBuiltinUzuServer = "AgentLaunchTestBuiltinServer"
+}
 enum HistoryRecorder { static let supportDirectory = FileManager.default.temporaryDirectory }
-enum LocalModels {
-    static let model = "test"
-    static let codexProvider = "ollama"
-    static func environmentPrefix(model: String?) -> String { "" }
+
+private final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private var values: [String: [String]] = [:]
+
+    override func stringArray(forKey defaultName: String) -> [String]? { values[defaultName] }
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        values[defaultName] = value as? [String]
+    }
 }
 
 @main
 enum AgentLaunchTests {
     static func main() throws {
+        let defaults = MemoryDefaults()
+        let project = FileManager.default.currentDirectoryPath
+        let approval = RoomAgentFullAccess(agentID: "agent", project: project, directory: project)
+        precondition(!approval.isApproved(in: defaults))
+        approval.approve(in: defaults)
+        let relaunched = RoomAgentFullAccess(agentID: "agent", project: project, directory: project + "/.")
+        precondition(relaunched.isApproved(in: defaults))
+        let otherDirectory = RoomAgentFullAccess(agentID: "agent", project: project, directory: project + "/other")
+        precondition(!otherDirectory.isApproved(in: defaults))
+        let otherProject = RoomAgentFullAccess(agentID: "agent", project: project + "/other", directory: project)
+        precondition(!otherProject.isApproved(in: defaults))
+        let otherAgent = RoomAgentFullAccess(agentID: "other", project: project, directory: project)
+        precondition(!otherAgent.isApproved(in: defaults))
+
         let flag = "--dangerously-bypass-approvals-and-sandbox"
         let full = AgentCatalog.preset(id: "codex-full-access")!
         precondition(AgentCatalog.defaultPreset != full)

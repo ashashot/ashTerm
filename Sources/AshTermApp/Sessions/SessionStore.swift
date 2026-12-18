@@ -304,7 +304,7 @@ final class SessionStore {
         return selected.summary.jobs.isEmpty
     }
 
-    /// Quick launches and saved room agents skip the launch form and its warning.
+    /// Quick launches and room agents without a saved approval skip the launch form.
     func confirmFullAccess(for preset: AgentPreset, in directory: String) -> Bool {
         guard let warning = preset.fullAccessWarning else { return true }
         let alert = NSAlert()
@@ -497,7 +497,7 @@ final class SessionStore {
                         notifyFailure(of: agent, project: project, reason: "The task worktree is missing.")
                         continue
                     }
-                    if relaunch(agent, project: project, resume: true) == nil {
+                    if relaunch(agent, project: project, resume: true, allowFullAccessPrompt: false) == nil {
                         notifyFailure(of: agent, project: project, reason: roomError ?? "It could not be started.")
                     }
                 }

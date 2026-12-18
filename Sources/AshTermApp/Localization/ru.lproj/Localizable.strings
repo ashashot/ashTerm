@@ -283,6 +283,8 @@
 "Launch Claude Code" = "Запустить Claude Code";
 "Launch Codex with full access?" = "Запустить Codex с полным доступом?";
 "Launch with Full Access" = "Запустить с полным доступом";
+"Start this agent manually to approve full access." = "Запустите агента вручную, чтобы подтвердить полный доступ.";
+"Full access launch cancelled." = "Запуск с полным доступом отменён.";
 "Launch" = "Запустить";
 "Lead" = "Руководитель";
 "Let the agent carry on" = "Разрешить агенту продолжить";

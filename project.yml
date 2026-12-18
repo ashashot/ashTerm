@@ -37,8 +37,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: AshTerm
-        MARKETING_VERSION: "0.20.0"
-        CURRENT_PROJECT_VERSION: "69"
+        MARKETING_VERSION: "0.20.1"
+        CURRENT_PROJECT_VERSION: "70"
         PRODUCT_BUNDLE_IDENTIFIER: com.mbx.ashterm
         INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO

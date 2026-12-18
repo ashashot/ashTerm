@@ -149,13 +149,18 @@ extension SessionStore {
 
     /// Why a closed agent cannot be started again right now, if anything.
     func relaunchProblem(_ agent: RoomAgent, project: String) -> String? {
+        let origin = cloudRelaunchOrigin(for: agent, project: project)
+        let preset = AgentCatalog.preset(id: origin?.presetID ?? agent.presetID) ?? AgentCatalog.defaultPreset
+        return relaunchProblem(agent, project: project, preset: preset, model: origin == nil ? agent.model : origin?.model)
+    }
+
+    private func relaunchProblem(_ agent: RoomAgent, project: String, preset: AgentPreset, model: String?) -> String? {
         if rooms[project]?.isPaused(agent) == true { return "The agent or its room is paused: resume it first" }
         if role(id: agent.roleID) == nil { return "The role “\(agent.roleID)” no longer exists" }
-        let preset = AgentCatalog.preset(id: agent.presetID) ?? AgentCatalog.defaultPreset
         // A local agent with its own recorded model is not blocked by the empty global local
         // model: the “choose a model” gate of preset.problem applies only when the agent has
         // none. The executable check always applies, so preset.problem stays for the rest.
-        let hasOwnModel = !(agent.model?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let hasOwnModel = !(model?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         if preset.usesLocalModel, hasOwnModel, AgentCatalog.isInstalled(preset.executable) { return nil }
         return preset.problem
     }
@@ -164,29 +169,37 @@ extension SessionStore {
     /// The agent keeps its name and mailbox; `resume` carries on with its last conversation.
     @discardableResult
     func relaunch(_ agent: RoomAgent, project: String, resume: Bool = false, task: String? = nil,
-                  onFallback: Bool = false) -> TerminalSession? {
+                  onFallback: Bool = false, allowFullAccessPrompt: Bool = true) -> TerminalSession? {
         if let running = session(for: agent) { return running }
         // Refused here, so the agent is not attached to the fallback shell of a disconnected project.
         guard !refuseUnavailable(project) else { return nil }
-        let agent = onFallback ? agent : returnedFromFallback(agent, project: project)
-        if let problem = relaunchProblem(agent, project: project) {
+        let origin = onFallback ? nil : cloudRelaunchOrigin(for: agent, project: project)
+        let preset = AgentCatalog.preset(id: origin?.presetID ?? agent.presetID) ?? AgentCatalog.defaultPreset
+        let model = origin == nil ? agent.model : origin?.model
+        if let problem = relaunchProblem(agent, project: project, preset: preset, model: model) {
             roomError = problem
             return nil
         }
         guard let role = role(id: agent.roleID) else { return nil }
-        let preset = AgentCatalog.preset(id: agent.presetID) ?? AgentCatalog.defaultPreset
         let roster = rooms[project]
         let trimmed = task?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let task: String? = trimmed.isEmpty ? nil : trimmed
-        let conversation = resume && canResume(agent) ? agent.conversationID : nil
+        let conversation = resume && preset.executable == "claude" ? agent.conversationID : nil
         // A worktree removed since then: the project folder is the next best place.
         var directory = agent.directory
         var isFolder: ObjCBool = false
         let missing = !FileManager.default.fileExists(atPath: directory, isDirectory: &isFolder) || !isFolder.boolValue
         if missing { directory = project }
-        guard confirmFullAccess(for: preset, in: directory) else {
-            roomError = "Full access launch cancelled."
-            return nil
+        let approval = RoomAgentFullAccess(agentID: agent.id, project: project, directory: directory)
+        if preset.usesCodexFullAccess, !approval.isApproved() {
+            guard allowFullAccessPrompt else {
+                roomError = InterfaceLanguage.current.text("Start this agent manually to approve full access.")
+                return nil
+            }
+            guard confirmFullAccess(for: preset, in: directory) else {
+                roomError = InterfaceLanguage.current.text("Full access launch cancelled.")
+                return nil
+            }
         }
         do {
             let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: agent.name,
@@ -194,7 +207,7 @@ extension SessionStore {
                                                           workingDirectory: directory, roles: roles)
             // The model the agent was stopped on, local presets included: the command line
             // honours it for local models too, falling back to the global one when empty.
-            let resolved = RoleLauncher.resolve(preset: preset, model: agent.model ?? "", role: role,
+            let resolved = RoleLauncher.resolve(preset: preset, model: model ?? "", role: role,
                                                 // The agent keeps its program: a Codex agent never turns into Claude.
                                                 isInstalled: { $0 == preset.executable && canLaunch($0, project: project) })
             var command = resolved.preset.command(prompt: conversation == nil ? task : nil,
@@ -207,16 +220,22 @@ extension SessionStore {
                 if let task { command += " " + Shell.quote(task) }
             }
             guard let session = launch(command: command, in: directory) else { return nil }
-            recorder.setRoomContext(HistoryRecorder.roomContext(agent: agent, project: project,
-                                                                 instructions: instructions.text), for: session.id)
-            changeRoster(project) {
+            do {
                 try RoomStore.update(project: project) { roster in
+                    if origin != nil { roster.switchBack(agent.id) }
                     roster.attach(agent.id, to: session.id, keepingConversation: conversation != nil)
                     if let task, let index = roster.agents.firstIndex(where: { $0.id == agent.id }) {
                         roster.agents[index].task = task
                     }
                 }
+            } catch {
+                perform(PendingTermination(session: session, kind: .closeSession))
+                throw error
             }
+            if resolved.preset.usesCodexFullAccess { approval.approve() }
+            recorder.setRoomContext(HistoryRecorder.roomContext(agent: agent, project: project,
+                                                                 instructions: instructions.text), for: session.id)
+            changeRoster(project) {}
             if missing {
                 roomError = "The folder \(Format.abbreviatePath(agent.directory)) is gone: “\(agent.name)” started in the project folder."
             }
@@ -241,10 +260,6 @@ extension SessionStore {
         let previous = selectedID
         let savedError = roomError
         for agent in targets.launch {
-            if let problem = relaunchProblem(agent, project: project) {
-                summary.failed.append((agent.name, problem))
-                continue
-            }
             if relaunch(agent, project: project) != nil {
                 summary.launched.append(agent.name)
             } else {
@@ -602,13 +617,12 @@ extension SessionStore {
 
     /// A fallback lasts until the agent is started again: by then its account may have quota,
     /// and if not, the next quota error moves it back to the local model.
-    private func returnedFromFallback(_ agent: RoomAgent, project: String) -> RoomAgent {
+    private func cloudRelaunchOrigin(for agent: RoomAgent, project: String) -> RoomAgent.FallbackOrigin? {
         guard let origin = agent.fallback, let preset = AgentCatalog.preset(id: origin.presetID),
               canLaunch(preset.executable, project: project),
               preset.executable != "claude" || UsageLimits.load()?.isExhausted() != true
-        else { return agent }
-        changeRoster(project) { try RoomStore.update(project: project) { $0.switchBack(agent.id) } }
-        return rooms[project]?.agents.first { $0.id == agent.id } ?? agent
+        else { return nil }
+        return origin
     }
 
     /// Restarts an agent recorded on a local model on its program's own models. For one that

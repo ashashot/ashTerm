@@ -197,6 +197,10 @@ struct AddAgentSheet: View {
                                        sessionID: session.id,
                                        task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
                                        roomID: roomID)
+            // The form already shows the warning next to the selected preset.
+            if resolved.preset.usesCodexFullAccess {
+                RoomAgentFullAccess(agentID: added.id, project: projectPath, directory: target).approve()
+            }
             store.changeRoster(projectPath) {}
             store.recorder.setRoomContext(HistoryRecorder.roomContext(agent: added, project: projectPath,
                                                                 instructions: instructions.text), for: session.id)

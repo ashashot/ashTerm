@@ -412,7 +412,7 @@ enum RecentProjects {
 // MARK: - New project
 
 enum ProjectTemplate: String, CaseIterable, Identifiable {
-    case empty, swiftPackage, node, python
+    case empty, swiftPackage, node, python, webApp, apiServer, fullStack
 
     var id: String { rawValue }
 
@@ -422,6 +422,19 @@ enum ProjectTemplate: String, CaseIterable, Identifiable {
         case .swiftPackage: "Swift Package"
         case .node: "Node.js"
         case .python: "Python"
+        case .webApp: "Web app (web + docs)"
+        case .apiServer: "API server (server + db)"
+        case .fullStack: "Full stack (web + server + db)"
+        }
+    }
+
+    /// Folders created in the project root. Package templates keep their code in the root, as their tools expect.
+    var areas: [ProjectArea] {
+        switch self {
+        case .empty, .swiftPackage, .node, .python: [.docs]
+        case .webApp: [.web, .docs, .scripts]
+        case .apiServer: [.server, .database, .docs, .scripts]
+        case .fullStack: [.web, .server, .database, .docs, .scripts]
         }
     }
 
@@ -431,6 +444,7 @@ enum ProjectTemplate: String, CaseIterable, Identifiable {
         case .swiftPackage: ".DS_Store\n.build/\n.swiftpm/\n*.xcodeproj/xcuserdata/\n"
         case .node: ".DS_Store\nnode_modules/\ndist/\n.env\n"
         case .python: ".DS_Store\n.venv/\n__pycache__/\n*.pyc\n.env\n"
+        case .webApp, .apiServer, .fullStack: ".DS_Store\n__pycache__/\n*.pyc\n"
         }
     }
 
@@ -441,6 +455,7 @@ enum ProjectTemplate: String, CaseIterable, Identifiable {
         case .swiftPackage: "swift package init --type executable --name \(Shell.quote(Self.swiftName(projectName)))"
         case .node: "npm init -y"
         case .python: "python3 -m venv .venv"
+        case .webApp, .apiServer, .fullStack: nil
         }
     }
 
@@ -509,6 +524,7 @@ enum ProjectCreator {
             try request.template.gitignore.write(toFile: directory + "/.gitignore", atomically: true, encoding: .utf8)
             try runGitInit(in: directory)
         }
+        try ProjectLayout.scaffold(at: URL(fileURLWithPath: directory), areas: request.template.areas)
 
         let commands = [
             request.template.setupCommand(projectName: name),

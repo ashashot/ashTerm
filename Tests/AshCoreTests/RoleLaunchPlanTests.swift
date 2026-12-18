@@ -34,11 +34,23 @@ import Testing
         #expect(ModelSelector.select(preferred: nil, fallbacks: [], isAvailable: { _ in true }) == nil)
     }
 
+    @Test func readsSelectionFromRole() {
+        var role = RoleCatalog.builtin[0]
+        role.suggestedModel = "mystery"
+        role.preferredProvider = "google"
+        role.fallbackModels = ["sonnet"]
+        let picked = ModelSelector.select(role: role, isAvailable: { $0.executable == "claude" })
+        #expect(picked?.route.model == "sonnet")
+        #expect(picked?.isFallback == true)
+        #expect(ModelRoute.executable(forFamily: "openAI") == "codex")
+        #expect(ModelRoute.executable(forFamily: "local") == nil)
+    }
+
     @Test func readOnlyModesClosesWriteTools() {
-        #expect(LaunchExecutionMode.write.disallowedClaudeTools.isEmpty)
-        #expect(LaunchExecutionMode.readOnly.disallowedClaudeTools.contains("Edit"))
-        #expect(LaunchExecutionMode.review.isReadOnly)
-        #expect(LaunchExecutionMode.write.rule == nil)
+        #expect(RoleExecutionMode.write.disallowedClaudeTools.isEmpty)
+        #expect(RoleExecutionMode.readOnly.disallowedClaudeTools.contains("Edit"))
+        #expect(RoleExecutionMode.review.isReadOnly)
+        #expect(RoleExecutionMode.write.rule == nil)
     }
 
     @Test func contextHoldsOnlyOwnRoleTaskAndSkills() {

@@ -21,9 +21,6 @@ public struct ModelRoute: Equatable, Hashable, Sendable {
             let tail = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             if known.contains(head), !tail.isEmpty { return ModelRoute(executable: head, model: tail) }
         }
-        if let provider = provider?.lowercased(), known.contains(provider) {
-            return ModelRoute(executable: provider, model: text)
-        }
         let lower = text.lowercased()
         if ["haiku", "sonnet", "opus"].contains(where: { lower.hasPrefix($0) }) || lower.hasPrefix("claude") {
             return ModelRoute(executable: "claude", model: text)
@@ -32,7 +29,22 @@ public struct ModelRoute: Equatable, Hashable, Sendable {
             return ModelRoute(executable: "codex", model: text)
         }
         if lower.hasPrefix("gemini") { return ModelRoute(executable: "gemini", model: text) }
+        // A name that says nothing about its maker goes to the role's provider, if it has one.
+        if let provider = provider?.lowercased(), known.contains(provider) {
+            return ModelRoute(executable: provider, model: text)
+        }
         return nil
+    }
+
+    /// The program behind a role's `preferredProvider` (an agent family: claude, openAI, google).
+    /// Local models and unknown families have no single program, so they give nil.
+    public static func executable(forFamily family: String?) -> String? {
+        switch family {
+        case "claude": "claude"
+        case "openAI": "codex"
+        case "google": "gemini"
+        default: nil
+        }
     }
 
     static let known: Set<String> = ["claude", "codex", "gemini", "agy"]
@@ -56,6 +68,12 @@ public enum ModelSelector {
     ///   - unavailable: models known to be out right now (limits reached, errors).
     /// - Returns: nil when the role has no model preference or nothing on the list works:
     ///   the caller then keeps the preset's own model. Unavailable integrations are never imitated.
+    public static func select(role: AgentRole, isAvailable: (ModelRoute) -> Bool,
+                              unavailable: Set<ModelRoute> = []) -> ModelSelection? {
+        select(preferred: role.suggestedModel, provider: ModelRoute.executable(forFamily: role.preferredProvider),
+               fallbacks: role.fallbackModels, isAvailable: isAvailable, unavailable: unavailable)
+    }
+
     public static func select(preferred: String?, provider: String? = nil, fallbacks: [String],
                               isAvailable: (ModelRoute) -> Bool,
                               unavailable: Set<ModelRoute> = []) -> ModelSelection? {
@@ -76,10 +94,7 @@ public enum ModelSelector {
     }
 }
 
-/// What a role may do while running.
-public enum LaunchExecutionMode: String, Sendable, Equatable {
-    case readOnly, write, review
-
+extension RoleExecutionMode {
     /// Scouts and reviewers never change files.
     public var isReadOnly: Bool { self != .write }
 
@@ -121,7 +136,7 @@ public enum LaunchContextBuilder {
     ///   - mode: adds the read-only rule when the role may not write.
     ///   - task: the brief for the task at hand, if there is one.
     ///   - skills: names and bodies of skills this role needs.
-    public static func build(core: String, role: String, mode: LaunchExecutionMode = .write,
+    public static func build(core: String, role: String, mode: RoleExecutionMode = .write,
                              task: String? = nil, skills: [(name: String, body: String)] = []) -> LaunchContext {
         func clean(_ value: String?) -> String { value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         let coreText = clean(core)

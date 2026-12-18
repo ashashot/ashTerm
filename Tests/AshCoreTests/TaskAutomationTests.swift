@@ -105,6 +105,41 @@ import Testing
         #expect(directed.agentID == "zoe")
     }
 
+    @Test func taskWaitsForItsDependencies() throws {
+        let project = try Project(assign: true)
+        let first = try create(ProjectTask(title: "Build the base", roomID: "a"), project)
+        #expect(first.agentID != nil)
+        // A task that depends on an open one is held, not assigned.
+        var second = ProjectTask(title: "Build on the base", roomID: "a")
+        second.dependencies = [first.id]
+        let held = try create(second, project)
+        #expect(held.agentID == nil)
+    }
+
+    @Test func completingADependencyReleasesTheTaskThatWaited() throws {
+        let project = try Project(assign: true)
+        let first = try create(ProjectTask(title: "Build the base", roomID: "a"), project)
+        var second = ProjectTask(title: "Build on the base", roomID: "a")
+        second.dependencies = [first.id]
+        let held = try create(second, project)
+        #expect(held.agentID == nil)
+        // Closing the dependency releases the task that waited for it.
+        var done = try #require(ProjectTaskStore.load(project: project.path).first { $0.id == first.id })
+        done.status = .done
+        try ProjectTaskStore.save(done, project: project.path, roster: roster, caller: nil, creating: false)
+        let released = try #require(ProjectTaskStore.load(project: project.path).first { $0.id == second.id })
+        #expect(released.agentID != nil)
+    }
+
+    @Test func amissingDependencyDoesNotHoldTheTask() throws {
+        let project = try Project(assign: true)
+        // A dependency that is gone does not stall the task.
+        var task = ProjectTask(title: "Fix the parser", roomID: "a")
+        task.dependencies = ["nonexistent"]
+        let assigned = try create(task, project)
+        #expect(assigned.agentID != nil)
+    }
+
     @Test func equivalentAgentsShareWorkInProportionToProviderCapacity() throws {
         let project = try Project(assign: true)
         var roster = roster

@@ -67,6 +67,8 @@ enum Preferences {
     static let notifyUsageThreshold = "notifyUsageThreshold"
     static let sessionBudgetUSD = "sessionBudgetUSD"
     static let projectsDirectory = "projectsDirectory"
+    /// Project folders added by hand: JSON array of `ExternalProject`.
+    static let externalProjects = "externalProjects"
     static let dailyBudgetUSD = "dailyBudgetUSD"
     static let recordCommands = "recordCommands"
     static let showHistoryInSidebar = "showHistoryInSidebar"

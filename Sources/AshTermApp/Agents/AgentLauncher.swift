@@ -444,6 +444,8 @@ enum ProjectCreator {
            !contents.filter({ $0 != ".DS_Store" }).isEmpty {
             throw ProjectError.notEmpty(directory)
         }
+        // An unplugged disk must not be recreated as a folder on the startup disk.
+        try ProjectAvailability.requireMountedVolume(for: directory)
         try fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true)
 
         if request.createReadme {

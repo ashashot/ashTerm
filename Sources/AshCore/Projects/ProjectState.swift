@@ -74,7 +74,7 @@ public struct ProjectState: Codable, Sendable, Equatable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileManager.default.createDirectory(at: RoomStore.directory(for: project), withIntermediateDirectories: true)
+        try ProjectAvailability.createMetadataDirectory(RoomStore.directory(for: project), project: project)
         try encoder.encode(self).write(to: Self.url(for: project), options: .atomic)
         RoomStore.ignoreInGit(project)
     }

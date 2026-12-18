@@ -102,6 +102,7 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("t")
             Button("New Project…") { store.presentedSheet = .newProject }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Add Existing Folder…") { store.chooseExistingProject() }
         }
         CommandMenu("Agents") {
             AgentPresetMenuItems { store.quickLaunch($0) }

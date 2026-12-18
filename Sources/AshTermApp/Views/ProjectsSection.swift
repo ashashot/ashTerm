@@ -5,46 +5,93 @@ import Speech
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Sidebar section with the projects found in the projects folder, grouped as on disk.
+extension SessionStore {
+    /// Asks for a folder that already exists and lists it next to the projects folder's own.
+    func chooseExistingProject() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a project folder. It stays where it is; nothing is moved or copied."
+        panel.prompt = "Add"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try addExternalProject(url.path)
+            // The added project must be in sight: not folded away, not filtered out.
+            UserDefaults.standard.set(true, forKey: "projectsSectionExpanded")
+            historySearch = ""
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Could not add “\(url.lastPathComponent)”"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+}
+
+/// Sidebar section with the projects of the projects folder, grouped as on disk, and the added folders.
 struct ProjectsSection: View {
     @Environment(SessionStore.self) private var store
     @AppStorage("projectsSectionExpanded") private var isExpanded = true
 
     var body: some View {
         let nodes = filtered(store.projects, by: store.historySearch)
-        if !store.projects.isEmpty {
-            Section(isExpanded: $isExpanded) {
-                ForEach(nodes) { node in
-                    ProjectTreeRow(node: node)
-                }
-                if nodes.isEmpty {
-                    // docs/mockups/28-search.png, kept in the sidebar so the open session stays in view.
-                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
-                        Text("No matching projects").fontWeight(.medium)
-                        Text("Try a different name or clear your search.")
-                            .font(.system(size: DesignTokens.TextSize.metadata))
-                            .foregroundStyle(.secondary)
+        let query = store.historySearch.trimmingCharacters(in: .whitespaces)
+        let unavailable = store.unavailableProjectPaths.filter {
+            query.isEmpty || $0.localizedCaseInsensitiveContains(query)
+        }
+        // Two projects of the same name are told apart by where they are.
+        let names = store.projects.flatMap(\.projectTree).map(\.name)
+        let repeated = Set(Dictionary(grouping: names, by: \.self).filter { $0.value.count > 1 }.keys)
+        Section(isExpanded: $isExpanded) {
+            ForEach(nodes) { node in
+                ProjectTreeRow(node: node, repeatedNames: repeated)
+            }
+            ForEach(unavailable, id: \.self) { path in
+                UnavailableProjectRow(path: path)
+            }
+            if nodes.isEmpty && unavailable.isEmpty {
+                // docs/mockups/28-search.png, kept in the sidebar so the open session stays in view.
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                    Text(query.isEmpty ? "No projects yet" : "No matching projects").fontWeight(.medium)
+                    Text(query.isEmpty ? "Create a project or add a folder you already have."
+                         : "Try a different name or clear your search.")
+                        .font(.system(size: DesignTokens.TextSize.metadata))
+                        .foregroundStyle(.secondary)
+                    if query.isEmpty {
+                        Button("Add Existing Folder…") { store.chooseExistingProject() }
+                            .buttonStyle(.link)
+                    } else {
                         Button("Clear search") { store.historySearch = "" }
                             .buttonStyle(.link)
                     }
-                    .padding(.vertical, DesignTokens.Spacing.xxs)
-                    .selectionDisabled()
                 }
-            } header: {
-                let count = store.projects.reduce(0) { $0 + $1.projectCount }
-                HStack(spacing: DesignTokens.Spacing.xs) {
-                    Text("Projects")
-                        .help("\(count) projects in the projects folder")
-                    Spacer()
-                    Button("New Project…", systemImage: "folder.badge.plus") { store.presentedSheet = .newProject }
+                .padding(.vertical, DesignTokens.Spacing.xxs)
+                .selectionDisabled()
+            }
+        } header: {
+            let count = store.projects.reduce(0) { $0 + $1.projectCount }
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                Text("Projects")
+                    .help(Format.count(count, "project", "projects"))
+                Spacer()
+                Menu {
+                    Button("New Project…") { store.presentedSheet = .newProject }
+                    Button("Add Existing Folder…") { store.chooseExistingProject() }
+                } label: {
+                    Label("Add Project", systemImage: "folder.badge.plus")
                         .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("New project (⇧⌘N)")
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
-                // The folder is watched, so a manual rescan stays out of the header.
-                .contextMenu {
-                    Button("Refresh Projects") { store.reloadProjects() }
-                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("New project or existing folder")
+            }
+            .contextMenu {
+                Button("Refresh Projects") { store.reloadProjects() }
             }
         }
     }
@@ -67,8 +114,63 @@ struct ProjectsSection: View {
     }
 }
 
+/// An added folder that cannot be read right now: moved, deleted or on a disconnected disk.
+private struct UnavailableProjectRow: View {
+    let path: String
+    @Environment(SessionStore.self) private var store
+
+    var body: some View {
+        HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(DesignTokens.danger)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                Text(URL(fileURLWithPath: path).lastPathComponent)
+                    .font(.system(size: DesignTokens.TextSize.body, weight: .semibold))
+                    .lineLimit(1)
+                Text("Folder unavailable")
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                Text(Format.abbreviatePath(path))
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .help(path)
+                HStack(spacing: DesignTokens.Spacing.sm) {
+                    Button("Retry") { store.reloadProjects() }
+                    Button("Remove from ashTerm") { store.removeExternalProject(path) }
+                        .help("Files on disk are kept")
+                }
+                .buttonStyle(.borderless)
+                .controlSize(.regular)
+                .frame(minHeight: 24)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, DesignTokens.Spacing.xxs)
+        .selectionDisabled()
+        .contextMenu {
+            Button("Retry") { store.reloadProjects() }
+            RemoveProjectButton(path: path)
+        }
+    }
+}
+
+private struct RemoveProjectButton: View {
+    let path: String
+    @Environment(SessionStore.self) private var store
+
+    var body: some View {
+        Section("Files on disk are kept") {
+            Button("Remove from ashTerm") { store.removeExternalProject(path) }
+        }
+    }
+}
+
 private struct ProjectTreeRow: View {
     let node: ProjectNode
+    var repeatedNames: Set<String> = []
     @Environment(SessionStore.self) private var store
     @State private var isExpanded = false
 
@@ -76,7 +178,7 @@ private struct ProjectTreeRow: View {
         switch node.kind {
         case .group:
             DisclosureGroup(isExpanded: $isExpanded) {
-                ForEach(node.children) { ProjectTreeRow(node: $0) }
+                ForEach(node.children) { ProjectTreeRow(node: $0, repeatedNames: repeatedNames) }
             } label: {
                 // A folder of projects is a header, not a destination (SPEC-2.0-additions, Sidebar).
                 HStack {
@@ -100,7 +202,8 @@ private struct ProjectTreeRow: View {
             let room = store.rooms[node.path]
             let working = room?.agents.contains { store.activity(of: $0) == .working } ?? false
             let label = ProjectLabel(node: node, markers: markers, isOpen: store.hasOpenSession(in: node.path),
-                                     isWorking: working, roomCount: room?.agents.count ?? 0)
+                                     isWorking: working, roomCount: room?.agents.count ?? 0,
+                                     showsLocation: repeatedNames.contains(node.name))
                 .help(ProjectLabel.help(node: node, markers: markers, roomCount: room?.agents.count ?? 0))
                 .contextMenu { projectMenu }
                 .tag(node.path)
@@ -144,6 +247,11 @@ private struct ProjectTreeRow: View {
             NSPasteboard.general.setString(node.path, forType: .string)
         }
         Button("Refresh Projects") { store.reloadProjects() }
+        let addedPath = ExternalProject.resolve(node.path)
+        if store.externalProjectPaths.contains(addedPath) {
+            Divider()
+            RemoveProjectButton(path: addedPath)
+        }
     }
 
     @ViewBuilder
@@ -152,6 +260,11 @@ private struct ProjectTreeRow: View {
         Button("Open a Session in the Folder") { store.newSession(in: node.path) }
         Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: node.path)]) }
+        let addedPath = ExternalProject.resolve(node.path)
+        if store.externalProjectPaths.contains(addedPath) {
+            Divider()
+            RemoveProjectButton(path: addedPath)
+        }
     }
 }
 
@@ -277,16 +390,27 @@ private struct ProjectLabel: View {
     var isWorking = false
     /// Agents living in the project room, 0 when there is no room.
     let roomCount: Int
+    var showsLocation = false
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
             Image(systemName: "folder.fill")
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 18)
-            Text(node.name)
-                .font(.system(size: DesignTokens.TextSize.body, weight: .semibold))
-                .lineLimit(1)
-                .truncationMode(.tail)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(node.name)
+                    .font(.system(size: DesignTokens.TextSize.body, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if showsLocation {
+                    let parent = URL(fileURLWithPath: node.path).deletingLastPathComponent().path
+                    Text(Format.abbreviatePath(parent))
+                        .font(.system(size: DesignTokens.TextSize.metadata))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
             Spacer(minLength: 4)
             // A glyph, not a colour-only dot (SPEC-2.0-additions, Sidebar).
             if isWorking {

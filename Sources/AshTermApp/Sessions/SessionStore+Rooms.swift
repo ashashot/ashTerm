@@ -165,6 +165,8 @@ extension SessionStore {
     @discardableResult
     func relaunch(_ agent: RoomAgent, project: String, resume: Bool = false, task: String? = nil) -> TerminalSession? {
         if let running = session(for: agent) { return running }
+        // Refused here, so the agent is not attached to the fallback shell of a disconnected project.
+        guard !refuseUnavailable(project) else { return nil }
         if let problem = relaunchProblem(agent, project: project) {
             roomError = problem
             return nil
@@ -197,7 +199,7 @@ extension SessionStore {
                 command += " --resume " + Shell.quote(conversation)
                 if let task { command += " " + Shell.quote(task) }
             }
-            let session = launch(command: command, in: directory)
+            guard let session = launch(command: command, in: directory) else { return nil }
             changeRoster(project) {
                 try RoomStore.update(project: project) { roster in
                     roster.attach(agent.id, to: session.id, keepingConversation: conversation != nil)
@@ -519,6 +521,8 @@ extension SessionStore {
             return
         }
         let resumes = local.executable == "claude" && canResume(agent)
+        // Checked before the running session is ended: nothing could take its place.
+        guard !refuseUnavailable(project) else { return }
         endSession(of: agent)
         changeRoster(project) {
             try RoomStore.update(project: project) { $0.fallBack(agent.id, toPreset: local.id, model: model, reason: reason) }
@@ -541,7 +545,7 @@ extension SessionStore {
 
     /// Puts an agent back on the model it had before the fallback, carrying the conversation.
     func switchBack(_ agent: RoomAgent, project: String) {
-        guard let origin = agent.fallback else { return }
+        guard let origin = agent.fallback, !refuseUnavailable(project) else { return }
         let resumes = canResume(agent) && AgentCatalog.preset(id: origin.presetID)?.executable == "claude"
         endSession(of: agent)
         changeRoster(project) { try RoomStore.update(project: project) { $0.switchBack(agent.id) } }

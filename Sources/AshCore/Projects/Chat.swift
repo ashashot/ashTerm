@@ -122,7 +122,7 @@ extension RoomStore {
         var line = try encoder.encode(message)
         line.append(0x0A)
         let url = chatURL(for: project)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ProjectAvailability.createMetadataDirectory(url.deletingLastPathComponent(), project: project)
         ignoreInGit(project)
         guard FileManager.default.fileExists(atPath: url.path) else {
             try line.write(to: url)

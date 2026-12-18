@@ -89,6 +89,15 @@ final class SessionStore {
     var isConfirmingClearHistory = false
     /// Projects and grouping folders under the projects folder.
     private(set) var projects: [ProjectNode] = []
+    /// Folders the user added by hand, connected or not.
+    private(set) var externalProjectPaths = SessionStore.storedExternalProjects().map(\.path)
+    /// Added folders that are not there now. They are in neither `projects` nor `rooms`.
+    private(set) var unavailableProjectPaths: [String] = []
+    @ObservationIgnored private var scanGeneration = 0
+    /// Projects created in this run that the scan does not report yet.
+    @ObservationIgnored private var unscannedCreations = Set<String>()
+    /// An added folder to select once a scan lists it, unless the user has moved on by then.
+    @ObservationIgnored private var pendingSelection: (path: String, previous: String?)?
     /// Rooms of the projects that have one, by folder; refreshed with the scan.
     var rooms: [String: Roster] = [:] {
         didSet {
@@ -207,6 +216,12 @@ final class SessionStore {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reloadProjects() }
         }
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification,
+                     NSWorkspace.didRenameVolumeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reloadProjects() }
+            }
+        }
         Task {
             await recorder.prepare(openIDs: Set(sessions.map(\.id)))
             reloadHistory()
@@ -217,6 +232,12 @@ final class SessionStore {
 
     @discardableResult
     func newSession(in directory: String? = nil, command: String? = nil) -> TerminalSession {
+        var directory = directory, command = command
+        // Nothing runs for a disconnected project: the shell opens in the home folder instead.
+        if let requested = directory, refuseUnavailable(requested) {
+            directory = nil
+            command = nil
+        }
         let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory(), initialCommand: command)
         session.onExit = { [weak self] session in
             // Like Terminal.app: a shell that exits closes its tab.
@@ -309,6 +330,7 @@ final class SessionStore {
     /// Starts an agent in a new session (or the current one) in `directory`.
     func launch(_ preset: AgentPreset, in directory: String? = nil, prompt: String? = nil, inCurrentSession: Bool = false) {
         let directory = directory ?? currentDirectory
+        guard !refuseUnavailable(directory) else { return }
         let command = preset.command(prompt: prompt)
         RecentProjects.add(directory)
         if inCurrentSession, let selected, selected.isRunning {
@@ -319,9 +341,12 @@ final class SessionStore {
         }
     }
 
-    /// Starts an already prepared command line in a new session in `directory`.
+    /// Starts an already prepared command line in a new session in `directory`. Returns `nil`,
+    /// with the reason in `roomError`, when the folder is not available: callers bind the
+    /// session to an agent, so no other folder will do.
     @discardableResult
-    func launch(command: String, in directory: String) -> TerminalSession {
+    func launch(command: String, in directory: String) -> TerminalSession? {
+        guard !refuseUnavailable(directory) else { return nil }
         RecentProjects.add(directory)
         return newSession(in: directory, command: command)
     }
@@ -426,19 +451,38 @@ final class SessionStore {
     /// Rescans the projects folder in the background; cheap enough to run on every activation.
     /// Project rooms are read along the way, so the sidebar knows who lives in each project.
     func reloadProjects() {
-        let root = URL(fileURLWithPath: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory())
+        let root = projectsRootURL
         let claude = ClaudeCode.configDirectory(environment: nil).appendingPathComponent("projects")
+        let external = Self.storedExternalProjects()
+        scanGeneration += 1
+        let generation = scanGeneration
         Task {
             let scan = await Task.detached(priority: .utility) {
-                let nodes = ProjectScanner.scan(root: root, claudeProjects: claude)
-                var rooms: [String: Roster] = [:]
-                for project in nodes.flatMap(\.projectTree) where project.markers.contains(.room) {
-                    if let room = RoomStore.load(project: project.path) { rooms[project.path] = room }
-                }
-                return (nodes: nodes, rooms: rooms)
+                let scanned = ProjectScanner.scan(root: root, claudeProjects: claude)
+                let merged = ProjectScanner.merge(scanned, external: external, claudeProjects: claude)
+                return (scanned: Self.projectPaths(in: scanned), nodes: merged.nodes, unavailable: merged.unavailable,
+                        rooms: Self.rooms(in: merged.nodes))
             }.value
+            // A newer scan was started meanwhile, say after an unmount: this one is stale.
+            guard generation == scanGeneration else { return }
+            if scan.unavailable != unavailableProjectPaths { unavailableProjectPaths = scan.unavailable }
             if scan.nodes != projects { projects = scan.nodes }
             if scan.rooms != rooms { rooms = scan.rooms }
+            // A created project the scan now finds by itself needs no entry of its own.
+            let found = unscannedCreations.intersection(scan.scanned)
+            if !found.isEmpty {
+                unscannedCreations.subtract(found)
+                store(Self.storedExternalProjects().filter { !found.contains($0.path) })
+            }
+            // The dashboard of a project that left the list, removed or disconnected, closes.
+            if let selectedProject, !scan.nodes.flatMap(\.projectTree).contains(where: { $0.path == selectedProject }) {
+                selectedID = sessions.first?.id
+            }
+            if let pending = pendingSelection {
+                pendingSelection = nil
+                let node = scan.nodes.flatMap(\.projectTree).first { ExternalProject.resolve($0.path) == pending.path }
+                if let node, selectedID == pending.previous { selectedID = node.path }
+            }
             for project in scan.rooms.keys where checkedRecovery.insert(project).inserted {
                 guard UserDefaults.standard.bool(forKey: "recoverWork:" + project),
                       let roster = rooms[project], let assigned = meteredTasks[project] else { continue }
@@ -459,6 +503,72 @@ final class SessionStore {
         }
     }
 
+    private nonisolated static func rooms(in nodes: [ProjectNode]) -> [String: Roster] {
+        var rooms: [String: Roster] = [:]
+        for project in nodes.flatMap(\.projectTree) where project.markers.contains(.room) {
+            if let room = RoomStore.load(project: project.path) { rooms[project.path] = room }
+        }
+        return rooms
+    }
+
+    private nonisolated static func projectPaths(in nodes: [ProjectNode]) -> Set<String> {
+        Set(nodes.flatMap(\.projectTree).map { ExternalProject.resolve($0.path) })
+    }
+
+    // MARK: External projects
+
+    /// Adds exactly this folder as a project; the next scan lists and selects it. Adding a
+    /// folder again accepts the volume it is on now.
+    func addExternalProject(_ path: String) throws {
+        let project = ExternalProject(folder: path)
+        try ProjectAvailability.requireRoot(project.path)
+        guard project.isAvailable else { throw CocoaError(.fileReadNoPermission) }
+        // A project the list already shows gets no entry, so it offers no pointless Remove.
+        if externalProjectPaths.contains(project.path) || !Self.projectPaths(in: projects).contains(project.path) {
+            register(project)
+        }
+        unscannedCreations.remove(project.path)
+        pendingSelection = (project.path, selectedID)
+        reloadProjects()
+    }
+
+    /// Forgets the folder; nothing on disk is touched.
+    func removeExternalProject(_ path: String) {
+        store(Self.storedExternalProjects().filter { $0.path != path })
+        unavailableProjectPaths.removeAll { $0 == path }
+        unscannedCreations.remove(path)
+        // A folder the scan finds by itself stays; the others leave with its result.
+        reloadProjects()
+    }
+
+    /// True, with the reason in `roomError`, when `directory` belongs to a disconnected project.
+    func refuseUnavailable(_ directory: String) -> Bool {
+        let added = Self.storedExternalProjects().first { $0.contains(directory) && !$0.isAvailable }
+        let folder = ExternalProject(path: ExternalProject.resolve(directory), volumeUUID: nil)
+        guard let missing = added?.path ?? (folder.isAvailable ? nil : directory) else { return false }
+        roomError = ProjectAvailabilityError.missingRoot(missing).errorDescription
+        return true
+    }
+
+    private var projectsRootURL: URL {
+        URL(fileURLWithPath: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory())
+    }
+
+    private static func storedExternalProjects() -> [ExternalProject] {
+        guard let data = UserDefaults.standard.data(forKey: Preferences.externalProjects) else { return [] }
+        return (try? JSONDecoder().decode([ExternalProject].self, from: data)) ?? []
+    }
+
+    private func register(_ project: ExternalProject) {
+        store(Self.storedExternalProjects().filter { $0.path != project.path } + [project])
+    }
+
+    private func store(_ external: [ExternalProject]) {
+        // Encoding two strings per project cannot fail.
+        UserDefaults.standard.set(try? JSONEncoder().encode(external), forKey: Preferences.externalProjects)
+        externalProjectPaths = external.map(\.path)
+    }
+
     /// Whether an open session works inside `path`.
     func hasOpenSession(in path: String) -> Bool {
         sessions.contains { session in
@@ -475,7 +585,10 @@ final class SessionStore {
     func createProject(_ request: ProjectRequest) throws {
         defer { reloadProjects() }
         let (directory, command) = try ProjectCreator.create(request)
-        UserDefaults.standard.set(request.parentDirectory, forKey: Preferences.projectsDirectory)
+        // Listed at once, wherever it is; the entry goes when the scan finds the folder itself.
+        let project = ExternalProject(folder: directory)
+        register(project)
+        unscannedCreations.insert(project.path)
         if canRunInActiveSession, let selected {
             selected.runCommand(["cd \(Shell.quote(directory))", command].compactMap(\.self).joined(separator: " && "))
         } else {

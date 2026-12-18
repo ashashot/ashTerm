@@ -76,6 +76,58 @@ public struct ProjectNode: Sendable, Identifiable, Hashable {
     }
 }
 
+/// A project folder the user added by hand, anywhere on the Mac or on another volume.
+public struct ExternalProject: Codable, Sendable, Hashable {
+    /// The folder with symlinks resolved.
+    public let path: String
+    /// The volume the folder was on when added, when the volume reports one.
+    public let volumeUUID: String?
+
+    public init(path: String, volumeUUID: String?) {
+        self.path = path
+        self.volumeUUID = volumeUUID
+    }
+
+    /// Describes the folder as it is now.
+    public init(folder path: String) {
+        let resolved = Self.resolve(path)
+        self.init(path: resolved, volumeUUID: Self.volumeUUID(of: resolved))
+    }
+
+    public static func resolve(_ path: String) -> String {
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+        // Foundation drops `/private` only while the file exists; drop it either way, so a
+        // folder that is gone still compares equal to the path stored when it was there.
+        for prefix in ["/private/var/", "/private/tmp/", "/private/etc/"] where resolved.hasPrefix(prefix) {
+            return String(resolved.dropFirst("/private".count))
+        }
+        return resolved
+    }
+
+    /// Whether `directory` is this project's folder or lies inside it.
+    public func contains(_ directory: String) -> Bool {
+        let directory = Self.resolve(directory)
+        return directory == path || directory.hasPrefix(path + "/")
+    }
+
+    /// The folder is there and readable. Under `/Volumes` its volume is mounted and, when the
+    /// UUID is known, is still the same one: another disk mounted under the same name, or a
+    /// folder left behind at the mount point, does not count.
+    public var isAvailable: Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue,
+              FileManager.default.isReadableFile(atPath: path),
+              (try? ProjectAvailability.requireMountedVolume(for: Self.resolve(path))) != nil else { return false }
+        // Elsewhere the UUID may change legitimately, such as after moving to a new Mac.
+        guard path.hasPrefix("/Volumes/"), let volumeUUID else { return true }
+        return Self.volumeUUID(of: path) == volumeUUID
+    }
+
+    private static func volumeUUID(of path: String) -> String? {
+        try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+    }
+}
+
 /// Finds projects and the folders that group them, under a root such as `~/Sites`.
 public enum ProjectScanner {
     private static let agentFiles = ["AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
@@ -121,12 +173,61 @@ public enum ProjectScanner {
             return ProjectNode(name: child.lastPathComponent, path: child.path, kind: .group,
                                children: children, lastClaudeUse: nil)
         }
-        .sorted { lhs, rhs in
-            // Groups first, then projects; each alphabetically, as Finder would.
-            let lhsGroup = lhs.kind == .group, rhsGroup = rhs.kind == .group
-            if lhsGroup != rhsGroup { return lhsGroup }
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        .sorted(by: precedes)
+    }
+
+    /// Groups first, then projects; each alphabetically, as Finder would.
+    private static func precedes(_ lhs: ProjectNode, _ rhs: ProjectNode) -> Bool {
+        let lhsGroup = lhs.kind == .group, rhsGroup = rhs.kind == .group
+        if lhsGroup != rhsGroup { return lhsGroup }
+        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+    }
+
+    /// Adds the folders the user chose by hand to the scanned tree. Each folder is taken exactly
+    /// as chosen, with or without markers, and nothing around or inside it is scanned. A folder
+    /// appears once: the scanned node wins, and a scanned group the user chose becomes a project
+    /// with its former children next to it. Unavailable folders are left out of the tree and
+    /// returned separately.
+    public static func merge(_ nodes: [ProjectNode], external: [ExternalProject],
+                             claudeProjects: URL? = nil) -> (nodes: [ProjectNode], unavailable: [String]) {
+        guard !external.isEmpty else { return (nodes, []) }
+        var available: [ExternalProject] = [], unavailable: [String] = []
+        for project in external {
+            if project.isAvailable { available.append(project) } else { unavailable.append(project.path) }
         }
+        let chosen = Set(available.map { ExternalProject.resolve($0.path) })
+        let missing = Set(unavailable.map(ExternalProject.resolve))
+        let history = claudeHistory(claudeProjects)
+        var found = Set<String>()
+
+        func node(at path: String) -> ProjectNode {
+            let folder = URL(fileURLWithPath: path)
+            let transcripts = history[claudeKey(folder)]
+            return ProjectNode(name: folder.lastPathComponent, path: path,
+                               kind: .project(markers(of: folder, history: history)),
+                               children: [], lastClaudeUse: transcripts.flatMap(latestTranscriptDate))
+        }
+
+        func visit(_ nodes: [ProjectNode]) -> [ProjectNode] {
+            nodes.flatMap { item -> [ProjectNode] in
+                let key = ExternalProject.resolve(item.path)
+                if missing.contains(key) { return [] }
+                let isChosen = chosen.contains(key)
+                if isChosen, !found.insert(key).inserted { return [] }
+                guard case .group = item.kind else { return [item] }
+                let children = visit(item.children)
+                if isChosen { return [node(at: item.path)] + children }
+                guard !children.isEmpty else { return [] }
+                return [ProjectNode(name: item.name, path: item.path, kind: .group,
+                                    children: children, lastClaudeUse: nil)]
+            }
+        }
+
+        var result = visit(nodes)
+        for project in available where found.insert(ExternalProject.resolve(project.path)).inserted {
+            result.append(node(at: project.path))
+        }
+        return (result.sorted(by: precedes), unavailable)
     }
 
     static func markers(of directory: URL, history: [String: URL]) -> ProjectMarkers {

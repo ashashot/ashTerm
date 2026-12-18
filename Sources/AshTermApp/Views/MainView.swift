@@ -181,10 +181,11 @@ struct MainView: View {
                 ContentUnavailableView {
                     Label("Start your first project", systemImage: "folder.badge.plus")
                 } description: {
-                    Text("Create a project or open a shell to get started.")
+                    Text("Create a project, add an existing folder or open a shell.")
                 } actions: {
                     HStack(spacing: DesignTokens.Spacing.sm) {
                         Button("New session") { store.newSession() }
+                        Button("Add existing folder…") { store.chooseExistingProject() }
                         Button("New project") { store.presentedSheet = .newProject }
                             .keyboardShortcut(.defaultAction)
                             .buttonStyle(.borderedProminent)
@@ -266,6 +267,7 @@ private struct MoreMenu: View {
         Menu {
             Button("New Session") { store.newSessionFromCurrent() }
             Button("New Project…") { store.presentedSheet = .newProject }
+            Button("Add Existing Folder…") { store.chooseExistingProject() }
             Divider()
             Section("Launch") {
                 AgentPresetMenuItems { store.quickLaunch($0) }

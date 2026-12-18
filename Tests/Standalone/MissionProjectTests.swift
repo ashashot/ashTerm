@@ -8,6 +8,8 @@
 @main struct MissionProjectTests {
     static func main() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // Metadata is written only into a project that exists (ProjectAvailability).
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let node = ProjectNode(name: "Project", path: root.path, kind: .project(.git), children: [], lastClaudeUse: nil)
         func snapshot() -> MissionProject { MissionProject(node: node, roster: Roster(), history: ProjectSpend.History([]), since: .distantPast) }

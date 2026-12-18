@@ -161,6 +161,10 @@ struct AddAgentSheet: View {
 
     private func add() {
         error = nil
+        guard !store.refuseUnavailable(projectPath) else {
+            error = store.roomError
+            return
+        }
         // The free name first: the instructions and the mailbox must carry the same one.
         let base = RoomStore.sanitize(agentName.trimmingCharacters(in: .whitespaces).isEmpty ? role.id : agentName)
         let name = RoomStore.uniqueName(project: projectPath, base: base)
@@ -180,7 +184,10 @@ struct AddAgentSheet: View {
             }
             let command = preset.command(prompt: prompt, model: model, instructions: instructions,
                                          arguments: try RoleLauncher.roomArguments(for: preset))
-            let session = store.launch(command: command, in: target)
+            guard let session = store.launch(command: command, in: target) else {
+                error = store.roomError
+                return
+            }
             let added = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: preset.id,
                                        model: preset.usesLocalModel ? LocalModels.model : (model.isEmpty ? nil : model),
                                        worktree: useWorktree, directory: target,

@@ -9,6 +9,8 @@ import Testing
 
     @Test func managerAssignsAndAgentCompletes() throws {
         let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // Metadata is written only into a project that exists (ProjectAvailability).
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: project) }
         let roster = Roster(agents: [manager, worker])
         let task = ProjectTask(title: "Never type this into a terminal", description: "Private text")
@@ -83,6 +85,8 @@ import Testing
 
     @Test func revisionsKeepAssignmentAndNotifyOnce() throws {
         let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // Metadata is written only into a project that exists (ProjectAvailability).
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: project) }
         let roster = Roster(agents: [worker])
         var task = ProjectTask(title: "Fix", description: "Original", agentID: worker.id, status: .done)

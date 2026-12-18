@@ -110,6 +110,7 @@ struct NewProjectSheet: View {
                     .focused($nameFocused)
             }
             SheetRow("Create in") { DirectoryField(title: "Create in", path: $request.parentDirectory).labelsHidden() }
+            SheetNote("Choosing another folder does not replace your main projects folder.")
             if !request.name.isEmpty {
                 SheetNote(Format.abbreviatePath(request.directory))
             }

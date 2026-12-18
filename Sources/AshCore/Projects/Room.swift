@@ -210,7 +210,7 @@ public enum RoomStore {
     }
 
     public static func save(project: String, room: Roster) throws {
-        try FileManager.default.createDirectory(at: directory(for: project), withIntermediateDirectories: true)
+        try ProjectAvailability.createMetadataDirectory(directory(for: project), project: project)
         try encoder.encode(room).write(to: roomURL(for: project), options: .atomic)
         ignoreInGit(project)
     }
@@ -306,7 +306,7 @@ public enum RoomStore {
     /// once by several processes all land, and nothing already there is rewritten.
     private static func appendToMailbox(project: String, sender: String, to: String, text: String) throws -> URL {
         let url = inboxURL(for: project, agent: to)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ProjectAvailability.createMetadataDirectory(url.deletingLastPathComponent(), project: project)
         let stamp = Date().formatted(date: .abbreviated, time: .shortened)
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let entry = Data("\n---\n\(stamp) from \(sender):\n\(body)\n".utf8)

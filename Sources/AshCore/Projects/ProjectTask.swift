@@ -177,7 +177,7 @@ public enum ProjectTaskStore {
         let caller = try resolve(caller, in: roster)
         // Rights come first, so a refused caller learns nothing about rooms and agents.
 
-        try FileManager.default.createDirectory(at: RoomStore.directory(for: project), withIntermediateDirectories: true)
+        try ProjectAvailability.createMetadataDirectory(RoomStore.directory(for: project), project: project)
         try withLock(project: project) {
             var tasks = try load(project: project)
             let index = tasks.firstIndex { $0.id == task.id }

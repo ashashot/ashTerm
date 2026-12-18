@@ -13,6 +13,22 @@ public struct ProjectSpend: Sendable, Equatable {
 
     public init() {}
 
+    private mutating func add(tokens: Int, costUSD: Double, billing: ClaudeBilling) {
+        self.tokens += tokens
+        switch billing {
+        case .api: apiUSD += costUSD
+        case .subscription: subscriptionTokens += tokens
+        case .local: break
+        }
+    }
+
+    /// The part of a project's usage that belongs to one room agent.
+    public struct AgentShare: Sendable, Equatable {
+        /// The room agent's ID; `nil` for sessions started outside the rooms.
+        public let agentID: String?
+        public var spend: ProjectSpend
+    }
+
     /// - Parameters:
     ///   - directories: the project folder and the worktrees its agents work in; `nil` for everywhere.
     ///   - since: only usage seen from this moment on. Pass earlier records too: a resumed
@@ -25,6 +41,7 @@ public struct ProjectSpend: Sendable, Equatable {
     public struct History: Sendable {
         private struct Step: Sendable {
             let directory: String
+            let agentID: String?
             let date: Date
             let billing: ClaudeBilling
             let tokens: Int
@@ -48,25 +65,34 @@ public struct ProjectSpend: Sendable, Equatable {
                 // Totals that went down belong to a counter that started over.
                 guard let added = current.increase(over: seen[key] ?? .zero) ?? current.increase(over: .zero) else { return nil }
                 seen[key] = current
-                return Step(directory: record.directory, date: agent.lastSeen, billing: agent.billing,
-                            tokens: added.tokens, costUSD: added.costUSD)
+                return Step(directory: record.directory, agentID: agent.roomAgentID, date: agent.lastSeen,
+                            billing: agent.billing, tokens: added.tokens, costUSD: added.costUSD)
             }
         }
 
         public func spend(directories: [String]?, since: Date = .distantPast) -> ProjectSpend {
-            var spend = ProjectSpend()
-            for step in steps where step.date >= since {
-                if let directories, !directories.contains(where: { step.directory == $0 || step.directory.hasPrefix($0 + "/") }) {
-                    continue
-                }
-                spend.tokens += step.tokens
-                switch step.billing {
-                case .api: spend.apiUSD += step.costUSD
-                case .subscription: spend.subscriptionTokens += step.tokens
-                case .local: break
-                }
+            selected(directories, since).reduce(into: ProjectSpend()) {
+                $0.add(tokens: $1.tokens, costUSD: $1.costUSD, billing: $1.billing)
             }
-            return spend
+        }
+
+        /// The same usage split by room agent, the heaviest first. The parts add up to `spend`.
+        public func agents(directories: [String]?, since: Date = .distantPast) -> [AgentShare] {
+            var shares: [String?: ProjectSpend] = [:]
+            for step in selected(directories, since) {
+                shares[step.agentID, default: ProjectSpend()]
+                    .add(tokens: step.tokens, costUSD: step.costUSD, billing: step.billing)
+            }
+            return shares.map { AgentShare(agentID: $0.key, spend: $0.value) }
+                .sorted { ($1.spend.tokens, $0.agentID ?? "") < ($0.spend.tokens, $1.agentID ?? "") }
+        }
+
+        private func selected(_ directories: [String]?, _ since: Date) -> [Step] {
+            steps.filter { step in
+                guard step.date >= since else { return false }
+                guard let directories else { return true }
+                return directories.contains { step.directory == $0 || step.directory.hasPrefix($0 + "/") }
+            }
         }
     }
 }

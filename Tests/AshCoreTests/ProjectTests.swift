@@ -82,6 +82,32 @@ import Testing
         #expect(ProjectSpend.of(records, directories: nil).tokens == 120)
     }
 
+    @Test func agentSharesAddUpToTheProject() {
+        func record(_ conversation: String, _ tokens: Int, agent id: String?, directory: String = "/p",
+                    billing: ClaudeBilling = .subscription, at time: TimeInterval) -> UsageRecord {
+            let date = Date(timeIntervalSince1970: time)
+            let agent = HistoryAgent(sessionID: "s\(time)", agentSessionID: conversation, label: "Claude Code", name: nil,
+                                     model: nil, firstSeen: date, lastSeen: date, usage: TokenUsage(input: tokens),
+                                     costUSD: billing == .api ? 2 : nil, requests: 1, billing: billing, roomAgentID: id)
+            return UsageRecord(sessionID: agent.sessionID, sessionName: "s", directory: directory, day: date, agent: agent)
+        }
+        let history = ProjectSpend.History([
+            record("a", 100, agent: "dev", at: 10),
+            record("a", 150, agent: "dev", at: 20),
+            record("b", 300, agent: "qa", billing: .api, at: 21),
+            record("c", 20, agent: nil, at: 22),
+            record("d", 999, agent: "dev", directory: "/other", at: 23),
+        ])
+        let since = Date(timeIntervalSince1970: 15)
+        let shares = history.agents(directories: ["/p"], since: since)
+        #expect(shares.map(\.agentID) == ["qa", "dev", nil])
+        // Only what the resumed conversation added after the start of the period.
+        #expect(shares.map(\.spend.tokens) == [300, 50, 20])
+        #expect(shares.map(\.spend.apiUSD) == [2, 0, 0])
+        #expect(shares.reduce(0) { $0 + $1.spend.tokens } == history.spend(directories: ["/p"], since: since).tokens)
+        #expect(history.agents(directories: ["/none"]).isEmpty)
+    }
+
     @Test func aResumedConversationIsNotCountedTwice() {
         func record(_ tokens: Int, cost: Double, at time: TimeInterval) -> UsageRecord {
             let date = Date(timeIntervalSince1970: time)

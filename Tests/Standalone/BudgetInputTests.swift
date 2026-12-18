@@ -14,5 +14,14 @@
         precondition(BudgetInput.format(nil) == "")
         precondition(BudgetInput.format(100) == "100")
         precondition(BudgetInput.format(1200.5) == "1200.5")
+
+        precondition(BudgetStatus(spent: 0, budget: 50).level == .normal)
+        precondition(BudgetStatus(spent: 39.99, budget: 50).level == .normal)
+        precondition(BudgetStatus(spent: 40, budget: 50).level == .warning)
+        precondition(BudgetStatus(spent: 40, budget: 50).percent == 80)
+        precondition(BudgetStatus(spent: 49.99, budget: 50).percent == 99)
+        precondition(BudgetStatus(spent: 50, budget: 50).level == .over)
+        precondition(BudgetStatus(spent: 60, budget: 50).difference == 10)
+        precondition(BudgetStatus(spent: 45, budget: 50).difference == 5)
     }
 }

@@ -72,7 +72,6 @@
 "Allow typing into sessions" = "Разрешить ввод в сессиях";
 "An agent has finished and waits for a task" = "Агент закончил работу и ждёт задачу";
 "Any" = "Любой";
-"API budget, $" = "Бюджет API, $";
 "API cost and tokens observed while In Progress. Concurrent tasks share usage equally." = "Стоимость вызовов API и токены учитываются, пока задача в работе. Расход делится поровну между параллельными задачами.";
 "API total ≈ %@" = "Всего по API ≈ %@";
 "Appear after the first answer of a Claude Code launched from ashTerm on a Pro or Max subscription." = "Появляются после первого ответа Claude Code, запущенного из ashTerm с подпиской Pro или Max.";
@@ -107,7 +106,6 @@
 "Branch" = "Ветка";
 "Bring agents together" = "Объедините агентов";
 "Budget alerts" = "Уведомления о бюджете";
-"Budget exceeded" = "Бюджет превышен";
 "Budget reached" = "Бюджет исчерпан";
 "Budgets count API cost only; subscription usage is shown in tokens. Open a project to adjust its budget or pause agents." = "Бюджет учитывает стоимость вызовов API. Расход по подписке отображается в токенах. Откройте проект, чтобы изменить бюджет или приостановить агентов.";
 "Cache" = "Кэш";
@@ -395,7 +393,6 @@
 "Paused" = "На паузе";
 "Period" = "Период";
 "Play sound" = "Воспроизводить звук";
-"Plus %@ tokens on subscription, not counted in the budget." = "Дополнительно %@ токенов по подписке, вне бюджета.";
 "Port" = "Порт";
 "Ports" = "Порты";
 "Preview of the terminal theme and font" = "Предпросмотр темы и шрифта терминала";
@@ -558,7 +555,6 @@
 "Stop transcribing" = "Остановить расшифровку";
 "Stop" = "Остановить";
 "Subscription total %@ tokens" = "По подписке всего %@ токенов";
-"Subscription usage does not count toward the API budget." = "Расход по подписке не входит в бюджет API.";
 "subscription" = "подписка";
 "Subtask of %@" = "Подзадача: %@";
 "Suggested Models" = "Рекомендуемые модели";
@@ -691,3 +687,21 @@
 "Share by app, as below" = "Доли приложений, цвета ниже";
 "Other apps" = "Другие приложения";
 "Nothing running. Start a session to see live usage." = "Ничего не запущено. Откройте сессию, чтобы видеть нагрузку.";
+"Subscription · this month" = "Подписка · этот месяц";
+"API · this month" = "API · этот месяц";
+"Not counted in the budget" = "Не входит в бюджет";
+"Set budget…" = "Задать…";
+"Edit budget" = "Изменить бюджет";
+"Set a monthly limit for API cost" = "Задать месячный лимит расходов API";
+"of %@" = "из %@";
+"%@ left" = "Осталось %@";
+"Over budget by %@" = "Бюджет превышен на %@";
+"Enter a number, e.g. 50" = "Введите число, например 50";
+"Usage by agent · this month" = "Расход по агентам · этот месяц";
+"No agent usage yet this month" = "В этом месяце агенты ещё ничего не израсходовали";
+"No usage reported: %@" = "Нет данных о расходе: %@";
+"Only Claude Code reports usage." = "Данные о расходе передаёт только Claude Code.";
+"All time: %@" = "За всё время: %@";
+"%@ · %lld more" = "%@ · ещё %lld";
+"Removed agent" = "Удалённый агент";
+"Sessions outside rooms" = "Сессии вне комнат";

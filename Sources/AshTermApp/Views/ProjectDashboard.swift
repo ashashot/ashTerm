@@ -22,6 +22,7 @@ struct ProjectDashboard: View {
     @State private var git: GitStatus?
     @State private var commits: [GitInspector.Commit] = []
     @State private var month = ProjectSpend()
+    @State private var monthShares: [ProjectSpend.AgentShare] = []
     @State private var allTime = ProjectSpend()
     @State private var limits: UsageLimits?
     @State private var loaded = false
@@ -333,52 +334,13 @@ struct ProjectDashboard: View {
         }
     }
 
-    /// The budget counts API cost only; a subscription has no bill, so it is shown in tokens.
+    /// Variant D of docs/mockups/46-budget.html.
     private var budgetCard: some View {
-        DashboardCard(title: "Monthly budget") {
-            let budget = state.monthlyBudgetUSD.flatMap { $0 > 0 ? $0 : nil }
-            let showsDollars = month.apiUSD > 0
-            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {
-                Text(showsDollars ? "≈ " + Format.dollars(month.apiUSD)
-                     : month.tokens > 0 ? Format.tokens(month.tokens) + " tok" : "No usage")
-                    .font(.system(size: DesignTokens.TextSize.display, weight: .semibold))
-                    .monospacedDigit()
-                Text(showsDollars ? budget.map { "of " + Format.dollars($0) + " API budget" } ?? "API cost this month"
-                     : month.tokens == 0 ? "reported this month"
-                     : month.subscriptionTokens == month.tokens ? "on subscription this month" : "this month, no API cost reported")
-                    .foregroundStyle(.secondary)
-            }
-            if let budget, showsDollars {
-                ProgressView(value: min(month.apiUSD / budget, 1))
-                    .tint(month.apiUSD >= budget ? DesignTokens.danger
-                          : month.apiUSD >= budget * 0.8 ? DesignTokens.Status.attention : .accentColor)
-                if month.apiUSD >= budget {
-                    Label("Budget exceeded", systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(DesignTokens.danger)
-                }
-            }
-            if month.subscriptionTokens > 0 {
-                Text(showsDollars
-                     ? "Plus \(Format.tokens(month.subscriptionTokens)) tokens on subscription, not counted in the budget."
-                     : "Subscription usage does not count toward the API budget.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            DetailRow("API budget, $") {
-                BudgetField(value: state.monthlyBudgetUSD) { value in
-                    update { $0.monthlyBudgetUSD = (value ?? 0) > 0 ? value : nil }
-                }
-                .frame(maxWidth: 110)
-            }
-            Text(["Over the whole project: \(Format.tokens(allTime.tokens)) tokens",
-                  SpendText.summary(apiUSD: allTime.apiUSD, subscriptionTokens: allTime.subscriptionTokens)]
-                .compactMap(\.self).joined(separator: " · "))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            AgentUsageBreakdown(project: projectPath, agents: roster.agents)
-                .id(projectPath)
+        MonthlyBudgetCard(project: projectPath, agents: roster.agents, month: month, shares: monthShares,
+                          allTime: allTime, budget: state.monthlyBudgetUSD.flatMap { $0 > 0 ? $0 : nil }) { value in
+            update { $0.monthlyBudgetUSD = value }
         }
+        .id(projectPath)
     }
 
     private var limitsCard: some View {
@@ -634,9 +596,11 @@ struct ProjectDashboard: View {
         git = repository.status
         commits = repository.commits
         state = repository.state
-        (month, allTime) = await Task.detached(priority: .utility) {
+        (month, monthShares, allTime) = await Task.detached(priority: .utility) {
             let history = ProjectSpend.History(records)
-            return (history.spend(directories: directories, since: monthStart), history.spend(directories: directories))
+            return (history.spend(directories: directories, since: monthStart),
+                    history.agents(directories: directories, since: monthStart),
+                    history.spend(directories: directories))
         }.value
         limits = UsageLimits.load()
         loaded = true
@@ -667,8 +631,8 @@ private struct ProjectResources: View {
     @State private var showAll = false
 
     /// One color per app, the same in the memory bar, the CPU bar and the legend.
-    private static let appColors: [Color] = [.blue, .purple, .green]
-    private static let otherColor = Color.gray
+    static let appColors: [Color] = [.blue, .purple, .green]
+    static let otherColor = Color.gray
     /// Percent of one core from which CPU is marked as high.
     private static let highCPU = 70.0
 
@@ -995,37 +959,269 @@ private struct ApprovalCard: View {
     }
 }
 
-/// The monthly budget in dollars. It saves only what the user typed, on Return or when focus
-/// leaves: a field focused at launch, before the project is read, must not write an empty budget.
-struct BudgetField: View {
+/// Subscription and API usage of the month side by side, and the month split by agent.
+/// The budget counts API cost only; a subscription has no bill, so it is shown in tokens.
+private struct MonthlyBudgetCard: View {
+    let project: String
+    let agents: [RoomAgent]
+    let month: ProjectSpend
+    let shares: [ProjectSpend.AgentShare]
+    let allTime: ProjectSpend
+    let budget: Double?
+    let save: (Double?) -> Void
+    @State private var isEditing = false
+    @State private var showsAgents = false
+
+    private var status: BudgetStatus? { budget.map { BudgetStatus(spent: month.apiUSD, budget: $0) } }
+
+    var body: some View {
+        DashboardCard(title: "Monthly budget") {
+            HStack(alignment: .top, spacing: DesignTokens.Spacing.xs) {
+                subscriptionTile
+                apiTile
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if let status, !isEditing { progress(status) }
+            Divider()
+            agentSection
+        }
+    }
+
+    // MARK: Tiles
+
+    private var subscriptionTile: some View {
+        tile {
+            Text("Subscription · this month").foregroundStyle(.secondary)
+            figure(Format.tokens(month.subscriptionTokens) + " tok")
+                .foregroundStyle(month.subscriptionTokens > 0 ? DesignTokens.Status.waiting : Color.primary)
+            Text("Not counted in the budget").foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var apiTile: some View {
+        tile {
+            Text("API · this month").foregroundStyle(.secondary)
+            figure(Self.dollars(month.apiUSD))
+            if isEditing {
+                BudgetEditor(value: budget) { value in
+                    isEditing = false
+                    if value != budget { save(value) }
+                } cancel: {
+                    isEditing = false
+                }
+            } else if let status {
+                Text("of \(Self.budget(status.budget))").foregroundStyle(.secondary)
+                statusLabel(status)
+            } else {
+                Button("Set budget…") { isEditing = true }
+                    .help("Set a monthly limit for API cost")
+            }
+        }
+    }
+
+    private func tile<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs, content: content)
+            .font(.system(size: DesignTokens.TextSize.caption))
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: DesignTokens.Radius.badge))
+    }
+
+    private func figure(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: DesignTokens.TextSize.section, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    @ViewBuilder private func statusLabel(_ status: BudgetStatus) -> some View {
+        switch status.level {
+        case .normal:
+            Text("\(status.percent)% used").foregroundStyle(.secondary)
+        case .warning:
+            Label("\(status.percent)% used", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(DesignTokens.Status.attention)
+        case .over:
+            Label(status.difference < 0.005 ? "Budget reached" : "Over budget by \(Self.dollars(status.difference))",
+                  systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(DesignTokens.danger)
+        }
+    }
+
+    private func progress(_ status: BudgetStatus) -> some View {
+        let color: Color = switch status.level {
+        case .normal: .blue
+        case .warning: DesignTokens.Status.attention
+        case .over: DesignTokens.danger
+        }
+        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            ResourceBar(segments: [.init(share: status.spent / status.budget, color: color)])
+            HStack {
+                if status.level != .over {
+                    Text("\(Self.dollars(status.difference)) left").monospacedDigit().foregroundStyle(.secondary)
+                }
+                Spacer(minLength: DesignTokens.Spacing.xs)
+                Button("Edit budget") { isEditing = true }
+            }
+            .font(.system(size: DesignTokens.TextSize.caption))
+        }
+    }
+
+    /// Cents matter next to a budget, unlike in the compact `Format.dollars`.
+    private static func dollars(_ value: Double) -> String { String(format: "$%.2f", value) }
+    private static func budget(_ value: Double) -> String { "$" + BudgetInput.format(value) }
+
+    // MARK: Agents
+
+    private struct Line: Identifiable {
+        let id: String
+        let name: String
+        let spend: ProjectSpend
+        let share: Double
+        let color: Color
+    }
+
+    /// The three heaviest agents have a color; everyone else shares the gray part of the bar.
+    private var lines: [Line] {
+        let used = shares.filter { $0.spend.tokens > 0 }
+        // Agents that have left the project are still named in the ledger.
+        let ledger = AgentUsageLedger(data: UserDefaults.standard.data(forKey: AgentUsageLedger.key(project))).rows()
+        var names = Dictionary(ledger.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        for agent in agents { names[agent.id] = agent.name }
+        var colors = ProjectResources.appColors[...]
+        return zip(used, InspectorDigest.shares(used.map { Double($0.spend.tokens) })).map { item, share in
+            let name = item.agentID.map { names[$0] ?? InterfaceLanguage.current.text("Removed agent") }
+                ?? InterfaceLanguage.current.text("Sessions outside rooms")
+            let color = item.agentID == nil ? nil : colors.popFirst()
+            return Line(id: item.agentID ?? "", name: name, spend: item.spend, share: share,
+                        color: color ?? ProjectResources.otherColor)
+        }
+    }
+
+    @ViewBuilder private var agentSection: some View {
+        let lines = lines
+        if lines.isEmpty {
+            Text("No agent usage yet this month")
+                .font(.system(size: DesignTokens.TextSize.metadata))
+                .foregroundStyle(.secondary)
+        } else {
+            Button { showsAgents.toggle() } label: {
+                HStack {
+                    Text("Usage by agent · this month")
+                    Spacer(minLength: DesignTokens.Spacing.xs)
+                    Image(systemName: showsAgents ? "chevron.down" : "chevron.right").imageScale(.small)
+                        .accessibilityHidden(true)
+                }
+                .font(.system(size: DesignTokens.TextSize.metadata))
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 28)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showsAgents ? Text("Expanded") : Text("Collapsed"))
+            // Gray parts go last, whatever their size.
+            let gray = ProjectResources.otherColor
+            ResourceBar(segments: (lines.filter { $0.color != gray } + lines.filter { $0.color == gray })
+                .map { .init(share: $0.share, color: $0.color) }, height: 10)
+            if showsAgents {
+                ForEach(lines) { row($0) }
+                let silent = agents.filter { agent in !lines.contains { $0.id == agent.id } }
+                if !silent.isEmpty {
+                    caption(Text("No usage reported: \(silent.map(\.name).joined(separator: ", "))"))
+                }
+                caption(Text("Only Claude Code reports usage."))
+            } else {
+                caption(summary(lines))
+            }
+        }
+        if allTime.tokens > 0 {
+            caption(Text("All time: \(Self.detail(allTime))"))
+        }
+    }
+
+    /// `dev-prog 48% · dev-design 30% · 2 more`.
+    private func summary(_ lines: [Line]) -> Text {
+        let top = lines.prefix(2).map { "\($0.name) \(Int(($0.share * 100).rounded()))%" }.joined(separator: " · ")
+        let rest = lines.count - 2
+        return rest > 0 ? Text("\(top) · \(rest) more") : Text(verbatim: top)
+    }
+
+    private func row(_ line: Line) -> some View {
+        HStack(spacing: DesignTokens.Spacing.xs) {
+            RoundedRectangle(cornerRadius: 2).fill(line.color).frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(verbatim: line.name).lineLimit(1).truncationMode(.middle).help(line.name)
+            Spacer(minLength: DesignTokens.Spacing.xs)
+            Text(verbatim: Self.detail(line.spend)).monospacedDigit().lineLimit(1).layoutPriority(1)
+        }
+        .font(.system(size: DesignTokens.TextSize.metadata))
+        .accessibilityElement(children: .combine)
+    }
+
+    private static func detail(_ spend: ProjectSpend) -> String {
+        Format.tokens(spend.tokens) + " tok" + (spend.apiUSD > 0 ? " · " + dollars(spend.apiUSD) + " API" : "")
+    }
+
+    private func caption(_ text: Text) -> some View {
+        text.font(.system(size: DesignTokens.TextSize.caption))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The budget field, open only while the budget is being changed. Return or leaving the field
+/// saves, Esc cancels, an empty field clears the budget; a wrong number keeps the field open.
+private struct BudgetEditor: View {
     let value: Double?
     let commit: (Double?) -> Void
+    let cancel: () -> Void
     @State private var text = ""
-    @State private var edited = false
+    @State private var isInvalid = false
+    /// Closing the field takes its focus away, which must not save it again, or after Esc.
+    @State private var isClosed = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Monthly budget, $", text: $text, prompt: Text("No budget"))
-            .labelsHidden()
-            .multilineTextAlignment(.trailing)
-            .focused($focused)
-            .onChange(of: text) { if focused { edited = true } }
-            .onSubmit(apply)
-            .onChange(of: focused) { _, isFocused in if !isFocused { apply() } }
-            .onChange(of: value, initial: true) { if !focused { text = BudgetInput.format(value) } }
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            TextField("Monthly budget, $", text: $text, prompt: Text("No budget"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: DesignTokens.TextSize.metadata))
+                .focused($focused)
+                .overlay {
+                    if isInvalid { RoundedRectangle(cornerRadius: DesignTokens.Radius.badge).stroke(DesignTokens.danger) }
+                }
+                .onChange(of: text) { isInvalid = false }
+                .onSubmit(apply)
+                .onExitCommand {
+                    isClosed = true
+                    cancel()
+                }
+                .onChange(of: focused) { _, isFocused in if !isFocused { apply() } }
+            if isInvalid {
+                Text("Enter a number, e.g. 50").foregroundStyle(DesignTokens.danger)
+            }
+        }
+        .onAppear {
+            text = BudgetInput.format(value)
+            focused = true
+        }
     }
 
     private func apply() {
-        defer {
-            edited = false
-            if !focused { text = BudgetInput.format(value) }
-        }
-        guard edited else { return }
+        guard !isClosed else { return }
         switch BudgetInput.parse(text) {
-        case .clear: if value != nil { commit(nil) }
-        case .amount(let number): if number != value { commit(number) }
-        case .invalid: break
+        case .clear: close(nil)
+        case .amount(let number): close(number)
+        case .invalid: isInvalid = true
         }
+    }
+
+    private func close(_ value: Double?) {
+        isClosed = true
+        commit(value)
     }
 }
 
@@ -1051,6 +1247,20 @@ enum BudgetInput {
         guard let value else { return "" }
         return value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
     }
+}
+
+/// How much of the monthly budget is gone.
+struct BudgetStatus: Equatable {
+    enum Level { case normal, warning, over }
+
+    let spent: Double
+    let budget: Double
+
+    var level: Level { spent >= budget ? .over : spent >= budget * 0.8 ? .warning : .normal }
+    /// Rounded down, so 100% never shows before the budget is reached.
+    var percent: Int { Int(min(spent / budget * 100 + 1e-9, 1_000_000)) }
+    /// Dollars left, or the excess once the budget is reached.
+    var difference: Double { abs(budget - spent) }
 }
 // BudgetInput end
 

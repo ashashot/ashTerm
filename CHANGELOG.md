@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The project's Monthly budget card shows subscription and API usage of the month side by side, the
+  API budget with a warning from 80%, and each agent's share of this month's tokens.
 - The project's Resources card shows CPU and memory as colored bars, with each app's share and a
   legend. CPU from 70% of one core is marked High.
 - A room's agent rows no longer show tokens; they stay in Usage by agent. In a narrow window an

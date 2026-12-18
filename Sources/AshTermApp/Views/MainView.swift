@@ -213,21 +213,24 @@ struct MainView: View {
 
     /// The path to what is shown, as in docs/mockups/31-session.png: `ashTerm › Main › Frontend`
     /// for a room agent. Other sessions keep their terminal title or session label.
-    private var windowTitle: String {
+    private var windowTitle: Text {
         if let session = store.selected {
             if let (agent, project) = store.roomAgent(of: session) {
                 let room = store.rooms[project]?.room(of: agent)?.name
                 let role = store.role(id: agent.roleID)?.title ?? agent.roleID
-                return [URL(fileURLWithPath: project).lastPathComponent, room, role]
+                let path = [URL(fileURLWithPath: project).lastPathComponent, room, role]
                     .compactMap(\.self)
                     .joined(separator: " › ")
+                return Text(verbatim: path)
             }
             let label = store.label(for: session)
-            return label.detail == nil ? session.terminalTitle ?? label.title : label.title
+            return Text(verbatim: label.detail == nil ? session.terminalTitle ?? label.title : label.title)
         }
-        return store.selectedHistory?.name
-            ?? store.selectedProject.map { URL(fileURLWithPath: $0).lastPathComponent }
-            ?? (store.projects.isEmpty ? "Projects" : "Sessions")
+        if let name = store.selectedHistory?.name
+            ?? store.selectedProject.map({ URL(fileURLWithPath: $0).lastPathComponent }) {
+            return Text(verbatim: name)
+        }
+        return store.projects.isEmpty ? Text("Projects") : Text("Sessions")
     }
 
     private var alertTitle: LocalizedStringKey {

@@ -55,6 +55,7 @@
 "Agent assignments" = "Назначения агентов";
 "Agent ID" = "ID агента";
 "Agent name" = "Имя агента";
+"Agent not running" = "Агент не запущен";
 "Agent runs" = "Запуски агентов";
 "Agent" = "Агент";
 "Agents have not left a status yet." = "Агенты пока не оставили обновлений.";
@@ -452,6 +453,7 @@
 "Restart the agent on %@" = "Перезапустить агента на %@";
 "Restore Original" = "Восстановить оригинал";
 "Result" = "Результат";
+"Result: %@" = "Результат: %@";
 "Resume Agent" = "Возобновить работу агента";
 "Resume agent" = "Возобновить работу агента";
 "Resume Assigned Agent" = "Возобновить работу исполнителя";
@@ -501,6 +503,7 @@
 "Session Info" = "Сведения о сессии";
 "Session" = "Сессия";
 "Sessions with agents" = "Сессии с агентами";
+"Sessions" = "Сессии";
 "Settings (⌘,)" = "Настройки (⌘,)";
 "Settings" = "Настройки";
 "Shared by the account. Updated %@." = "Общие для аккаунта. Обновлено %@.";
@@ -554,6 +557,7 @@
 "Subscription total %@ tokens" = "По подписке всего %@ токенов";
 "Subscription usage does not count toward the API budget." = "Расход по подписке не входит в бюджет API.";
 "subscription" = "подписка";
+"Subtask of %@" = "Подзадача: %@";
 "Suggested Models" = "Рекомендуемые модели";
 "Support ashTerm · opens Stripe in the browser" = "Поддержать ashTerm · Stripe откроется в браузере";
 "Switch Back from Local Model" = "Вернуться с локальной модели";
@@ -624,6 +628,8 @@
 "Turn on for Emacs bindings and Alt keys in TUIs. Off: Option types special characters, as in Terminal.app." = "Включите для сочетаний Emacs и клавиши Alt в текстовых интерфейсах. При отключении Option вводит спецсимволы, как в Terminal.app.";
 "Type" = "Тип";
 "Typing gives the phone the same power as your keyboard in every session. Without it, the phone can still chat with agents and answer their approvals. Traffic on the local network is not encrypted: use trusted Wi‑Fi, or a VPN such as Tailscale to reach the Mac from outside." = "Ввод с телефона даёт такой же доступ к каждой сессии, как клавиатура Mac. Без ввода по-прежнему доступны чат и ответы на запросы агентов. Трафик в локальной сети не шифруется. Используйте доверенную сеть Wi‑Fi или VPN, например Tailscale, для внешнего доступа к Mac.";
+"Unassigned → %@" = "Без исполнителя → %@";
+"Unassigned" = "Без исполнителя";
 "Underline" = "Подчёркивание";
 "Unpair all phones?" = "Отключить все телефоны?";
 "Unpair All Phones…" = "Отключить все телефоны…";

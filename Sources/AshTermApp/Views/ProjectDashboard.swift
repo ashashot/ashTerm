@@ -1458,13 +1458,14 @@ private struct TaskRow<Menu: View>: View {
     let action: Action?
     @ViewBuilder let menu: () -> Menu
     @Environment(SessionStore.self) private var store
+    @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.english
 
     private var assignee: String {
         let room = task.roomID.flatMap { id in roster.rooms.first { $0.id == id }?.name }
         let agent = task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
         if let agent { return [room, agent].compactMap { $0 }.joined(separator: " / ") }
         let recipient = ProjectTaskStore.recipient(for: task, roster: roster)?.name
-        let who = recipient.map { "Unassigned → \($0)" } ?? "Unassigned"
+        let who = recipient.map { language.text("Unassigned → \($0)") } ?? language.text("Unassigned")
         return [room, who].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1473,14 +1474,14 @@ private struct TaskRow<Menu: View>: View {
         var parts = [task.status.localizedLabel, assignee]
         if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
            store.session(for: agent) == nil {
-            parts.append("Agent not running")
+            parts.append(language.text("Agent not running"))
         }
-        if let parentTitle { parts.append("Subtask of \(parentTitle)") }
+        if let parentTitle { parts.append(language.text("Subtask of \(parentTitle)")) }
         return parts.joined(separator: " · ")
     }
 
     private var summary: String? {
-        if let result = task.result { return "Result: \(result)" }
+        if let result = task.result { return language.text("Result: \(result)") }
         return task.description.isEmpty ? nil : task.description
     }
 

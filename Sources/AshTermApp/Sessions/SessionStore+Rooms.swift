@@ -415,7 +415,8 @@ extension SessionStore {
     private func notifyTransitions(_ changes: [TaskTransitions.Change], project: String) {
         let name = URL(fileURLWithPath: project).lastPathComponent
         let language = InterfaceLanguage.current
-        for change in changes where change.notifiesOnRemote {
+        for change in changes {
+            guard let category = change.category else { continue }
             let task = change.task
             let title: String
             switch task.status {
@@ -425,10 +426,7 @@ extension SessionStore {
             }
             let body = String(task.title.prefix(200))
             notifyRemote(title: title, body: body)
-            if change.notifiesOnMac {
-                Notifier.shared.post(task.status == .blocked ? .critical : .taskCompleted,
-                                     title: title, body: body, target: project)
-            }
+            Notifier.shared.post(category, title: title, body: body, target: project)
         }
     }
 

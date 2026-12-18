@@ -57,7 +57,12 @@ struct NotificationPolicyTests {
             let changes = transitions.updateChanges([task])
             #expect(changes.map(\.task) == [task])
             #expect(changes.first?.previousStatus == previous)
-            #expect(changes.first?.notifiesOnRemote == true)
+            let expected: NotificationCategory = switch status {
+            case .done: .taskCompleted
+            case .blocked: .critical
+            case .todo, .inProgress: .taskStatusChanged
+            }
+            #expect(changes.first?.category == expected)
             #expect(transitions.updateChanges([task]).isEmpty)
             previous = status
         }
@@ -67,8 +72,7 @@ struct NotificationPolicyTests {
         let todo = ProjectTask(title: "Created to do")
         let changes = transitions.updateChanges([task, blocked, done, todo])
         #expect(changes.allSatisfy { $0.previousStatus == nil })
-        #expect(changes.filter(\.notifiesOnMac).map(\.task) == [blocked, done])
-        #expect(changes.filter(\.notifiesOnRemote).map(\.task) == [blocked, done])
+        #expect(changes.map(\.category) == [.critical, .taskCompleted, nil])
         #expect(transitions.updateChanges([task]).isEmpty)
     }
 

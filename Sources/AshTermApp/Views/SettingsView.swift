@@ -289,6 +289,7 @@ private struct NotificationSettings: View {
     @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
     @AppStorage(Preferences.notificationsEnabled) private var isEnabled = true
     @AppStorage(Preferences.notifyTaskCompleted) private var taskCompleted = true
+    @AppStorage(Preferences.notifyTaskStatus) private var taskStatus = true
     @AppStorage(Preferences.notifyAgentFinished) private var agentFinished = true
     @AppStorage(Preferences.notifyAttention) private var attention = true
     @AppStorage(Preferences.notifyCritical) private var critical = true
@@ -306,6 +307,7 @@ private struct NotificationSettings: View {
             Toggle("Enable notifications", isOn: $isEnabled)
             Group {
                 Toggle("A task is completed", isOn: $taskCompleted)
+                Toggle("A task changes status", isOn: $taskStatus)
                 Toggle("An agent has finished and waits for a task", isOn: $agentFinished)
                 Toggle("Requests for input, approvals, and agent messages", isOn: $attention)
                 Toggle("Blocked tasks and agent failures", isOn: $critical)

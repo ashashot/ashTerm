@@ -30,6 +30,7 @@
 "A new code is made; every phone has to scan it again." = "Будет создан новый код. Отсканируйте его заново на каждом телефоне.";
 "A new task into the agent's session" = "Отправить новую задачу в сессию агента";
 "A session is open" = "Есть открытая сессия";
+"A task changes status" = "Задача меняет статус";
 "A task is completed" = "Задача выполнена";
 "A year" = "Год";
 "About ashTerm" = "Об ashTerm";

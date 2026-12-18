@@ -3,6 +3,7 @@ import Foundation
 /// What a notification is about; each has its own switch in the settings.
 public enum NotificationCategory: CaseIterable, Sendable {
     case taskCompleted
+    case taskStatusChanged
     case agentFinished
     case attention
     case critical
@@ -31,8 +32,14 @@ public struct TaskTransitions: Sendable {
         /// Nil when the task appeared after the baseline was recorded.
         public let previousStatus: ProjectTask.Status?
 
-        public var notifiesOnMac: Bool { task.status == .done || task.status == .blocked }
-        public var notifiesOnRemote: Bool { previousStatus != nil || notifiesOnMac }
+        /// What to announce the change as; nil for a new task that still waits for its turn.
+        public var category: NotificationCategory? {
+            switch task.status {
+            case .done: .taskCompleted
+            case .blocked: .critical
+            case .todo, .inProgress: previousStatus == nil ? nil : .taskStatusChanged
+            }
+        }
     }
 
     private var known: [String: ProjectTask.Status]?
@@ -43,7 +50,7 @@ public struct TaskTransitions: Sendable {
 
     /// Tasks that have just become done or blocked, including newly created tasks.
     public mutating func update(_ tasks: [ProjectTask]) -> [ProjectTask] {
-        updateChanges(tasks).filter(\.notifiesOnMac).map(\.task)
+        updateChanges(tasks).filter { $0.category == .taskCompleted || $0.category == .critical }.map(\.task)
     }
 
     /// The first call only records a baseline. Later calls include creations and status changes.

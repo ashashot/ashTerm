@@ -46,11 +46,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Show banners even while ashTerm is frontmost: the session in question may be another one.
+    /// They also stay in Notification Center, so a missed banner can be read later.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        notification.request.content.sound == nil ? [.banner] : [.banner, .sound]
+        notification.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
     }
 }
 
@@ -60,6 +61,7 @@ enum Preferences {
     static let notifyAttention = "notifyAttention"
     static let notificationsEnabled = "notificationsEnabled"
     static let notifyTaskCompleted = "notifyTaskCompleted"
+    static let notifyTaskStatus = "notifyTaskStatus"
     static let notifyCritical = "notifyCritical"
     static let notifyResources = "notifyResources"
     static let notificationSound = "notificationSound"
@@ -91,7 +93,8 @@ enum Preferences {
 
     static var notificationSettings: NotificationSettings {
         let switches: [(NotificationCategory, String)] = [
-            (.taskCompleted, notifyTaskCompleted), (.agentFinished, notifyAgentFinished),
+            (.taskCompleted, notifyTaskCompleted), (.taskStatusChanged, notifyTaskStatus),
+            (.agentFinished, notifyAgentFinished),
             (.attention, notifyAttention), (.critical, notifyCritical), (.resources, notifyResources),
         ]
         let defaults = UserDefaults.standard
@@ -106,6 +109,7 @@ enum Preferences {
             notifyAttention: true,
             notificationsEnabled: true,
             notifyTaskCompleted: true,
+            notifyTaskStatus: true,
             notifyCritical: true,
             notifyResources: true,
             notificationSound: true,

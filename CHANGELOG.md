@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- macOS notifications when a task moves to To do or In progress, with their own switch in Settings →
+  Notifications. Notifications shown while ashTerm is in front now stay in Notification Center.
 - Push notifications to ashTerm Remote while it is closed: task status changes, completions and
   requests for your input. Add an Apple push key in Settings → Remote.
 - Roles hold the model, fallback model, effort, execution mode and budget their agents launch

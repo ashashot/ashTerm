@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>45 · Project resources (3 variants)</title>
+<style>
+:root{color-scheme:dark;--bg:#1e1e1e;--card:#232323;--line:#3a3a3a;--sec:#9a9a9a;--chip:#2e2e2e;--accent:#3b82f6;--wait:#b455e8;--ok:#30d158;--warn:#ff9f0a;--danger:#ff453a}
+body{font:15px -apple-system,system-ui;background:#111;color:#eee;padding:32px;max-width:1100px;margin:auto}
+h1{font-size:22px}h2{margin:44px 0 6px;font-size:18px}p.n{color:var(--sec);margin:4px 0 14px;max-width:860px;line-height:1.45}
+.grid{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;width:380px;box-sizing:border-box}
+.card h3{margin:0 0 12px;font-size:18px}
+.sec{color:var(--sec)}.sm{font-size:13px}.cap{font-size:12px;color:var(--sec)}.num{font-variant-numeric:tabular-nums}
+.sp{flex:1}.row{display:flex;align-items:center;gap:8px}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+/* bars */
+.bar{height:8px;border-radius:4px;background:var(--chip);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.m{margin:10px 0}.m .row{margin-bottom:6px}.m b{font-weight:600}
+.tile{background:var(--chip);border-radius:8px;padding:10px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tiles b{font-size:20px;display:block}
+.chip{display:inline-flex;gap:4px;align-items:center;background:var(--chip);border-radius:6px;padding:2px 8px;font-size:12px}
+.dot{width:8px;height:8px;border-radius:2px;display:inline-block}
+.btn{background:var(--chip);border-radius:8px;padding:4px 10px;font-size:13px}
+.lg{display:flex;flex-direction:column;gap:6px;margin-top:10px}.lg .row{font-size:13px}
+svg{display:block}
+</style>
+<h1>45 · Project resources — three variants</h1>
+<p class="n">Replaces the plain label/value list in the “Resources” card (ProjectDashboard → ProjectResources). Colors come only from theme tokens: accent = CPU, purple (waiting) = memory, green (working) = disk/ok, orange (attention) = high load, red = critical. Meaning never rides on color alone: every bar has a text value, and load ≥ 70% adds a “High” word and ⚠ icon. Bars/rings are <code>accessibilityValue</code>-labelled; with Reduce Motion the fill does not animate. Sample data: CPU 38.4%, memory 2.6 GB, disk 1.8 GB, 14 processes, 3 agents.</p>
+
+<h2>A · Rings (gauges)</h2>
+<p class="n">Two ring gauges give the headline numbers at a glance; disk is a bar; the rest is a compact chip row. Best for “is anything wrong?” scanning. Ring = % of one core for CPU, % of physical RAM for memory.</p>
+<div class="grid">
+<div class="card"><h3>Resources</h3>
+ <div class="row" style="justify-content:space-around">
+  <div style="text-align:center">
+   <svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2e2e2e" stroke-width="10"/><circle cx="48" cy="48" r="38" fill="none" stroke="#3b82f6" stroke-width="10" stroke-linecap="round" stroke-dasharray="91.7 238.8" transform="rotate(-90 48 48)"/><text x="48" y="54" text-anchor="middle" fill="#eee" font-size="18" font-weight="600">38%</text></svg>
+   <div class="sm">CPU</div><div class="cap">of 1 core</div></div>
+  <div style="text-align:center">
+   <svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2e2e2e" stroke-width="10"/><circle cx="48" cy="48" r="38" fill="none" stroke="#b455e8" stroke-width="10" stroke-linecap="round" stroke-dasharray="26 238.8" transform="rotate(-90 48 48)"/><text x="48" y="54" text-anchor="middle" fill="#eee" font-size="18" font-weight="600">2.6 GB</text></svg>
+   <div class="sm">Memory</div><div class="cap">11% of RAM</div></div>
+ </div>
+ <hr>
+ <div class="m"><div class="row"><span>Project on disk</span><span class="sp"></span><b class="num">1.8 GB</b><span class="btn">Recalculate</span></div><div class="bar"><i style="width:100%;background:var(--ok)"></i></div></div>
+ <div class="row" style="flex-wrap:wrap;gap:6px"><span class="chip">14 processes</span><span class="chip">3 agents</span><span class="chip">:3000</span><span class="chip">:5173</span><span class="chip">opus-5-5</span></div>
+ <hr><div class="cap">Live usage covers running ashTerm sessions only.</div>
+</div></div>
+
+<h2>B · Bars (breakdown)</h2>
+<p class="n">Horizontal progress bars with the value on the right; “Top apps” becomes a stacked share bar with a legend (name · % · size), so you see who eats the CPU. Best for finding the culprit. Bar turns orange ≥ 70% and shows “⚠ High”.</p>
+<div class="grid">
+<div class="card"><h3>Resources</h3>
+ <div class="m"><div class="row"><span>CPU</span><span class="sp"></span><b class="num">38.4%</b></div><div class="bar"><i style="width:38%;background:var(--accent)"></i></div></div>
+ <div class="m"><div class="row"><span>Memory</span><span class="sp"></span><b class="num">2.6 GB</b><span class="cap">11%</span></div><div class="bar"><i style="width:11%;background:var(--wait)"></i></div></div>
+ <div class="m"><div class="row"><span>Disk</span><span class="sp"></span><b class="num">1.8 GB</b></div><div class="bar"><i style="width:100%;background:var(--ok)"></i></div></div>
+ <div class="m"><div class="row"><span style="color:var(--warn)">⚠ CPU · High</span><span class="sp"></span><b class="num">84%</b></div><div class="bar"><i style="width:84%;background:var(--warn)"></i></div><div class="cap" style="margin-top:4px">(state shown when ≥ 70%)</div></div>
+ <hr>
+ <div class="sm sec">Top apps by CPU</div>
+ <div class="bar" style="margin-top:8px;height:12px"><i style="width:52%;background:var(--accent)"></i><i style="width:28%;background:var(--wait)"></i><i style="width:12%;background:var(--ok)"></i></div>
+ <div class="lg">
+  <div class="row"><span class="dot" style="background:var(--accent)"></span>claude × 3<span class="sp"></span><span class="num">20.0% · 1.4 GB</span></div>
+  <div class="row"><span class="dot" style="background:var(--wait)"></span>node × 2<span class="sp"></span><span class="num">10.8% · 640 MB</span></div>
+  <div class="row"><span class="dot" style="background:var(--ok)"></span>git<span class="sp"></span><span class="num">4.6% · 90 MB</span></div>
+ </div>
+ <hr><div class="row sm"><span class="sec">Processes</span><span class="sp"></span>14 · 3 agents</div>
+ <div class="row sm" style="margin-top:6px"><span class="sec">Ports</span><span class="sp"></span>:3000 :5173</div>
+</div></div>
+
+<h2>C · Pulse (designer’s pick)</h2>
+<p class="n">Time first: a live sparkline of CPU and memory over the last 2 minutes (data already collected in <code>TerminalSession.history</code>), big numbers on top, and the sessions as rows with their own mini-bars so each agent’s load is comparable. A donut shows memory split by app. Hover on the sparkline shows value + time; the sessions row opens the inspector (as today). Best for watching a running room.</p>
+<div class="grid">
+<div class="card"><h3>Resources <span class="chip" style="vertical-align:middle;margin-left:6px"><span class="dot" style="background:var(--ok);border-radius:50%"></span>Live · 14 processes</span></h3>
+ <div class="tiles">
+  <div class="tile"><span class="cap">CPU</span><b class="num" style="color:var(--accent)">38.4%</b>
+   <svg width="100%" height="34" viewBox="0 0 150 34" preserveAspectRatio="none"><polyline fill="none" stroke="#3b82f6" stroke-width="2" points="0,26 15,22 30,24 45,14 60,18 75,8 90,12 105,10 120,16 135,9 150,12"/></svg></div>
+  <div class="tile"><span class="cap">Memory</span><b class="num" style="color:var(--wait)">2.6 GB</b>
+   <svg width="100%" height="34" viewBox="0 0 150 34" preserveAspectRatio="none"><polyline fill="none" stroke="#b455e8" stroke-width="2" points="0,24 25,23 50,21 75,20 100,17 125,15 150,14"/></svg></div>
+ </div>
+ <hr>
+ <div class="row" style="gap:16px">
+  <svg width="84" height="84" viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#3b82f6" stroke-width="6" stroke-dasharray="54 46" transform="rotate(-90 21 21)"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#b455e8" stroke-width="6" stroke-dasharray="25 75" stroke-dashoffset="-54" transform="rotate(-90 21 21)"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#30d158" stroke-width="6" stroke-dasharray="21 79" stroke-dashoffset="-79" transform="rotate(-90 21 21)"/></svg>
+  <div class="lg" style="margin:0;flex:1">
+   <div class="row"><span class="dot" style="background:var(--accent)"></span>claude × 3<span class="sp"></span><span class="num">1.4 GB · 54%</span></div>
+   <div class="row"><span class="dot" style="background:var(--wait)"></span>node × 2<span class="sp"></span><span class="num">640 MB · 25%</span></div>
+   <div class="row"><span class="dot" style="background:var(--ok)"></span>other<span class="sp"></span><span class="num">560 MB · 21%</span></div>
+  </div>
+ </div>
+ <hr>
+ <div class="sm sec" style="margin-bottom:6px">Sessions</div>
+ <div class="m" style="margin:6px 0"><div class="row sm"><span>dev-prog-opus</span><span class="sp"></span><span class="num">18.2% · 820 MB</span></div><div class="bar" style="height:6px"><i style="width:46%;background:var(--accent)"></i></div></div>
+ <div class="m" style="margin:6px 0"><div class="row sm"><span>dev-design-sonnet</span><span class="sp"></span><span class="num">12.0% · 610 MB</span></div><div class="bar" style="height:6px"><i style="width:30%;background:var(--accent)"></i></div></div>
+ <div class="m" style="margin:6px 0"><div class="row sm"><span>Terminal</span><span class="sp"></span><span class="num">8.2% · 1.2 GB</span></div><div class="bar" style="height:6px"><i style="width:20%;background:var(--accent)"></i></div></div>
+ <hr>
+ <div class="row sm"><span class="sec">Disk</span><span class="sp"></span><b class="num">1.8 GB</b><span class="btn">Recalculate</span></div>
+ <div class="row sm" style="margin-top:6px"><span class="sec">Ports</span><span class="sp"></span>:3000 :5173</div>
+</div></div>
+
+<h2>States (all variants)</h2>
+<p class="n"><b>No live sessions:</b> rings/bars/sparklines hidden; one line “Nothing running — start a session to see live usage.” with the disk row kept. <b>Loading disk:</b> small spinner + Cancel in the disk row (as now). <b>Error:</b> red text with ⚠ in the disk row. <b>Partial disk result:</b> orange “Partial result”. <b>Keyboard:</b> Tab reaches Recalculate and session rows; Space/Return activates. Hit areas ≥ 28 pt. VoiceOver reads e.g. “CPU, 38 percent of one core”.</p>

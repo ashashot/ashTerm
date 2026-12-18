@@ -29,7 +29,8 @@ enum DesignTokens {
     /// Word, symbol and color of a status (docs/mockups/34-states.png). The six states of 2.0:
     /// Working, Needs you, Waiting for input, Paused, Exited, Not running.
     struct StatusStyle: Equatable {
-        let title: String
+        private let titleResource: LocalizedStringResource
+        var title: String { InterfaceLanguage.current.text(titleResource) }
         let symbol: String
         let color: Color
 
@@ -40,8 +41,8 @@ enum DesignTokens {
         static let exited = StatusStyle(title: "Exited", symbol: "stop.circle", color: Status.closed)
         static let notRunning = StatusStyle(title: "Not running", symbol: "circle.dashed", color: Status.closed)
 
-        init(title: String, symbol: String, color: Color) {
-            self.title = title
+        init(title: LocalizedStringResource, symbol: String, color: Color) {
+            self.titleResource = title
             self.symbol = symbol
             self.color = color
         }

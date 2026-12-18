@@ -12,8 +12,8 @@ struct OnboardingView: View {
 
     private struct Page {
         let symbol: String
-        let title: String
-        let body: String
+        let title: LocalizedStringKey
+        let body: LocalizedStringKey
     }
 
     // Texts of docs/mockups/20-welcome.png, 21-team.png and 22-start.png.

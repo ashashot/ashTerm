@@ -48,7 +48,7 @@ struct SessionInspector: View {
                 if topApps.count > 1 {
                     Text("Top apps").font(.system(size: DesignTokens.TextSize.metadata)).foregroundStyle(.secondary)
                     ForEach(topApps, id: \.name) { group in
-                        DetailRow(group.count == 1 ? group.name : "\(group.name) × \(group.count)") {
+                        DetailRow(verbatim: group.count == 1 ? group.name : "\(group.name) × \(group.count)") {
                             Text("\(String(format: "%.0f%%", group.cpu)) · \(Format.bytes(group.bytes))")
                         }
                     }
@@ -78,7 +78,7 @@ struct SessionInspector: View {
                     }
                     // Agents we could not read (another vendor, or no session file yet).
                     ForEach(summary.agents.filter { $0.agent == nil }) { row in
-                        DetailRow(row.title) { Text(Format.usage(row)) }
+                        DetailRow(verbatim: row.title) { Text(Format.usage(row)) }
                     }
                     if session.agentHistory.count > 1 {
                         Text(sessionTotal)
@@ -91,7 +91,7 @@ struct SessionInspector: View {
                 if !actions.isEmpty {
                     Divider()
                     InspectorSectionTitle("Agent activity",
-                                          trailing: String(agents.reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) }))
+                                          trailing: "\(agents.reduce(0) { $0 + $1.toolCounts.values.reduce(0, +) })")
                     ForEach(actions.prefix(showActions ? 15 : 5)) { action in
                         AgentActionRow(action: action)
                     }
@@ -186,7 +186,7 @@ struct SessionInspector: View {
                 Button {
                     NSWorkspace.shared.open(URL(string: "http://localhost:\(port)")!)
                 } label: {
-                    DetailRow(owners[port] ?? "Port") { Text(String(port)) }
+                    DetailRow(verbatim: owners[port] ?? InterfaceLanguage.current.text("Port")) { Text(String(port)) }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -295,7 +295,7 @@ struct SessionInspector: View {
 
 /// `CPU   12.4%` with the last two minutes as a sparkline under it (docs/mockups/31-session.png).
 private struct ResourceRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     let peak: String?
     let values: [Double]
@@ -309,7 +309,7 @@ private struct ResourceRow: View {
                 Text(value).fontWeight(.medium).help(peak ?? value)
             }
             Sparkline(values: values, floor: floor, tint: tint)
-                .accessibilityLabel("\(title) over the last 2 minutes")
+                .accessibilityLabel("\(Text(title)) over the last 2 minutes")
                 .accessibilityValue([value, peak].compactMap(\.self).joined(separator: ", "))
         }
     }
@@ -317,10 +317,10 @@ private struct ResourceRow: View {
 
 /// A section heading of the inspector, with an optional column label on the right.
 private struct InspectorSectionTitle: View {
-    let title: String
-    var trailing: String?
+    let title: LocalizedStringKey
+    var trailing: LocalizedStringKey?
 
-    init(_ title: String, trailing: String? = nil) {
+    init(_ title: LocalizedStringKey, trailing: LocalizedStringKey? = nil) {
         self.title = title
         self.trailing = trailing
     }

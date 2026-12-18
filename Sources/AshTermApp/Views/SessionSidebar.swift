@@ -148,8 +148,7 @@ struct StatusBadge: View {
 }
 
 enum Format {
-    /// The interface is English, so dates are too, whatever the system language is.
-    static let locale = Locale(identifier: "en_US")
+    static var locale: Locale { InterfaceLanguage.current.locale }
 
     /// 15:55:36
     static func time(_ date: Date) -> String {

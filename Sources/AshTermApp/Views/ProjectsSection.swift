@@ -12,8 +12,8 @@ extension SessionStore {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "Choose a project folder. It stays where it is; nothing is moved or copied."
-        panel.prompt = "Add"
+        panel.message = InterfaceLanguage.current.text("Choose a project folder. It stays where it is; nothing is moved or copied.")
+        panel.prompt = InterfaceLanguage.current.text("Add")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try addExternalProject(url.path)
@@ -23,7 +23,7 @@ extension SessionStore {
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Could not add “\(url.lastPathComponent)”"
+            alert.messageText = InterfaceLanguage.current.text("Could not add “\(url.lastPathComponent)”")
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }
@@ -996,20 +996,20 @@ struct VoiceTaskDraft: Equatable, Sendable {
 enum ServicePrompt {
     @MainActor static func run(in project: String) {
         let alert = NSAlert()
-        alert.messageText = "Add a service"
-        alert.informativeText = "Creates services/<name> in the project, lists it in docs/STRUCTURE.md and adds its ignore rules."
+        alert.messageText = InterfaceLanguage.current.text("Add a service")
+        alert.informativeText = InterfaceLanguage.current.text("Creates services/<name> in the project, lists it in docs/STRUCTURE.md and adds its ignore rules.")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.placeholderString = "telegram-bot"
         alert.accessoryView = field
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: InterfaceLanguage.current.text("Add"))
+        alert.addButton(withTitle: InterfaceLanguage.current.text("Cancel"))
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         do {
             try ProjectLayout.addService(named: field.stringValue, at: URL(fileURLWithPath: project))
         } catch {
             let failure = NSAlert(error: error)
-            failure.messageText = "Could not add the service"
+            failure.messageText = InterfaceLanguage.current.text("Could not add the service")
             failure.informativeText = "\(error)"
             failure.runModal()
         }

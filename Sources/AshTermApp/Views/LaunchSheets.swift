@@ -163,9 +163,9 @@ struct NewProjectSheet: View {
 /// A 2.0 sheet (docs/mockups/08–12): icon tile and title, the fields in a scrolling body, and
 /// Cancel with the primary action pinned at the bottom. Escape cancels, Return runs the primary.
 struct SheetScaffold<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     let icon: String
-    let primaryTitle: String
+    let primaryTitle: LocalizedStringKey
     var primaryDisabled = false
     var primaryRole: ButtonRole?
     let primary: () -> Void
@@ -216,10 +216,10 @@ struct SheetScaffold<Content: View>: View {
 
 /// A label on the left and its field on the right.
 struct SheetRow<Field: View>: View {
-    let label: String
+    let label: LocalizedStringKey
     @ViewBuilder var field: Field
 
-    init(_ label: String, @ViewBuilder field: () -> Field) {
+    init(_ label: LocalizedStringKey, @ViewBuilder field: () -> Field) {
         self.label = label
         self.field = field()
     }
@@ -236,11 +236,11 @@ struct SheetRow<Field: View>: View {
 
 /// A switch with its label on the left, as in the 2.0 sheets.
 struct SheetToggle: View {
-    let label: String
+    let label: LocalizedStringKey
     @Binding var isOn: Bool
-    var help: String?
+    var help: LocalizedStringKey?
 
-    init(_ label: String, isOn: Binding<Bool>, help: String? = nil) {
+    init(_ label: LocalizedStringKey, isOn: Binding<Bool>, help: LocalizedStringKey? = nil) {
         self.label = label
         _isOn = isOn
         self.help = help
@@ -303,7 +303,7 @@ struct AgentPresetMenuItems: View {
 
 /// Agents grouped by maker: Claude Code, local models, OpenAI, Google.
 struct AgentPicker: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var selection: String
     var allowsNone = false
     /// Only presets that can take a first task (new projects).
@@ -437,7 +437,7 @@ struct LocalModelField: View {
 }
 
 struct DirectoryField: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var path: String
 
     var body: some View {
@@ -453,7 +453,7 @@ struct DirectoryField: View {
                 .frame(maxWidth: .infinity)
             }
             .help("\(path) · Choose another folder")
-            .accessibilityLabel("\(title): \(path). Choose…")
+            .accessibilityLabel("\(Text(title)): \(path). Choose…")
         }
     }
 

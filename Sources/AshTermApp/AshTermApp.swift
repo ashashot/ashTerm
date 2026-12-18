@@ -7,25 +7,28 @@ struct AshTermApp: App {
     @State private var store = SessionStore()
     @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
 
+    @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.english
+
     var body: some Scene {
         Window("ashTerm", id: "main") {
             MainView()
                 .environment(store)
-                .environment(\.locale, Format.locale)
+                .environment(\.locale, language.locale)
                 .onAppear { appDelegate.store = store }
         }
         .defaultSize(width: 1400, height: 860)
-        .commands { SessionCommands(store: store) }
+        .commands { SessionCommands(store: store, language: language) }
 
-        Window("Spending report", id: "report") {
+        Window(language.text("Spending report"), id: "report") {
             ReportView()
                 .environment(store)
-                .environment(\.locale, Format.locale)
+                .environment(\.locale, language.locale)
         }
         .defaultSize(width: 760, height: 640)
 
-        Window("About ashTerm", id: AboutView.windowID) {
+        Window(language.text("About ashTerm"), id: AboutView.windowID) {
             AboutView()
+                .environment(\.locale, language.locale)
         }
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
@@ -34,15 +37,17 @@ struct AshTermApp: App {
         Settings {
             SettingsView()
                 .environment(store)
-                .environment(\.locale, Format.locale)
+                .environment(\.locale, language.locale)
         }
 
         MenuBarExtra(isInserted: $showMenuBarItem) {
             MenuBarContent()
                 .environment(store)
+                .environment(\.locale, language.locale)
         } label: {
             MenuBarLabel()
                 .environment(store)
+                .environment(\.locale, language.locale)
         }
     }
 }
@@ -72,11 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !busy.isEmpty {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
-                alert.messageText = "Quit ashTerm?"
+                alert.messageText = InterfaceLanguage.current.text("Quit ashTerm?")
                 alert.informativeText = busy.map { "\($0.displayName): \($0.summary.jobsDescription())" }
-                    .joined(separator: "\n") + "\n\nAll of this will be terminated."
-                alert.addButton(withTitle: "Terminate All and Quit").hasDestructiveAction = true
-                alert.addButton(withTitle: "Cancel")
+                    .joined(separator: "\n") + "\n\n" + InterfaceLanguage.current.text("All of this will be terminated.")
+                alert.addButton(withTitle: InterfaceLanguage.current.text("Terminate All and Quit")).hasDestructiveAction = true
+                alert.addButton(withTitle: InterfaceLanguage.current.text("Cancel"))
                 guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
             }
             Task {
@@ -91,71 +96,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct SessionCommands: Commands {
     let store: SessionStore
+    let language: InterfaceLanguage
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About ashTerm") { openWindow(id: AboutView.windowID) }
+            Button(language.text("About ashTerm")) { openWindow(id: AboutView.windowID) }
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Session") { store.newSessionFromCurrent() }
+            Button(language.text("New Session")) { store.newSessionFromCurrent() }
                 .keyboardShortcut("t")
-            Button("New Project…") { store.presentedSheet = .newProject }
+            Button(language.text("New Project…")) { store.presentedSheet = .newProject }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("Add Existing Folder…") { store.chooseExistingProject() }
+            Button(language.text("Add Existing Folder…")) { store.chooseExistingProject() }
         }
-        CommandMenu("Agents") {
+        CommandMenu(language.text("Agents")) {
             AgentPresetMenuItems { store.quickLaunch($0) }
             Divider()
-            Button("Launch Agent…") { store.presentedSheet = .launchAgent }
+            Button(language.text("Launch Agent…")) { store.presentedSheet = .launchAgent }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
-            Button("New Project…") { store.presentedSheet = .newProject }
+            Button(language.text("New Project…")) { store.presentedSheet = .newProject }
             Divider()
-            Button("Spending Report…") { openWindow(id: "report") }
+            Button(language.text("Spending Report…")) { openWindow(id: "report") }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Close Session") { store.requestCloseSelected() }
+            Button(language.text("Close Session")) { store.requestCloseSelected() }
                 .keyboardShortcut("w")
                 .disabled(store.selected == nil)
         }
-        CommandMenu("Session") {
-            Button("Split Vertically") { store.split(.sideBySide) }
+        CommandMenu(language.text("Session")) {
+            Button(language.text("Split Vertically")) { store.split(.sideBySide) }
                 .keyboardShortcut("d")
-            Button("Split Horizontally") { store.split(.stacked) }
+            Button(language.text("Split Horizontally")) { store.split(.stacked) }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-            Button("Next Pane") { store.focusPane(offset: 1) }
+            Button(language.text("Next Pane")) { store.focusPane(offset: 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            Button("Previous Pane") { store.focusPane(offset: -1) }
+            Button(language.text("Previous Pane")) { store.focusPane(offset: -1) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
             Divider()
-            Button("Next Session") { store.selectNext(offset: 1) }
+            Button(language.text("Next Session")) { store.selectNext(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
-            Button("Previous Session") { store.selectNext(offset: -1) }
+            Button(language.text("Previous Session")) { store.selectNext(offset: -1) }
                 .keyboardShortcut("[", modifiers: [.command, .shift])
             Divider()
             ForEach(1...9, id: \.self) { number in
-                Button("Session \(number)") { store.select(index: number - 1) }
+                Button(language.text("Session \(number)")) { store.select(index: number - 1) }
                     .keyboardShortcut(KeyEquivalent(Character(String(number))))
             }
         }
         CommandGroup(after: .textEditing) {
-            Button("Find…") { store.selected?.terminalView.find(.showFindPanel) }
+            Button(language.text("Find…")) { store.selected?.terminalView.find(.showFindPanel) }
                 .keyboardShortcut("f")
-            Button("Find Next") { store.selected?.terminalView.find(.next) }
+            Button(language.text("Find Next")) { store.selected?.terminalView.find(.next) }
                 .keyboardShortcut("g")
-            Button("Find Previous") { store.selected?.terminalView.find(.previous) }
+            Button(language.text("Find Previous")) { store.selected?.terminalView.find(.previous) }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
             Divider()
-            Button("Clear Scrollback") { store.selected?.terminalView.clearHistory() }
+            Button(language.text("Clear Scrollback")) { store.selected?.terminalView.clearHistory() }
                 .keyboardShortcut("k")
-            Button("Previous Command") { store.selected?.terminalView.jumpToPrompt(forward: false) }
+            Button(language.text("Previous Command")) { store.selected?.terminalView.jumpToPrompt(forward: false) }
                 .keyboardShortcut(.upArrow)
-            Button("Next Command") { store.selected?.terminalView.jumpToPrompt(forward: true) }
+            Button(language.text("Next Command")) { store.selected?.terminalView.jumpToPrompt(forward: true) }
                 .keyboardShortcut(.downArrow)
         }
         CommandGroup(after: .sidebar) {
-            Button("Session Info") { store.isInspectorPresented.toggle() }
+            Button(language.text("Session Info")) { store.isInspectorPresented.toggle() }
                 .keyboardShortcut("i")
         }
     }
@@ -175,8 +181,8 @@ private struct AboutView: View {
     private var version: String {
         let info = Bundle.main.infoDictionary
         guard let version = info?["CFBundleShortVersionString"] as? String,
-              let build = info?["CFBundleVersion"] as? String else { return "Development build" }
-        return "Version \(version) (\(build))"
+              let build = info?["CFBundleVersion"] as? String else { return InterfaceLanguage.current.text("Development build") }
+        return InterfaceLanguage.current.text("Version \(version) (\(build))")
     }
 
     var body: some View {

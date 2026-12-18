@@ -6,7 +6,7 @@ import UserNotifications
 /// Settings with a sidebar of pages, as in docs/mockups/13-terminal.png. Every page keeps its
 /// existing preference keys; only the navigation and the page headers are new.
 struct SettingsView: View {
-    @AppStorage("settingsPage") private var page = SettingsPage.terminal
+    @AppStorage("settingsPage") private var page = SettingsPage.general
 
     var body: some View {
         NavigationSplitView {
@@ -17,6 +17,7 @@ struct SettingsView: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             switch page {
+            case .general: SettingsPageView("General") { GeneralSettings() }
             case .terminal: TerminalSettings()
             case .agents: SettingsPageView("Agents") { AgentSettings() }
             case .roles: RolesView(showsPageHeader: true)
@@ -29,12 +30,13 @@ struct SettingsView: View {
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case terminal, agents, roles, history, remote
+    case general, terminal, agents, roles, history, remote
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
+        case .general: "General"
         case .terminal: "Terminal"
         case .agents: "Agents"
         case .roles: "Roles"
@@ -45,6 +47,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .general: "gearshape"
         case .terminal: "apple.terminal"
         case .agents: "sparkles"
         case .roles: "person.2"
@@ -56,11 +59,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
 /// A settings page: its title, an optional action on the right, then the page.
 struct SettingsPageView<Accessory: View, Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
 
-    init(_ title: String, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
+    init(_ title: LocalizedStringKey, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
         self.accessory = accessory()
         self.content = content()
@@ -80,6 +83,21 @@ struct SettingsPageView<Accessory: View, Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct GeneralSettings: View {
+    @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.english
+
+    var body: some View {
+        Form {
+            Picker("Interface language", selection: $language) {
+                ForEach(InterfaceLanguage.allCases) { option in
+                    Text(verbatim: option.name).tag(option)
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
@@ -184,7 +202,7 @@ private struct TerminalSettings: View {
                 let palette = try ThemeLibrary.importITermColors(from: url)
                 themeID = palette.id
             } catch {
-                importError = "Could not read \(url.lastPathComponent)."
+                importError = InterfaceLanguage.current.text("Could not read \(url.lastPathComponent).")
             }
         }
         imported = ThemeLibrary.imported

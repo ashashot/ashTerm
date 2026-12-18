@@ -112,7 +112,7 @@ enum CursorShape: String, CaseIterable, Identifiable {
     case block, bar, underline
     var id: String { rawValue }
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .block: "Block"
         case .bar: "Vertical bar"

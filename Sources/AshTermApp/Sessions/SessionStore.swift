@@ -309,10 +309,10 @@ final class SessionStore {
         guard let warning = preset.fullAccessWarning else { return true }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Launch Codex with full access?"
-        alert.informativeText = "\(warning)\n\nFolder: \(directory)"
-        alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
-        alert.addButton(withTitle: "Launch with Full Access")
+        alert.messageText = InterfaceLanguage.current.text("Launch Codex with full access?")
+        alert.informativeText = InterfaceLanguage.current.text("\(warning)\n\nFolder: \(directory)")
+        alert.addButton(withTitle: InterfaceLanguage.current.text("Cancel")).keyEquivalent = "\r"
+        alert.addButton(withTitle: InterfaceLanguage.current.text("Launch with Full Access"))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -613,8 +613,8 @@ final class SessionStore {
             let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "A process"
             Notifier.shared.post(
                 .attention,
-                title: "\(label(for: session).detail == nil ? "\(agent) in “\(session.displayName)”" : label(for: session).title) is waiting for you",
-                body: message ?? "Your answer or confirmation is needed.",
+                title: InterfaceLanguage.current.text("\(label(for: session).detail == nil ? "\(agent) in “\(session.displayName)”" : label(for: session).title) is waiting for you"),
+                body: message ?? InterfaceLanguage.current.text("Your answer or confirmation is needed."),
                 target: session.id
             )
         case .shell(let shellEvent):
@@ -629,8 +629,9 @@ final class SessionStore {
             guard !isVisible else { return }
             Notifier.shared.post(
                 .agentFinished,
-                title: "\(label(for: session).title) has finished",
-                body: agent.name.map { "\($0) — waiting for the next task." } ?? "Waiting for the next task.",
+                title: InterfaceLanguage.current.text("\(label(for: session).title) has finished"),
+                body: agent.name.map { InterfaceLanguage.current.text("\($0) — waiting for the next task.") }
+                    ?? InterfaceLanguage.current.text("Waiting for the next task."),
                 target: session.id
             )
         }
@@ -643,8 +644,8 @@ final class SessionStore {
             if AgentFailure.startsAgent(command) { agentCommands.insert(session.id) }
         case .commandFinished(let code):
             guard agentCommands.remove(session.id) != nil, AgentFailure.isCrash(exitCode: code), !isVisible else { return }
-            Notifier.shared.post(.critical, title: "\(label(for: session).title) stopped with an error",
-                                 body: "The agent exited with code \(code ?? 0).", target: session.id)
+            Notifier.shared.post(.critical, title: InterfaceLanguage.current.text("\(label(for: session).title) stopped with an error"),
+                                 body: InterfaceLanguage.current.text("The agent exited with code \(Int(code ?? 0))."), target: session.id)
         case .directoryChanged, .ready:
             break
         }
@@ -652,7 +653,7 @@ final class SessionStore {
 
     func notifyFailure(of agent: RoomAgent, project: String, reason: String) {
         let projectName = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(.critical, title: "\(role(id: agent.roleID)?.title ?? agent.name) could not resume · \(projectName)",
+        Notifier.shared.post(.critical, title: InterfaceLanguage.current.text("\(role(id: agent.roleID)?.title ?? agent.name) could not resume · \(projectName)"),
                              body: reason, target: project)
     }
 

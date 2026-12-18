@@ -48,6 +48,8 @@
 		F1174A3AF206BEEE51271D61 /* ReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA2C2381A651028E9D89A0E /* ReportView.swift */; };
 		F663E64B9ED5908815AF9B7C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BDC2BD9D71FB140C7D45E745 /* Assets.xcassets */; };
 		FF8BB36CFD60E73C65B97532 /* SessionSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C2E81B330CE671A71E5702 /* SessionSidebar.swift */; };
+		666CE3852AB2F3802633B588 /* InterfaceLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B3718231E1BF5FB319AE0D /* InterfaceLanguage.swift */; };
+		717D4C2E81E06AE6D27C7E34 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 493FC0AC2C986347CA14E473 /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -101,6 +103,8 @@
 		DF363F43800A42CF1C576AE8 /* RoleGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleGenerator.swift; sourceTree = "<group>"; };
 		EF491F0B5AC7297CB89AEDEB /* RolesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolesView.swift; sourceTree = "<group>"; };
 		F9A7049DB07E675B3035F606 /* AshTermApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AshTermApp.swift; sourceTree = "<group>"; };
+		493FC0AC2C986347CA14E473 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		72B3718231E1BF5FB319AE0D /* InterfaceLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceLanguage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -212,12 +216,22 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		C36D47C3C63E7F3B6BBF6A07 /* Localization */ = {
+			isa = PBXGroup;
+			children = (
+				72B3718231E1BF5FB319AE0D /* InterfaceLanguage.swift */,
+				493FC0AC2C986347CA14E473 /* Localizable.strings */,
+			);
+			path = Localization;
+			sourceTree = "<group>";
+		};
 		C850F4AE427858D65F5BEBAB /* AshTermApp */ = {
 			isa = PBXGroup;
 			children = (
 				F9A7049DB07E675B3035F606 /* AshTermApp.swift */,
 				2149A65A4B43A90A42DA54E7 /* Agents */,
 				4E6B61BC10A97C4DB1335D4A /* Design */,
+				C36D47C3C63E7F3B6BBF6A07 /* Localization */,
 				A1E5C0010000000000000007 /* Remote */,
 				E16B6ED11102200972D95207 /* Sessions */,
 				7F0EAB9F1382FBC5F235F8DD /* Terminal */,
@@ -336,6 +350,7 @@
 			knownRegions = (
 				Base,
 				en,
+				ru,
 			);
 			mainGroup = D52CCCEE63A9346E185D528B;
 			minimizedProjectReferenceProxies = 1;
@@ -359,6 +374,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				717D4C2E81E06AE6D27C7E34 /* Localizable.strings in Resources */,
 				F663E64B9ED5908815AF9B7C /* Assets.xcassets in Resources */,
 				C68A62730C7B1F997BF2466D /* ashterm in Resources */,
 			);
@@ -396,6 +412,7 @@
 				885B3369729BC56FD57979DC /* AgentLauncher.swift in Sources */,
 				B500B4A5E593D0EC6874AAF1 /* Appearance.swift in Sources */,
 				4B70836E2851BA8EBF773155 /* AshTermApp.swift in Sources */,
+				666CE3852AB2F3802633B588 /* InterfaceLanguage.swift in Sources */,
 				67E6EA78E221B69CBEF00149 /* AshTerminalView.swift in Sources */,
 				DD4BA714D8DB5A7480A64530 /* DesignTokens.swift in Sources */,
 				AE455AA0A540FC6AC8E58EE1 /* HistoryRecorder.swift in Sources */,
@@ -455,7 +472,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 66;
+				CURRENT_PROJECT_VERSION = 67;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -464,7 +481,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.18.0;
+				MARKETING_VERSION = 0.19.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm;
 				PRODUCT_NAME = AshTerm;
 				SDKROOT = macosx;
@@ -476,7 +493,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 66;
+				CURRENT_PROJECT_VERSION = 67;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -485,7 +502,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.18.0;
+				MARKETING_VERSION = 0.19.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm;
 				PRODUCT_NAME = AshTerm;
 				SDKROOT = macosx;

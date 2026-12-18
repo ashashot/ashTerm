@@ -21,7 +21,9 @@ let package = Package(
         .executableTarget(name: "ashterm", dependencies: ["AshCore"]),
         .executableTarget(
             name: "AshTermApp",
-            dependencies: ["AshCore", .product(name: "SwiftTerm", package: "SwiftTerm")]
+            dependencies: ["AshCore", .product(name: "SwiftTerm", package: "SwiftTerm")],
+            // The app packaging script installs this localization into the main bundle.
+            exclude: ["Localization/ru.lproj"]
         ),
         .testTarget(name: "AshCoreTests", dependencies: ["AshCore"]),
     ]

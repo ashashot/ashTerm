@@ -38,7 +38,7 @@ struct AgentPreset: Identifiable, Hashable {
 
     var fullAccessWarning: String? {
         guard usesCodexFullAccess else { return nil }
-        return "Codex can run commands without approval or sandboxing and change files outside this project. Use only in an isolated environment."
+        return InterfaceLanguage.current.text("Codex can run commands without approval or sandboxing and change files outside this project. Use only in an isolated environment.")
     }
 
     /// - Parameters:

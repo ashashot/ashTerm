@@ -260,7 +260,7 @@ struct ProjectDashboard: View {
             DetailRow("Stage") {
                 Picker("Stage", selection: stageBinding) {
                     Text("Not chosen").tag(ProjectStage?.none)
-                    ForEach(ProjectStage.allCases) { Text($0.title).tag(Optional($0)) }
+                    ForEach(ProjectStage.allCases) { Text(LocalizedStringKey($0.title)).tag(Optional($0)) }
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
@@ -411,7 +411,7 @@ struct ProjectDashboard: View {
         }
     }
 
-    private func limitRow(_ title: String, _ window: UsageLimits.Window) -> some View {
+    private func limitRow(_ title: LocalizedStringKey, _ window: UsageLimits.Window) -> some View {
         // Once the window has reset, the last reported share says nothing.
         let expired = window.resetsAt.map { $0 < Date() } ?? false
         let used = expired ? 0 : min(window.usedPercent, 100)
@@ -691,7 +691,7 @@ private struct ProjectResources: View {
                     .font(.system(size: DesignTokens.TextSize.body))
                     .foregroundStyle(.secondary)
                 ForEach(apps.prefix(3), id: \.name) { app in
-                    DetailRow(app.count > 1 ? "\(app.name) × \(app.count)" : app.name) {
+                    DetailRow(verbatim: app.count > 1 ? "\(app.name) × \(app.count)" : app.name) {
                         Text(String(format: "%.1f%%", app.cpu) + " · " + Format.bytes(app.bytes))
                             .foregroundStyle(.primary)
                             .monospacedDigit()
@@ -922,7 +922,7 @@ enum BudgetInput {
 
 /// A titled block of the dashboard: 16 pt padding, 10 pt corners, a raised surface with a hairline.
 struct DashboardCard<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -940,17 +940,22 @@ struct DashboardCard<Content: View>: View {
 
 /// A label on the left and its value on the right, as in the details cards of 2.0.
 struct DetailRow<Value: View>: View {
-    let title: String
+    let title: Text
     @ViewBuilder var value: Value
 
-    init(_ title: String, @ViewBuilder value: () -> Value) {
-        self.title = title
+    init(_ title: LocalizedStringKey, @ViewBuilder value: () -> Value) {
+        self.title = Text(title)
+        self.value = value()
+    }
+
+    init(verbatim title: String, @ViewBuilder value: () -> Value) {
+        self.title = Text(verbatim: title)
         self.value = value()
     }
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
-            Text(title).foregroundStyle(.secondary).lineLimit(1)
+            title.foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: DesignTokens.Spacing.xs)
             value
         }
@@ -969,7 +974,11 @@ extension View {
 
 // MARK: - Tasks
 
-private extension ProjectTask.Status {
+extension ProjectTask.Status {
+    var localizedLabel: String {
+        InterfaceLanguage.current.text(LocalizedStringResource(String.LocalizationValue(label)))
+    }
+
     var icon: String {
         switch self {
         case .todo: "circle"
@@ -1335,7 +1344,7 @@ private struct ProjectTasksView: View {
             Divider()
         }
         ForEach(ProjectTask.Status.allCases, id: \.self) { status in
-            Button(status.label, systemImage: status.icon) { setStatus(status, of: task) }
+            Button(LocalizedStringKey(status.label), systemImage: status.icon) { setStatus(status, of: task) }
                 .disabled(status == task.status)
         }
     }
@@ -1432,8 +1441,8 @@ private struct TaskDraft: Identifiable {
 /// One task as in docs/mockups/41-tasks.png: status glyph, title and cost, status · room / assignee,
 /// then the result (or the description), the row's one action and its overflow menu.
 private struct TaskRowAction {
-    let title: String
-    let disabledReason: String?
+    let title: LocalizedStringKey
+    let disabledReason: LocalizedStringKey?
     let perform: () -> Void
 }
 
@@ -1461,7 +1470,7 @@ private struct TaskRow<Menu: View>: View {
 
     /// `In progress · Main / Frontend · Agent not running`.
     private var subtitle: String {
-        var parts = [task.status.label, assignee]
+        var parts = [task.status.localizedLabel, assignee]
         if task.status == .inProgress, let agent = roster.agents.first(where: { $0.id == task.agentID }),
            store.session(for: agent) == nil {
             parts.append("Agent not running")
@@ -1505,7 +1514,7 @@ private struct TaskRow<Menu: View>: View {
             .help("All actions of the task")
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel([task.title, task.status.label, assignee, summary].compactMap(\.self).joined(separator: ", "))
+        .accessibilityLabel([task.title, task.status.localizedLabel, assignee, summary].compactMap(\.self).joined(separator: ", "))
     }
 
     private var text: some View {
@@ -1659,7 +1668,7 @@ private extension ProjectTask {
 /// A multi-line field with left-aligned text where Return inserts a new line instead of
 /// triggering the sheet's default button.
 private struct LeadingTextEditor: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var text: String
     let minHeight: CGFloat
 
@@ -1820,7 +1829,7 @@ private struct TaskEditor: View {
                 }
                 if !requestingChanges {
                     Picker("Status", selection: $task.status) {
-                        ForEach(ProjectTask.Status.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }
+                        ForEach(ProjectTask.Status.allCases, id: \.self) { Label(LocalizedStringKey($0.label), systemImage: $0.icon).tag($0) }
                     }
                 }
             }

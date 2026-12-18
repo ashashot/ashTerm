@@ -8,7 +8,7 @@ enum ReportPeriod: String, CaseIterable, Identifiable {
     case today, week, month
     var id: String { rawValue }
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .today: "Today"
         case .week: "7 days"
@@ -221,7 +221,7 @@ struct ReportView: View {
 }
 
 private struct StatTile: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
 
     var body: some View {
@@ -247,7 +247,7 @@ private struct StatTile: View {
 
 /// A table under a heading row of its own: the group name, Runs, Tokens and At API prices.
 private struct BreakdownTable: View {
-    let title: String
+    let title: LocalizedStringKey
     let rows: [ReportView.BreakdownRow]
     let showsCost: Bool
     /// What a row shows for its key, e.g. a project's name for its path; the key goes to help.

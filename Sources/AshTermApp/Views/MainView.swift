@@ -230,7 +230,7 @@ struct MainView: View {
             ?? (store.projects.isEmpty ? "Projects" : "Sessions")
     }
 
-    private var alertTitle: String {
+    private var alertTitle: LocalizedStringKey {
         guard let termination = store.pendingTermination else { return "" }
         switch termination.kind {
         case .closeSession where termination.sessions.count > 1:
@@ -299,7 +299,7 @@ enum InspectorDock: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .auto: "Auto (bottom in a tall window)"
         case .right: "Right"

@@ -520,7 +520,7 @@ struct HistoryInspector: View {
                 }
             }
             DetailRow("Parent task") { Text(agent.parentTaskID ?? "not available") }
-            DetailRow("Task status") { Text(task?.status.label ?? "not available") }
+            DetailRow("Task status") { Text(task?.status.localizedLabel ?? InterfaceLanguage.current.text("not available")) }
             DetailRow("Attempts") { Text(task.map { String($0.attempts) } ?? "not available") }
             DetailRow("Result") {
                 if let result = task?.result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty {

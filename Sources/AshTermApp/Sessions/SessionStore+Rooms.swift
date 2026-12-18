@@ -402,7 +402,8 @@ extension SessionStore {
         for task in tasks {
             let blocked = task.status == .blocked
             Notifier.shared.post(blocked ? .critical : .taskCompleted,
-                                 title: "Task \(blocked ? "blocked" : "completed") · \(name)",
+                                 title: blocked ? InterfaceLanguage.current.text("Task blocked · \(name)")
+                                     : InterfaceLanguage.current.text("Task completed · \(name)"),
                                  body: String(task.title.prefix(200)), target: project)
         }
     }
@@ -674,9 +675,9 @@ extension SessionStore {
         for approval in found where attentionLedger.announce(approval.sessionID, at: now) {
             // Already on screen: the user sees the session or its project.
             if NSApp.isActive, selectedID == approval.sessionID || (approval.project != nil && selectedID == approval.project) { continue }
-            Notifier.shared.post(.attention, title: "\(approval.title) is waiting for you",
+            Notifier.shared.post(.attention, title: InterfaceLanguage.current.text("\(approval.title) is waiting for you"),
                                  // A menu read off the screen may hold code or secrets: keep it off the lock screen.
-                                 body: (approval.keys == nil ? approval.question : nil) ?? "Your answer or confirmation is needed.",
+                                 body: (approval.keys == nil ? approval.question : nil) ?? InterfaceLanguage.current.text("Your answer or confirmation is needed."),
                                  target: approval.sessionID)
         }
         waitingSince = waitingSince.filter { waiting.contains($0.key) }

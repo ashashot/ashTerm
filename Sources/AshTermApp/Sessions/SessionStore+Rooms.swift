@@ -203,6 +203,8 @@ extension SessionStore {
                 if let task { command += " " + Shell.quote(task) }
             }
             guard let session = launch(command: command, in: directory) else { return nil }
+            recorder.setRoomContext(HistoryRecorder.roomContext(agent: agent, project: project,
+                                                                 instructions: instructions.text), for: session.id)
             changeRoster(project) {
                 try RoomStore.update(project: project) { roster in
                     roster.attach(agent.id, to: session.id, keepingConversation: conversation != nil)
@@ -377,6 +379,10 @@ extension SessionStore {
                 }
             }
             taskDeliveries[project, default: ProjectTaskDelivery()].update(tasks, roster: roster)
+            // The history binding of a live room agent follows the tasks it works on.
+            for agent in roster.agents where agent.sessionID != nil {
+                recorder.refreshRoomContext(agent: agent, project: project)
+            }
             notifyTransitions(taskTransitions[project, default: TaskTransitions()].update(tasks), project: project)
         } catch {
             taskDeliveries[project] = nil

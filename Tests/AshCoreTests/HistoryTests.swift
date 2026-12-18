@@ -54,6 +54,57 @@ import Testing
         #expect(kept.usage.input == 2)
     }
 
+    /// A database from two versions back: the agents table without billing and the room columns.
+    @Test func migratesFromVersion1() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-history-\(UUID()).sqlite")
+        let db = try SQLiteConnection(path: url.path)
+        try db.execute("""
+        CREATE TABLE sessions (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, directory TEXT NOT NULL,
+            started_at REAL NOT NULL, ended_at REAL, git_branch TEXT, output_path TEXT,
+            cpu_peak REAL NOT NULL DEFAULT 0, memory_peak INTEGER NOT NULL DEFAULT 0,
+            process_peak INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE commands (
+            id INTEGER PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            command TEXT NOT NULL, directory TEXT, started_at REAL NOT NULL, ended_at REAL, exit_code INTEGER
+        );
+        CREATE TABLE agents (
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            agent_session_id TEXT NOT NULL, label TEXT NOT NULL, name TEXT, model TEXT,
+            first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+            input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+            cache_write_5m INTEGER NOT NULL, cache_write_1h INTEGER NOT NULL,
+            cost REAL, requests INTEGER NOT NULL,
+            PRIMARY KEY (session_id, agent_session_id)
+        );
+        CREATE TABLE processes (
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            pid INTEGER NOT NULL, start_time REAL NOT NULL, name TEXT NOT NULL, command TEXT NOT NULL,
+            kind TEXT NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+            cpu_peak REAL NOT NULL, memory_peak INTEGER NOT NULL, ports TEXT NOT NULL,
+            PRIMARY KEY (session_id, pid, start_time)
+        );
+        CREATE TABLE events (
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            at REAL NOT NULL, kind TEXT NOT NULL, detail TEXT
+        );
+        INSERT INTO sessions (id, name, directory, started_at) VALUES ('old1', 'old shop', '/w', \(t0.timeIntervalSince1970));
+        INSERT INTO agents (session_id, agent_session_id, label, name, model, first_seen, last_seen,
+            input, output, cache_read, cache_write_5m, cache_write_1h, cost, requests)
+        VALUES ('old1', 'c1', 'Claude Code', 'cart', NULL, \(t0.timeIntervalSince1970),
+            \(t0.timeIntervalSince1970 + 1), 5, 5, 0, 0, 0, NULL, 1);
+        PRAGMA user_version = 1;
+        """)
+        let store = try HistoryStore(url: url)
+        let agent = try #require(try await store.agents(sessionID: "old1").first)
+        // billing defaults to api; the room columns stay NULL, never 0.
+        #expect(agent.billing == .api)
+        #expect(agent.costUSD == nil)
+        #expect(agent.roomAgentID == nil && agent.instructionsTokens == nil && agent.reasoningTokens == nil)
+        #expect(agent.taskBindingEstimated == nil)
+    }
+
     /// A database from the previous version: the agents table without the room columns.
     @Test func migratesFromTheOldSchema() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-history-\(UUID()).sqlite")

@@ -157,22 +157,49 @@ final class HistoryRecorder {
 
     private var roomContexts: [String: RoomContext] = [:]
 
-    /// Remembers what the session's room agent works on, for the history record.
+    /// Remembers what the session's room agent works on, for the history record. Once the
+    /// agent has worked on more than one task in a session, the binding is a guess: the token
+    /// counters cover the whole session and cannot be split back onto a single task.
     func setRoomContext(_ context: RoomContext, for sessionID: String) {
+        var context = context
+        if let old = roomContexts[sessionID],
+           old.taskBindingEstimated == true || (old.taskID != nil && old.taskID != context.taskID) {
+            context.taskBindingEstimated = true
+        }
         roomContexts[sessionID] = context
     }
 
-    /// Builds the context of a room agent's launch: its task when exactly one is in progress,
-    /// the most recently updated one when it has several (marked as an estimate), and the task's
-    /// first dependency as the parent task. The instructions size is a four-characters-per-token
-    /// estimate.
-    static func roomContext(agent: RoomAgent, role: AgentRole, project: String, instructions: String) -> RoomContext {
+    /// Re-reads the task the agent works on while its session runs, so the history binding
+    /// follows the work; the instructions size stays as recorded at launch.
+    func refreshRoomContext(agent: RoomAgent, project: String) {
+        guard let sessionID = agent.sessionID, var context = roomContexts[sessionID] else { return }
+        let active = Self.activeTasks(of: agent, in: project)
+        let task = active.first
+        if context.taskID != nil && context.taskID != task?.id { context.taskBindingEstimated = true }
+        if context.taskBindingEstimated != true {
+            context.taskBindingEstimated = task == nil ? nil : (active.count > 1)
+        }
+        context.taskID = task?.id
+        context.parentTaskID = task?.parentID
+        roomContexts[sessionID] = context
+    }
+
+    /// The tasks in progress for the agent, most recently updated first.
+    private static func activeTasks(of agent: RoomAgent, in project: String) -> [ProjectTask] {
         let tasks = (try? ProjectTaskStore.load(project: project)) ?? []
-        let active = tasks.filter { $0.agentID == agent.id && $0.status == .inProgress }
+        return tasks.filter { $0.agentID == agent.id && $0.status == .inProgress }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Builds the context of a room agent's launch: its task when one is in progress (the most
+    /// recently updated when several, marked as an estimate), the task's parent task, and a
+    /// four-characters-per-token estimate of the instructions.
+    static func roomContext(agent: RoomAgent, project: String, instructions: String) -> RoomContext {
+        let active = activeTasks(of: agent, in: project)
         let task = active.max(by: { $0.updatedAt < $1.updatedAt })
         return RoomContext(agentID: agent.id, roleID: agent.roleID, taskID: task?.id,
-                           parentTaskID: task?.dependencies?.first,
-                           taskBindingEstimated: active.count > 1 ? true : nil,
+                           parentTaskID: task?.parentID,
+                           taskBindingEstimated: task == nil ? nil : active.count > 1,
                            instructionsTokens: LaunchContextBuilder.estimateTokens(instructions))
     }
 

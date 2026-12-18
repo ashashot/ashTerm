@@ -412,7 +412,7 @@ struct HistoryInspector: View {
                             .font(.system(size: DesignTokens.TextSize.metadata))
                             .foregroundStyle(.secondary)
                     }
-                    let subscriptionTokens = details.agents.filter { $0.billing != .api }
+                    let subscriptionTokens = details.agents.filter { $0.billing == .subscription }
                         .reduce(0) { $0 + $1.usage.total }
                     if subscriptionTokens > 0 {
                         Text("Subscription total \(subscriptionTokens.formatted()) tokens")

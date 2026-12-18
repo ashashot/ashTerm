@@ -165,21 +165,27 @@ public actor HistoryStore {
     private static func migrate(_ db: SQLiteConnection) throws {
         let version = try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
         if version >= 3 { return }
-        if version == 1 {
-            try db.execute("ALTER TABLE agents ADD COLUMN billing TEXT NOT NULL DEFAULT 'api';")
-        }
-        if version == 2 {
-            // The room context of each agent; every column is nullable, and old rows keep NULLs.
-            try db.execute("""
-            ALTER TABLE agents ADD COLUMN room_agent_id TEXT;
-            ALTER TABLE agents ADD COLUMN role_id TEXT;
-            ALTER TABLE agents ADD COLUMN task_id TEXT;
-            ALTER TABLE agents ADD COLUMN parent_task_id TEXT;
-            ALTER TABLE agents ADD COLUMN task_binding_estimated INTEGER;
-            ALTER TABLE agents ADD COLUMN instructions_tokens INTEGER;
-            ALTER TABLE agents ADD COLUMN reasoning_tokens INTEGER;
-            PRAGMA user_version = 3;
-            """)
+        if version >= 1 {
+            // Each step runs in its own transaction together with its user_version, so an
+            // interrupted migration is finished from where it stopped, never half-applied.
+            try db.transaction {
+                if version < 2 {
+                    try db.execute("ALTER TABLE agents ADD COLUMN billing TEXT NOT NULL DEFAULT 'api'; PRAGMA user_version = 2;")
+                }
+                if version < 3 {
+                    // The room context of each agent; every column is nullable, old rows keep NULLs.
+                    try db.execute("""
+                    ALTER TABLE agents ADD COLUMN room_agent_id TEXT;
+                    ALTER TABLE agents ADD COLUMN role_id TEXT;
+                    ALTER TABLE agents ADD COLUMN task_id TEXT;
+                    ALTER TABLE agents ADD COLUMN parent_task_id TEXT;
+                    ALTER TABLE agents ADD COLUMN task_binding_estimated INTEGER;
+                    ALTER TABLE agents ADD COLUMN instructions_tokens INTEGER;
+                    ALTER TABLE agents ADD COLUMN reasoning_tokens INTEGER;
+                    PRAGMA user_version = 3;
+                    """)
+                }
+            }
             return
         }
         try db.execute("""

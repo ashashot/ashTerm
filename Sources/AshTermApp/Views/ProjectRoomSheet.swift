@@ -198,6 +198,8 @@ struct AddAgentSheet: View {
                                        task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
                                        roomID: roomID)
             store.changeRoster(projectPath) {}
+            store.recorder.setRoomContext(HistoryRecorder.roomContext(agent: added, project: projectPath,
+                                                                instructions: instructions.text), for: session.id)
             if var task = linkedTask {
                 do {
                     task.agentID = added.id

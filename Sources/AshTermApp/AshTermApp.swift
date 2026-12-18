@@ -166,12 +166,10 @@ private struct AboutView: View {
 
     private static let profile = URL(string: "https://github.com/ashashot")!
     private static let repository = URL(string: "https://github.com/ashashot/ashTerm")!
-    /// Only an address the owner has confirmed goes here; until then Donate explains there is none.
-    private static let donation: URL? = nil
+    private static let donation = URL(string: "https://donate.stripe.com/4gMaEPeyP7bdem3eUf0Jq08")!
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var showsDonationNote = false
 
     /// `swift run` has no bundle to read the version from.
     private var version: String {
@@ -206,26 +204,10 @@ private struct AboutView: View {
                     .help(Self.repository.absoluteString)
             }
             Divider()
-            Button("Donate", systemImage: "heart") {
-                if let donation = Self.donation {
-                    openURL(donation)
-                } else {
-                    showsDonationNote = true
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .help(Self.donation?.absoluteString ?? "How to support ashTerm")
-            .popover(isPresented: $showsDonationNote) {
-                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-                    Text("Direct donations are not set up yet. To ask about supporting ashTerm, contact the author on GitHub.")
-                        .fixedSize(horizontal: false, vertical: true)
-                    Link("Author on GitHub", destination: Self.profile)
-                        .help(Self.profile.absoluteString)
-                }
-                .padding(DesignTokens.Spacing.md)
-                .frame(width: 280)
-            }
+            Button("Donate", systemImage: "heart") { openURL(Self.donation) }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .help("Support ashTerm · opens Stripe in the browser")
         }
         .multilineTextAlignment(.center)
         .padding(DesignTokens.Spacing.lg)

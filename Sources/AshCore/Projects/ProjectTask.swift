@@ -505,7 +505,7 @@ public enum ProjectTaskStore {
     static func isManager(_ agent: RoomAgent) -> Bool { agent.roleID == managerRoleID }
 
     /// The room the task belongs to: its own, or its agent's.
-    private static func room(of task: ProjectTask, roster: Roster) -> String? {
+    static func room(of task: ProjectTask, roster: Roster) -> String? {
         if let roomID = task.roomID { return roomID }
         guard let agentID = task.agentID, let agent = roster.agents.first(where: { $0.id == agentID }) else { return nil }
         return roster.roomID(of: agent)

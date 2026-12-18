@@ -364,9 +364,9 @@ extension SessionStore {
 
     func saveProjectTask(_ task: ProjectTask, project: String, creating: Bool) throws {
         let roster = rooms[project] ?? Roster()
-        // A project not seen yet: remember its tasks before this change, or the change goes unnoticed.
-        if taskTransitions[project]?.hasBaseline != true {
-            _ = taskTransitions[project, default: TaskTransitions()].update(try ProjectTaskStore.load(project: project))
+        // Remember existing tasks before the first edit so it can be reported to the leads.
+        if taskDeliveries[project] == nil {
+            refreshTaskDelivery(project, roster: roster)
         }
         try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating,
                                   capacity: taskProviderCapacity(project), roles: roles)

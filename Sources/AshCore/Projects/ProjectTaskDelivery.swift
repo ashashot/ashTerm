@@ -13,6 +13,9 @@ public struct ProjectTaskDelivery {
 
     private var routes: [String: Route] = [:]
     private var pending: Set<String> = []
+    private var previousTasks: [String: ProjectTask]?
+    private var pendingChanges: [String: Set<String>] = [:]
+    private var roomLeads: [String: String] = [:]
     /// Parents whose subtasks are all done, and subtasks that are blocked, by parent.
     private var settled: Set<String> = []
     private var blocked: [String: String] = [:]
@@ -22,14 +25,13 @@ public struct ProjectTaskDelivery {
     public init() {}
 
     public mutating func update(_ tasks: [ProjectTask], roster: Roster) {
+        updateChanges(tasks, roster: roster)
         var next: [String: Route] = [:]
-        for task in tasks {
+        for task in tasks where Self.isSafeID(task.id) {
             // Not announced until it can start.
             guard ProjectTaskStore.unfinishedDependencies(of: task, in: tasks).isEmpty else { continue }
             let task = task.normalized(in: roster)
-            // Only generated IDs may enter terminal input. Titles and descriptions stay in the CLI.
-            guard task.id.utf8.count == 8, task.id.allSatisfy({ $0.isASCII && $0.isHexDigit }),
-                  let agent = ProjectTaskStore.recipient(for: task, roster: roster) else { continue }
+            guard let agent = ProjectTaskStore.recipient(for: task, roster: roster) else { continue }
             let route = Route(agentID: agent.id, sessionID: agent.sessionID,
                               revisionCount: task.revisions?.count ?? 0, distributing: task.agentID == nil, roomID: task.roomID)
             next[task.id] = route
@@ -40,14 +42,47 @@ public struct ProjectTaskDelivery {
         updateParents(tasks)
     }
 
+    // Only generated IDs may enter terminal input. Titles and descriptions stay in the CLI.
+    private static func isSafeID(_ id: String) -> Bool {
+        id.utf8.count == 8 && id.allSatisfy { $0.isASCII && $0.isHexDigit }
+    }
+
+    private mutating func updateChanges(_ tasks: [ProjectTask], roster: Roster) {
+        roomLeads = roster.rooms.reduce(into: [:]) { leads, room in
+            leads[room.id] = roster.lead(of: room.id)?.id
+        }
+        var current: [String: ProjectTask] = [:]
+        for var task in tasks where Self.isSafeID(task.id) {
+            // Saving an unchanged task can advance its timestamp.
+            task.updatedAt = task.createdAt
+            current[task.id] = task
+        }
+        if let previousTasks {
+            pendingChanges = pendingChanges.filter { current[$0.key] != nil }
+            for (id, task) in current where previousTasks[id] != task {
+                let normalized = task.normalized(in: roster)
+                let roomID = ProjectTaskStore.room(of: normalized, roster: roster)
+                pendingChanges[id] = roomID.map { [$0] } ?? Set(roster.rooms.map(\.id))
+            }
+        }
+        previousTasks = current
+    }
+
+    private func changedTasks(for agent: RoomAgent) -> [String] {
+        pendingChanges.compactMap { id, rooms in
+            rooms.contains { roomLeads[$0] == agent.id } ? id : nil
+        }
+    }
+
     /// Whoever runs a parent task is told when its subtasks are all done or one is blocked.
     private mutating func updateParents(_ tasks: [ProjectTask]) {
         let children = Dictionary(grouping: tasks.filter { $0.parentID != nil }, by: { $0.parentID ?? "" })
             .filter { routes[$0.key] != nil }
         let nowSettled = Set(children.filter { $0.value.allSatisfy { $0.status == .done } }.keys)
         let nowBlocked = children.reduce(into: [String: String]()) { result, entry in
-            for child in entry.value where child.status == .blocked && child.id.utf8.count == 8
-                && child.id.allSatisfy({ $0.isASCII && $0.isHexDigit }) { result[child.id] = entry.key }
+            for child in entry.value where child.status == .blocked && Self.isSafeID(child.id) {
+                result[child.id] = entry.key
+            }
         }
         pendingSettled = pendingSettled.union(nowSettled.subtracting(settled)).intersection(nowSettled)
         pendingBlocked = pendingBlocked.union(Set(nowBlocked.keys).subtracting(blocked.keys)).intersection(nowBlocked.keys)
@@ -56,7 +91,8 @@ public struct ProjectTaskDelivery {
     }
 
     public func hasPending(for agent: RoomAgent) -> Bool {
-        pending.union(pendingSettled).union(pendingBlocked.compactMap { blocked[$0] })
+        !changedTasks(for: agent).isEmpty
+            || pending.union(pendingSettled).union(pendingBlocked.compactMap { blocked[$0] })
             .contains { routes[$0]?.agentID == agent.id }
     }
 
@@ -64,7 +100,12 @@ public struct ProjectTaskDelivery {
         let ids = pending.filter { routes[$0]?.agentID == agent.id }.sorted()
         let finished = pendingSettled.filter { routes[$0]?.agentID == agent.id }.sorted()
         let stuck = pendingBlocked.filter { blocked[$0].flatMap { routes[$0]?.agentID } == agent.id }.sorted()
-        guard !(ids + finished + stuck).isEmpty else { return nil }
+        let changes = changedTasks(for: agent)
+        guard !(ids + finished + stuck + changes).isEmpty else { return nil }
+        for id in changes {
+            let remaining = pendingChanges[id]?.filter { roomLeads[$0] != agent.id }
+            pendingChanges[id] = remaining?.isEmpty == false ? remaining : nil
+        }
         pending.subtract(ids)
         pendingSettled.subtract(finished)
         pendingBlocked.subtract(stuck)
@@ -82,6 +123,10 @@ public struct ProjectTaskDelivery {
         }
         if !finished.isEmpty {
             lines.append("All subtasks are done for: \(finished.joined(separator: ", ")). Check the real git diff, tests and build of each subtask, return faulty ones with ashterm tasks ID rework TEXT, then integrate and record the result.")
+        }
+        let otherChanges = Set(changes).subtracting(ids + finished + stuck).sorted()
+        if !otherChanges.isEmpty {
+            lines.append("Tasks created or updated: \(otherChanges.joined(separator: ", ")). Check each with ashterm tasks ID.")
         }
         return lines.joined(separator: " ")
     }

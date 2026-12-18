@@ -12,9 +12,11 @@ import Testing
         // Metadata is written only into a project that exists (ProjectAvailability).
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: project) }
-        let roster = Roster(agents: [manager, worker])
+        var roster = Roster(agents: [manager, worker])
+        roster.appoint(manager)
         let task = ProjectTask(title: "Never type this into a terminal", description: "Private text")
         var delivery = ProjectTaskDelivery()
+        delivery.update([], roster: roster)
         try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil, creating: true)
         delivery.update(try ProjectTaskStore.load(project: project.path), roster: roster)
         let pending = delivery.takeNotice(for: manager)
@@ -22,6 +24,7 @@ import Testing
         #expect(notice.contains(task.id))
         #expect(!notice.contains(task.title))
         #expect(!notice.contains(task.description))
+        #expect(!notice.contains("Tasks created or updated"))
         #expect(!delivery.hasPending(for: worker))
 
         func change(_ field: String, _ value: String, as caller: RoomAgent) throws {
@@ -33,13 +36,58 @@ import Testing
         try change("assign", worker.name, as: manager)
         let assignment = delivery.takeNotice(for: worker)
         #expect(assignment?.contains(task.id) == true)
+        #expect(delivery.takeNotice(for: manager)?.contains(task.id) == true)
         try change("status", "inProgress", as: worker)
         #expect(!delivery.hasPending(for: worker))
+        #expect(delivery.takeNotice(for: manager)?.contains(task.id) == true)
+        try change("result", "Private result", as: worker)
+        let resultNotice = delivery.takeNotice(for: manager)
+        #expect(resultNotice?.contains(task.id) == true)
+        #expect(resultNotice?.contains("Private result") == false)
         try change("status", "done", as: worker)
+        #expect(delivery.takeNotice(for: manager)?.contains(task.id) == true)
+        delivery.update(try ProjectTaskStore.load(project: project.path), roster: roster)
         #expect(!delivery.hasPending(for: manager))
         #expect(!delivery.hasPending(for: worker))
         try change("status", "todo", as: worker)
         #expect(delivery.hasPending(for: worker))
+    }
+
+    @Test func roomLeadsReceiveChangesWithinTheirScope() {
+        var roster = Roster(agents: [lead, worker, manager])
+        roster.appoint(lead)
+        let otherRoom = Room(name: "Other")
+        roster.rooms.append(otherRoom)
+        roster.agents[2].roomID = otherRoom.id
+        let existing = ProjectTask(title: "Existing", roomID: otherRoom.id, status: .done)
+        var scoped = ProjectTask(title: "Room task", agentID: worker.id)
+        var global = ProjectTask(title: "Project task", status: .blocked)
+        var delivery = ProjectTaskDelivery()
+        delivery.update([existing], roster: roster)
+        #expect(!delivery.hasPending(for: manager))
+
+        delivery.update([existing, scoped, global], roster: roster)
+        let leadNotice = delivery.takeNotice(for: lead)
+        #expect(leadNotice?.contains(scoped.id) == true)
+        #expect(leadNotice?.contains(global.id) == true)
+        let managerNotice = delivery.takeNotice(for: manager)
+        #expect(managerNotice?.contains(global.id) == true)
+        #expect(managerNotice?.contains(scoped.id) == false)
+        #expect(delivery.takeNotice(for: worker)?.contains(scoped.id) == true)
+
+        scoped.description = "Edited"
+        global.updatedAt = .distantFuture
+        delivery.update([existing, scoped, global], roster: roster)
+        #expect(delivery.takeNotice(for: lead)?.contains(scoped.id) == true)
+        #expect(!delivery.hasPending(for: manager))
+        #expect(!delivery.hasPending(for: worker))
+
+        scoped.status = .done
+        delivery.update([existing, scoped, global], roster: roster)
+        roster.appoint(worker)
+        delivery.update([existing, scoped, global], roster: roster)
+        #expect(!delivery.hasPending(for: lead))
+        #expect(delivery.takeNotice(for: worker)?.contains(scoped.id) == true)
     }
 
     @Test func sameSessionGetsOneNoticeAndNewSessionPicksUpOpenWork() {

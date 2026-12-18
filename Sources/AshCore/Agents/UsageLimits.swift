@@ -33,8 +33,11 @@ public struct UsageLimits: Codable, Sendable, Equatable {
     /// stays small on purpose: a false positive would switch the agent to a local model
     /// mid-task, and the switch is announced, never silent.
     public static let quotaErrorMarkers: [String] = [
-        "quota", "rate limit", "rate_limit", "usage limit", "hit your limit", "limit reached",
-        "out of credits", "insufficient credits", "resource_exhausted", "resource exhausted",
+        "quota exceeded", "exceeded your current quota", "insufficient_quota", "out of quota",
+        "quota has been", "rate limit exceeded", "rate limit reached", "rate_limit exceeded",
+        "rate_limit_exceeded", "hit your limit", "hit your usage limit", "reached your usage limit",
+        "usage limit reached", "limit reached", "out of credits", "insufficient credits",
+        "resource_exhausted", "resource exhausted",
     ]
 
     /// Whether the agent's output reports a quota or rate-limit error.

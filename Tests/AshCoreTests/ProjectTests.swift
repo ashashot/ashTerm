@@ -130,6 +130,9 @@ import Testing
         #expect(UsageLimits.reportsQuotaError(in: "429 RATE_LIMIT exceeded"))
         #expect(UsageLimits.reportsQuotaError(in: "RESOURCE_EXHAUSTED: your quota has been depleted"))
         #expect(!UsageLimits.reportsQuotaError(in: "All tests passed, the API is ready."))
+        // Agents that discuss quotas and limits in their work are not out of quota.
+        #expect(!UsageLimits.reportsQuotaError(in: "Spread tasks by quota and add a rate limit to the usage limit panel"))
+        #expect(UsageLimits.reportsQuotaError(in: "You've hit your usage limit. Try again later."))
         #expect(!UsageLimits.reportsQuotaError(in: ""))
     }
 

@@ -350,6 +350,7 @@ private struct RoomAgentSidebarRow: View {
     private var subtitle: String {
         var parts: [String] = []
         if let task = agent.task, !task.isEmpty { parts.append(task) }
+        if agent.fallback != nil { parts.append("local fallback") }
         if let model = agent.model, !model.isEmpty { parts.append(model) }
         if parts.isEmpty { parts.append(store.role(id: agent.roleID)?.title ?? agent.roleID) }
         return parts.joined(separator: " · ")
@@ -369,6 +370,9 @@ private struct RoomAgentSidebarRow: View {
                 .disabled(problem != nil || !store.canResume(agent))
         }
         Button("Task…") { store.presentedSheet = .roomTask(projectPath, agent.id) }
+        if agent.fallback != nil {
+            Button("Switch Back from Local Model") { store.switchBack(agent, project: projectPath) }
+        }
         Divider()
         Button("Room Folder in Finder") {
             NSWorkspace.shared.activateFileViewerSelecting([RoomStore.directory(for: projectPath)])

@@ -318,6 +318,11 @@ struct RoomAgentRow: View {
                 }
                 .disabled(problem != nil)
             }
+            if agent.fallback != nil {
+                Button("Switch Back to \(agent.fallback?.model ?? "Its Own Model")", systemImage: "arrow.uturn.backward") {
+                    store.switchBack(agent, project: projectPath)
+                }
+            }
             Button(pausedAlone ? "Resume" : "Pause", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
                 store.setPaused(!pausedAlone, agent: agent, project: projectPath)
             }
@@ -340,6 +345,7 @@ struct RoomAgentRow: View {
 
     private var detail: String {
         var parts = [store.role(id: agent.roleID)?.title ?? agent.roleID]
+        if agent.fallback != nil { parts.append("local fallback") }
         if let model = agent.model, !model.isEmpty { parts.append(model) }
         if let task = agent.task, !task.isEmpty { parts.append("doing: \(task)") }
         return parts.joined(separator: " · ")

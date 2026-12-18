@@ -50,7 +50,7 @@ public struct UsageLimits: Codable, Sendable, Equatable {
     /// Code, tests and prose that merely mention a marker open differently (a quote, `#expect`,
     /// `//`, a verb), so showing this very file does not look like an error.
     static let quotaErrorLineStarts: [String] = [
-        "error", "api error", "{\"error\"", "429 ", "status 429", "you've hit", "you have hit", "you've reached",
+        "error", "api error", "claude usage limit", "claude ai usage limit", "stream error", "unexpected status", "{\"error\"", "429 ", "status 429", "you've hit", "you have hit", "you've reached",
         "you have reached", "5-hour limit", "5 hour limit", "7-day limit", "weekly limit", "usage limit",
         "rate limit", "rate_limit", "quota", "resource_exhausted", "resource exhausted", "insufficient",
         "out of credits",
@@ -61,7 +61,7 @@ public struct UsageLimits: Codable, Sendable, Equatable {
     /// Only the bottom counts: the message an agent stops with sits there.
     public static func reportsQuotaError(onScreen screen: String, lastLines: Int = 12) -> Bool {
         let lines = screen.split(separator: "\n", omittingEmptySubsequences: true).suffix(lastLines).map(String.init)
-        let noise = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "■●•⎿│┃>⚠✗✖❌!▌└├─-*"))
+        let noise = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "■●⎿│┃>⚠✗✕✖❌!▌└├─["))
         for (index, line) in lines.enumerated() {
             let start = String(line.unicodeScalars.drop { noise.contains($0) }).lowercased()
             guard quotaErrorLineStarts.contains(where: start.hasPrefix) else { continue }

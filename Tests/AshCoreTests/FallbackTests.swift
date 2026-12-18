@@ -79,6 +79,24 @@ import Testing
         #expect(UsageLimits.reportsQuotaError(onScreen: "5-hour limit reached ∙ resets 5pm"))
     }
 
+    @Test func variantsOfRealErrorLinesAreCaught() {
+        for line in [
+            "✕ [API Error: You exceeded your current quota, please check your plan]",
+            "Claude usage limit reached. Your limit will reset at 5pm",
+            "Claude AI usage limit reached|1760000000",
+            "■ stream error: exceeded your current quota",
+            "■ unexpected status 429 Too Many Requests: rate limit exceeded",
+            "│ ✕ RESOURCE_EXHAUSTED: quota exceeded │",
+        ] {
+            #expect(UsageLimits.reportsQuotaError(onScreen: "done\n" + line), "\(line)")
+        }
+    }
+
+    @Test func reportBulletsAreNotErrors() {
+        #expect(!UsageLimits.reportsQuotaError(onScreen: "• Quota exceeded handling is now covered by tests"))
+        #expect(!UsageLimits.reportsQuotaError(onScreen: "- Rate limit reached case: added a test"))
+    }
+
     @Test func exhaustedUntilReset() {
         let now = Date()
         let full = UsageLimits(fiveHour: .init(usedPercent: 100, resetsAt: now.addingTimeInterval(600)), sevenDay: nil, updatedAt: now)

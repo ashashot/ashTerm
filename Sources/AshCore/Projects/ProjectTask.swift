@@ -605,6 +605,7 @@ private extension ProjectTask {
         staysUnassigned = task.staysUnassigned
         roleID = task.roleID
         dependencies = task.dependencies
+        attachments = task.attachments
         parentID = task.parentID
         status = task.status
         self.createdAt = createdAt

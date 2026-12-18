@@ -42,6 +42,18 @@ struct ProjectTaskTeam {
 // MARK: - Model
 
 @Suite struct ProjectTaskModelTests {
+    @Test func editingKeepsTheAttachments() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let roster = ProjectTaskTeam().roster
+        var task = ProjectTask(title: "t")
+        task.attachments = ["/p/design.png"]
+        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: true)
+        task.title = "t2"
+        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: false)
+        #expect(try ProjectTaskStore.load(project: project).first?.attachments == ["/p/design.png"])
+    }
+
     @Test func idsAreShortSafeAndUnique() {
         let ids = (0..<500).map { _ in ProjectTask(title: "t").id }
         #expect(Set(ids).count == ids.count)

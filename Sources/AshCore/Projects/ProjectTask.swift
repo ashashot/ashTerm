@@ -69,17 +69,27 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     public var roomID: String?
     /// The agent doing the task; `nil` while nobody is assigned.
     public var agentID: String?
+    /// The role the task calls for, so the orchestrator can pick a matching agent and model;
+    /// `nil` when any suitable role will do. Optional so tasks created before orchestration
+    /// still decode.
+    public var roleID: String?
+    /// Ids of tasks that must be done before this one starts. Optional and advisory: a task
+    /// whose dependency is gone keeps its other bindings.
+    public var dependencies: [String]?
     public var status: Status
     public let createdAt: Date
     public var updatedAt: Date
 
     public init(title: String, description: String = "", roomID: String? = nil, agentID: String? = nil,
+                roleID: String? = nil, dependencies: [String]? = nil,
                 status: ProjectTask.Status = .todo) {
         id = Self.makeID()
         self.title = title
         self.description = description
         self.roomID = roomID
         self.agentID = agentID
+        self.roleID = roleID
+        self.dependencies = dependencies
         self.status = status
         createdAt = Date()
         updatedAt = createdAt
@@ -411,6 +421,18 @@ public enum ProjectTaskStore {
                 throw ProjectTaskError.agentNotInRoom(agentID: agentID, roomID: roomID)
             }
         }
+        if let role = task.roleID?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            task.roleID = role.isEmpty ? nil : role
+        }
+        // Dependencies are advisory, so a missing one is kept, but a task never depends on
+        // itself and repeats are dropped.
+        if let deps = task.dependencies {
+            var seen = Set<String>()
+            let cleaned = deps
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0 != task.id && seen.insert($0).inserted }
+            task.dependencies = cleaned.isEmpty ? nil : cleaned
+        }
     }
 
     /// Runs `body` holding an exclusive lock, so two processes cannot lose each other's changes.
@@ -448,6 +470,8 @@ private extension ProjectTask {
         revisions = task.revisions
         roomID = task.roomID
         agentID = task.agentID
+        roleID = task.roleID
+        dependencies = task.dependencies
         status = task.status
         self.createdAt = createdAt
         updatedAt = task.updatedAt

@@ -75,6 +75,17 @@ struct ProjectTaskTeam {
         let moved = ProjectTask(title: "t", roomID: "room-a", agentID: "worker-b")
         #expect(moved.normalized(in: team.roster).agentID == nil)
     }
+
+    @Test func orchestrationFieldsSurviveNormalization() {
+        let team = ProjectTaskTeam()
+        let task = ProjectTask(title: "t", roomID: "room-a", roleID: "backend", dependencies: ["aaaa1111"])
+        let normalized = task.normalized(in: team.roster)
+        #expect(normalized.roleID == "backend")
+        #expect(normalized.dependencies == ["aaaa1111"])
+        // A task without them stays without them.
+        #expect(ProjectTask(title: "t").roleID == nil)
+        #expect(ProjectTask(title: "t").dependencies == nil)
+    }
 }
 
 // MARK: - Storage
@@ -100,6 +111,42 @@ struct ProjectTaskTeam {
         try ProjectTaskStore.save(changed, project: project, roster: roster, caller: nil, creating: false)
         #expect(try ProjectTaskStore.load(project: project).first?.status == .inProgress)
         #expect(FileManager.default.fileExists(atPath: ProjectTaskStore.url(for: project).path))
+    }
+
+    @Test func orchestrationFieldsRoundTripAndClean() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let roster = ProjectTaskTeam().roster
+        var task = ProjectTask(title: "Build the orchestrator", roomID: "room-a", roleID: " backend ")
+        task.dependencies = ["aaaa1111", "aaaa1111", " bbbb2222 "]
+        let selfId = task.id
+        task.dependencies?.append(selfId) // a self-dependency is dropped
+        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: true)
+
+        let saved = try #require(ProjectTaskStore.load(project: project).first { $0.id == task.id })
+        #expect(saved.roleID == "backend")
+        #expect(saved.dependencies == ["aaaa1111", "bbbb2222"])
+
+        // Editing keeps both fields, since the store rebuilds the task through `keeping`.
+        var edited = saved
+        edited.status = .inProgress
+        try ProjectTaskStore.save(edited, project: project, roster: roster, caller: nil, creating: false)
+        let reloaded = try #require(ProjectTaskStore.load(project: project).first { $0.id == task.id })
+        #expect(reloaded.roleID == "backend")
+        #expect(reloaded.dependencies == ["aaaa1111", "bbbb2222"])
+    }
+
+    @Test func tasksWithoutOrchestrationFieldsStillDecode() throws {
+        let json = """
+            [{"id":"aaaa1111","title":"old","description":"","status":"todo",\
+            "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}]
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let tasks = try decoder.decode([ProjectTask].self, from: Data(json.utf8))
+        #expect(tasks.count == 1)
+        #expect(tasks[0].roleID == nil)
+        #expect(tasks[0].dependencies == nil)
     }
 
     @Test func refusesDuplicatesAndMissingTasks() throws {

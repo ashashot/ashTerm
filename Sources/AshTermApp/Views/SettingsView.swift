@@ -19,7 +19,7 @@ struct SettingsView: View {
             switch page {
             case .terminal: TerminalSettings()
             case .agents: SettingsPageView("Agents") { AgentSettings() }
-            case .roles: SettingsPageView("Roles") { RolesView() }
+            case .roles: RolesView(showsPageHeader: true)
             case .history: SettingsPageView("History") { HistorySettings() }
             case .remote: SettingsPageView("Remote") { RemoteSettingsView() }
             }
@@ -198,7 +198,6 @@ private struct AgentSettings: View {
     @AppStorage(Preferences.showGeminiLimits) private var showGemini = true
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
     @AppStorage(Preferences.dailyBudgetUSD) private var dailyBudget = 0.0
-    @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
     @AppStorage(Preferences.agentInstructions) private var agentInstructions = ""
     @AppStorage(Preferences.useBuiltinUzuServer) private var useBuiltinUzuServer = false
     @AppStorage(Preferences.localModelServer) private var localModelServer = LocalModels.defaultServer
@@ -261,18 +260,10 @@ private struct AgentSettings: View {
             } footer: {
                 Text("Notify when agents spend more, at API prices. Subscription usage does not count. 0 means no budget.")
             }
-            Section {
-                DirectoryField(title: "Projects folder", path: $projectsDirectory)
-            } header: {
-                Text("Projects")
-            } footer: {
-                Text("New projects are created here, and the “Projects” list in the sidebar comes from it.")
-            }
         }
         .formStyle(.grouped)
         // The sections are taller than a screen: a fixed height makes the form scroll.
         .frame(height: 560)
-        .onChange(of: projectsDirectory) { store.reloadProjects() }
     }
 }
 
@@ -364,15 +355,21 @@ private struct HistorySettings: View {
     @AppStorage(Preferences.saveOutput) private var saveOutput = true
     @AppStorage(Preferences.outputLimitMB) private var outputLimitMB = 5
     @AppStorage(Preferences.historyRetentionDays) private var retentionDays = 0
+    @AppStorage(Preferences.projectsDirectory) private var projectsDirectory = NSHomeDirectory()
 
     var body: some View {
+        // docs/mockups/17-history.png
         Form {
             Section {
-                Toggle("Show history in the sidebar", isOn: $showHistory)
+                DirectoryField(title: "Projects folder", path: $projectsDirectory)
+            } header: {
+                Text("Projects")
             } footer: {
-                Text("History keeps being recorded while it is hidden.")
+                Text("New projects are created here, and the Projects list in the sidebar comes from it.")
             }
             Section {
+                Toggle("Show history in the sidebar", isOn: $showHistory)
+                    .help("History keeps being recorded while it is hidden.")
                 Toggle("Record commands", isOn: $recordCommands)
                 Toggle("Save terminal output on close", isOn: $saveOutput)
                 Stepper("At most \(outputLimitMB) MB of output per session", value: $outputLimitMB, in: 1...50)
@@ -383,8 +380,11 @@ private struct HistorySettings: View {
                     Text("90 days").tag(90)
                     Text("A year").tag(365)
                 }
+            } header: {
+                Text("Session history")
             } footer: {
-                Text("History is kept only on this Mac. Output and commands may contain passwords and keys: turn recording off if that matters.")
+                Label("History stays on this Mac. Commands and terminal output may contain passwords or other sensitive information: turn recording off if that matters.",
+                      systemImage: "lock")
             }
             Section {
                 Button("Show History Folder in Finder") {
@@ -397,6 +397,7 @@ private struct HistorySettings: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: projectsDirectory) { store.reloadProjects() }
         .alert("Clear all history?", isPresented: $confirming) {
             Button("Clear", role: .destructive) { store.clearHistory() }
             Button("Cancel", role: .cancel) {}

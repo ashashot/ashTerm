@@ -8,64 +8,103 @@ struct RolesView: View {
     @State private var editing: RoleDraft?
     @State private var error: String?
 
+    /// In Settings the page draws its own header with New role (docs/mockups/15-roles.png).
+    var showsPageHeader = false
+
     var body: some View {
-        Form {
-            Section {
-                ForEach(store.roles) { role in
-                    row(role)
+        VStack(alignment: .leading, spacing: 0) {
+            if showsPageHeader {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Roles")
+                        .font(.system(size: DesignTokens.TextSize.page, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("New role") { editing = .new }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                 }
-            } header: {
-                Text("Agent roles")
-            } footer: {
-                Text("Shared by all projects. Agents added after a change get it: running agents got their instructions at launch. Mail rules are added automatically.")
+                .padding(.horizontal, DesignTokens.Spacing.lg)
+                .padding(.top, DesignTokens.Spacing.lg)
             }
-            Section {
-                Button("New Role…", systemImage: "plus") { editing = .new }
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+            Form {
+                Section {
+                    ForEach(store.roles) { role in
+                        row(role)
+                    }
+                } header: {
+                    Text("Changes apply to newly launched agents across all projects.")
+                        .font(.system(size: DesignTokens.TextSize.body))
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                } footer: {
+                    Text("Running agents got their instructions at launch. Mail rules are added automatically.")
+                }
+                if !showsPageHeader || error != nil {
+                    Section {
+                        if !showsPageHeader {
+                            Button("New Role…", systemImage: "plus") { editing = .new }
+                        }
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DesignTokens.danger)
+                        }
+                    }
                 }
             }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
         .sheet(item: $editing) { draft in
             NavigationStack { RoleEditor(draft: draft) }
                 .environment(store)
         }
     }
 
+    /// Role tile, title and summary, Edit, and the rest under the overflow menu.
     private func row(_ role: AgentRole) -> some View {
         let builtin = RoleStore.isBuiltin(role.id)
         let modified = builtin && RoleCatalog.role(id: role.id) != role
-        return HStack(spacing: 8) {
+        return HStack(spacing: DesignTokens.Spacing.sm) {
             Image(systemName: role.icon)
-                .foregroundStyle(.purple)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 36, height: 36)
+                .background(Color.accentColor.opacity(0.14), in: .rect(cornerRadius: DesignTokens.Radius.card))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(role.title)
+                        .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
                     if modified { tag("edited") }
                     if !builtin { tag("custom") }
                 }
                 Text(role.summary)
-                    .font(.caption)
+                    .font(.system(size: DesignTokens.TextSize.metadata))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer()
             Button("Edit", systemImage: "pencil") { editing = .edit(role) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .frame(width: 32, height: 32)
                 .help("Edit the role")
-            Button("Duplicate", systemImage: "plus.square.on.square") { editing = .copy(role) }
-                .help("A new role based on this one")
-            if modified {
-                Button("Restore Original", systemImage: "arrow.uturn.backward") { remove(role) }
-                    .help("Restore the original text of the built-in role")
-            } else if !builtin {
-                Button("Delete", systemImage: "trash") { remove(role) }
-                    .help("Delete the role; agents already added keep working")
+            Menu {
+                Button("Duplicate", systemImage: "plus.square.on.square") { editing = .copy(role) }
+                if modified {
+                    Button("Restore Original", systemImage: "arrow.uturn.backward") { remove(role) }
+                } else if !builtin {
+                    Button("Delete", systemImage: "trash", role: .destructive) { remove(role) }
+                }
+            } label: {
+                Label("Role Actions", systemImage: "ellipsis")
             }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .frame(width: 32, height: 32)
+            .help(modified ? "Duplicate, or restore the original text" : builtin ? "Duplicate the role" : "Duplicate or delete the role")
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .padding(.vertical, 2)
     }
 
     private func tag(_ text: String) -> some View {

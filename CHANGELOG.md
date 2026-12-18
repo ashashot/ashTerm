@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sidebar shortcuts from the 2.0 design: Mission Control, Project chat, History and Spending
   report at the top, Settings at the foot.
 - Settings → Terminal shows a preview of the chosen theme, font and size.
+- Settings → Roles has New role in its header, role tiles and an overflow menu per role;
+  Settings → History holds the projects folder and the session history options.
 
 ### Changed
 

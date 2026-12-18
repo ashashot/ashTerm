@@ -46,12 +46,29 @@ public struct UsageLimits: Codable, Sendable, Equatable {
         return quotaErrorMarkers.contains { lower.contains($0) }
     }
 
-    /// Whether the last lines of an agent's screen report a quota error. Only the bottom
-    /// counts: the message an agent stops with sits there, while words like "rate limit" in
-    /// code it wrote earlier have scrolled up.
+    /// How a program's own error line opens, once bullets and box characters are stripped.
+    /// Code, tests and prose that merely mention a marker open differently (a quote, `#expect`,
+    /// `//`, a verb), so showing this very file does not look like an error.
+    static let quotaErrorLineStarts: [String] = [
+        "error", "api error", "{\"error\"", "429 ", "status 429", "you've hit", "you have hit", "you've reached",
+        "you have reached", "5-hour limit", "5 hour limit", "7-day limit", "weekly limit", "usage limit",
+        "rate limit", "rate_limit", "quota", "resource_exhausted", "resource exhausted", "insufficient",
+        "out of credits",
+    ]
+
+    /// Whether the last lines of an agent's screen report a quota error: a line that opens like
+    /// an error message of the program and carries a marker (in it or in its wrapped next line).
+    /// Only the bottom counts: the message an agent stops with sits there.
     public static func reportsQuotaError(onScreen screen: String, lastLines: Int = 12) -> Bool {
-        let tail = screen.split(separator: "\n", omittingEmptySubsequences: true).suffix(lastLines)
-        return reportsQuotaError(in: tail.joined(separator: "\n"))
+        let lines = screen.split(separator: "\n", omittingEmptySubsequences: true).suffix(lastLines).map(String.init)
+        let noise = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "■●•⎿│┃>⚠✗✖❌!▌└├─-*"))
+        for (index, line) in lines.enumerated() {
+            let start = String(line.unicodeScalars.drop { noise.contains($0) }).lowercased()
+            guard quotaErrorLineStarts.contains(where: start.hasPrefix) else { continue }
+            let wrapped = index + 1 < lines.count ? lines[index + 1] : ""
+            if reportsQuotaError(in: line + "\n" + wrapped) { return true }
+        }
+        return false
     }
 
     /// Whether a subscription window has run out and has not reset yet.

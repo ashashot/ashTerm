@@ -56,6 +56,29 @@ import Testing
         #expect(UsageLimits.reportsQuotaError(onScreen: old + "\n5-hour limit reached ∙ resets 5pm"))
     }
 
+    @Test func showingTheMarkersIsNotAnError() throws {
+        // The screen of an agent that prints the detector itself or its tests.
+        var file = ""
+        for path in ["Sources/AshCore/Agents/UsageLimits.swift", "Tests/AshCoreTests/ProjectTests.swift"] {
+            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(path)
+            file += try String(contentsOf: url, encoding: .utf8)
+        }
+        let lines = file.split(separator: "\n").map(String.init)
+        for start in stride(from: 0, to: lines.count, by: 6) {
+            let chunk = lines[start..<min(start + 12, lines.count)].joined(separator: "\n")
+            #expect(!UsageLimits.reportsQuotaError(onScreen: chunk), "\(chunk)")
+        }
+        #expect(!UsageLimits.reportsQuotaError(onScreen: "  42\t\"quota exceeded\", \"limit reached\","))
+    }
+
+    @Test func realErrorLinesAreCaught() {
+        #expect(UsageLimits.reportsQuotaError(onScreen: "work\n■ You've hit your usage limit. Try again later."))
+        #expect(UsageLimits.reportsQuotaError(onScreen: "⎿  API Error: 429 rate_limit exceeded"))
+        #expect(UsageLimits.reportsQuotaError(onScreen: "■ {\"error\":{\"message\":\"You exceeded\nyour current quota\",\"code\":\"insufficient_quota\"}}"))
+        #expect(UsageLimits.reportsQuotaError(onScreen: "5-hour limit reached ∙ resets 5pm"))
+    }
+
     @Test func exhaustedUntilReset() {
         let now = Date()
         let full = UsageLimits(fiveHour: .init(usedPercent: 100, resetsAt: now.addingTimeInterval(600)), sevenDay: nil, updatedAt: now)

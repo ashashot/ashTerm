@@ -4,8 +4,9 @@
 body{font:15px -apple-system,system-ui;background:#111;color:#eee;padding:32px;max-width:1100px;margin:auto}
 h1{font-size:22px}h2{margin:44px 0 6px;font-size:18px}p.n{color:var(--sec);margin:4px 0 14px;max-width:860px;line-height:1.45}
 .grid{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;width:380px;box-sizing:border-box}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;width:300px;box-sizing:border-box}
 .card h3{margin:0 0 12px;font-size:18px}
+.light{--bg:#fff;--card:#fff;--line:#d9d9de;--sec:#6c6c70;--chip:#eeeef1;--accent:#0a64d8;--wait:#8e3fc4;--ok:#1f9d3e;--warn:#c76a00;--danger:#d70015;color:#1c1c1e;background:#f5f5f7;padding:16px;border-radius:12px}.light .card{box-shadow:0 1px 2px #0001}.light text{fill:#1c1c1e}.light svg [stroke='#2e2e2e']{stroke:#eeeef1}.light .tile b,.light b{color:inherit}
 .sec{color:var(--sec)}.sm{font-size:13px}.cap{font-size:12px;color:var(--sec)}.num{font-variant-numeric:tabular-nums}
 .sp{flex:1}.row{display:flex;align-items:center;gap:8px}
 hr{border:0;border-top:1px solid var(--line);margin:12px 0}
@@ -22,23 +23,24 @@ hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 .lg{display:flex;flex-direction:column;gap:6px;margin-top:10px}.lg .row{font-size:13px}
 svg{display:block}
 </style>
+<script>addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.grid').forEach(g=>{const c=g.cloneNode(true);c.classList.add('light');c.querySelectorAll('[stroke="#3b82f6"]').forEach(e=>e.setAttribute('stroke','#0a64d8'));c.querySelectorAll('[stroke="#b455e8"]').forEach(e=>e.setAttribute('stroke','#8e3fc4'));c.querySelectorAll('[stroke="#30d158"]').forEach(e=>e.setAttribute('stroke','#1f9d3e'));g.after(c);g.insertAdjacentHTML('beforebegin','<div class="cap" style="margin:0 0 6px">Dark</div>');c.insertAdjacentHTML('beforebegin','<div class="cap" style="margin:10px 0 6px">Light</div>')})})</script>
 <h1>45 · Project resources — three variants</h1>
-<p class="n">Replaces the plain label/value list in the “Resources” card (ProjectDashboard → ProjectResources). Colors come only from theme tokens: accent = CPU, purple (waiting) = memory, green (working) = disk/ok, orange (attention) = high load, red = critical. Meaning never rides on color alone: every bar has a text value, and load ≥ 70% adds a “High” word and ⚠ icon. Bars/rings are <code>accessibilityValue</code>-labelled; with Reduce Motion the fill does not animate. Sample data: CPU 38.4%, memory 2.6 GB, disk 1.8 GB, 14 processes, 3 agents.</p>
+<p class="n"><b>Shown dark and light, in the narrow right column (300 pt).</b> Replaces the plain label/value list in the “Resources” card (ProjectDashboard → ProjectResources). Colors come only from theme tokens: accent = CPU, purple (waiting) = memory, green (working) = disk/ok, orange (attention) = high load, red = critical. Meaning never rides on color alone: every bar has a text value, and load ≥ 70% adds a “High” word and ⚠ icon. Bars/rings are <code>accessibilityValue</code>-labelled; with Reduce Motion the fill does not animate. Only metrics that exist in the data are shown: CPU % (100% = one core, can exceed), memory footprint (bytes), disk on request, process/agent counts, models, ports, top apps, per-session CPU/memory and its history. There is no total-RAM figure, so no “% of RAM”. Sample data: CPU 38.4%, memory 2.6 GB, disk 1.8 GB, 14 processes, 3 agents.</p>
 
 <h2>A · Rings (gauges)</h2>
 <p class="n">Two ring gauges give the headline numbers at a glance; disk is a bar; the rest is a compact chip row. Best for “is anything wrong?” scanning. Ring = % of one core for CPU, % of physical RAM for memory.</p>
 <div class="grid">
 <div class="card"><h3>Resources</h3>
- <div class="row" style="justify-content:space-around">
+ <div class="row">
   <div style="text-align:center">
    <svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2e2e2e" stroke-width="10"/><circle cx="48" cy="48" r="38" fill="none" stroke="#3b82f6" stroke-width="10" stroke-linecap="round" stroke-dasharray="91.7 238.8" transform="rotate(-90 48 48)"/><text x="48" y="54" text-anchor="middle" fill="#eee" font-size="18" font-weight="600">38%</text></svg>
-   <div class="sm">CPU</div><div class="cap">of 1 core</div></div>
-  <div style="text-align:center">
-   <svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="38" fill="none" stroke="#2e2e2e" stroke-width="10"/><circle cx="48" cy="48" r="38" fill="none" stroke="#b455e8" stroke-width="10" stroke-linecap="round" stroke-dasharray="26 238.8" transform="rotate(-90 48 48)"/><text x="48" y="54" text-anchor="middle" fill="#eee" font-size="18" font-weight="600">2.6 GB</text></svg>
-   <div class="sm">Memory</div><div class="cap">11% of RAM</div></div>
+   <div class="sm">CPU</div><div class="cap">100% = 1 core</div></div>
+  <div style="flex:1;padding-left:12px"><div class="cap">Memory</div><b class="num" style="font-size:22px">2.6 GB</b>
+   <div class="bar" style="margin:8px 0 6px"><i style="width:40%;background:var(--wait)"></i><i style="width:30%;background:var(--accent)"></i><i style="width:30%;background:var(--ok)"></i></div>
+   <div class="cap">Split by session (hover for names)</div></div>
  </div>
  <hr>
- <div class="m"><div class="row"><span>Project on disk</span><span class="sp"></span><b class="num">1.8 GB</b><span class="btn">Recalculate</span></div><div class="bar"><i style="width:100%;background:var(--ok)"></i></div></div>
+ <div class="m"><div class="row"><span>Project on disk</span><span class="sp"></span><b class="num">1.8 GB</b><span class="btn">Recalculate</span></div></div>
  <div class="row" style="flex-wrap:wrap;gap:6px"><span class="chip">14 processes</span><span class="chip">3 agents</span><span class="chip">:3000</span><span class="chip">:5173</span><span class="chip">opus-5-5</span></div>
  <hr><div class="cap">Live usage covers running ashTerm sessions only.</div>
 </div></div>
@@ -47,9 +49,9 @@ svg{display:block}
 <p class="n">Horizontal progress bars with the value on the right; “Top apps” becomes a stacked share bar with a legend (name · % · size), so you see who eats the CPU. Best for finding the culprit. Bar turns orange ≥ 70% and shows “⚠ High”.</p>
 <div class="grid">
 <div class="card"><h3>Resources</h3>
- <div class="m"><div class="row"><span>CPU</span><span class="sp"></span><b class="num">38.4%</b></div><div class="bar"><i style="width:38%;background:var(--accent)"></i></div></div>
- <div class="m"><div class="row"><span>Memory</span><span class="sp"></span><b class="num">2.6 GB</b><span class="cap">11%</span></div><div class="bar"><i style="width:11%;background:var(--wait)"></i></div></div>
- <div class="m"><div class="row"><span>Disk</span><span class="sp"></span><b class="num">1.8 GB</b></div><div class="bar"><i style="width:100%;background:var(--ok)"></i></div></div>
+ <div class="m"><div class="row"><span>CPU</span><span class="sp"></span><b class="num">38.4%</b></div><div class="bar"><i style="width:38.4%;background:var(--accent)"></i></div><div class="cap" style="margin-top:4px">Bar scale: 100% = one core</div></div>
+ <div class="m"><div class="row"><span>Memory</span><span class="sp"></span><b class="num">2.6 GB</b></div><div class="bar"><i style="width:54%;background:var(--wait)"></i><i style="width:25%;background:var(--accent)"></i><i style="width:21%;background:var(--ok)"></i></div><div class="cap" style="margin-top:4px">Share by app, as below</div></div>
+ <div class="m"><div class="row"><span>Disk</span><span class="sp"></span><b class="num">1.8 GB</b><span class="btn">Recalculate</span></div></div>
  <div class="m"><div class="row"><span style="color:var(--warn)">⚠ CPU · High</span><span class="sp"></span><b class="num">84%</b></div><div class="bar"><i style="width:84%;background:var(--warn)"></i></div><div class="cap" style="margin-top:4px">(state shown when ≥ 70%)</div></div>
  <hr>
  <div class="sm sec">Top apps by CPU</div>

@@ -1786,11 +1786,15 @@ private enum TaskAssignee: Hashable {
 }
 
 /// A multi-line field with left-aligned text where Return inserts a new line instead of
-/// triggering the sheet's default button.
+/// triggering the sheet's default button. It grows with its text up to `maxHeight`, then
+/// scrolls inside, so the sheet's buttons stay on screen.
 private struct LeadingTextEditor: View {
     let title: LocalizedStringKey
     @Binding var text: String
     let minHeight: CGFloat
+    var maxHeight: CGFloat = 240
+    /// The natural height of the text, measured from a hidden copy of it.
+    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1799,9 +1803,19 @@ private struct LeadingTextEditor: View {
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(4)
-                .frame(minHeight: minHeight)
+                .frame(height: min(max(textHeight + 16, minHeight), maxHeight))
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+                .background(alignment: .topLeading) {
+                    Text(text.isEmpty ? " " : text + "\n")
+                        .font(.body)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 8)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                }
         }
     }
 }

@@ -567,6 +567,7 @@
 "Switch Back" = "Переключиться обратно";
 "System follows light and dark appearance" = "Системная тема следует светлому и тёмному оформлению macOS";
 "System" = "Системная";
+"Task details" = "Сведения о задаче";
 "Task Actions" = "Действия с задачей";
 "Task API budget, $" = "Бюджет API для задачи, $";
 "Task blocked · %@" = "Задача заблокирована · %@";

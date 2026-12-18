@@ -1213,10 +1213,11 @@ private struct ProjectTasksView: View {
             Divider()
             TaskRow(task: task, roster: roster, project: projectPath, usage: ledger.rows(taskID: task.id),
                     parentTitle: task.parentID.flatMap { id in tasks.first { $0.id == id }?.title },
-                    action: rowAction(for: task), menu: { actions(for: task) })
+                    action: rowAction(for: task),
+                    open: { editing = TaskDraft(task: task, creating: false) },
+                    menu: { actions(for: task) })
                 .padding(.vertical, DesignTokens.Spacing.sm)
                 .contentShape(Rectangle())
-                .onTapGesture { editing = TaskDraft(task: task, creating: false) }
                 .contextMenu { actions(for: task) }
         }
     }
@@ -1456,7 +1457,9 @@ private struct TaskRow<Menu: View>: View {
     /// The title of the task this one is a part of.
     let parentTitle: String?
     let action: Action?
+    let open: () -> Void
     @ViewBuilder let menu: () -> Menu
+    @State private var showsDetails = false
     @Environment(SessionStore.self) private var store
     @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.english
 
@@ -1492,15 +1495,18 @@ private struct TaskRow<Menu: View>: View {
                 .foregroundStyle(task.status.color)
                 .frame(width: 24)
                 .accessibilityHidden(true)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: DesignTokens.Spacing.sm) {
-                    text
-                    actionButton
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
+                        heading.frame(minWidth: 240)
+                        actionButton
+                    }
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                        heading
+                        actionButton
+                    }
                 }
-                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-                    text
-                    actionButton
-                }
+                details
             }
             SwiftUI.Menu {
                 menu()
@@ -1518,26 +1524,55 @@ private struct TaskRow<Menu: View>: View {
         .accessibilityLabel([task.title, task.status.localizedLabel, assignee, summary].compactMap(\.self).joined(separator: ", "))
     }
 
-    private var text: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sm) {
+    private var heading: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
                 Text(task.title)
                     .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .medium))
-                    .lineLimit(2)
-                Spacer(minLength: DesignTokens.Spacing.xs)
+                Text(subtitle)
+                    .font(.system(size: DesignTokens.TextSize.body))
+                    .foregroundStyle(.secondary)
                 TaskSpendLabel(project: project, id: task.id, rows: usage, isStarted: task.status != .todo)
             }
-            Text(subtitle)
-                .font(.system(size: DesignTokens.TextSize.body))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            if let summary {
-                Text(summary)
-                    .font(.system(size: DesignTokens.TextSize.body))
-                    .lineLimit(2)
-            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var details: some View {
+        if let summary {
+            DisclosureGroup(isExpanded: $showsDetails) {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    if !task.description.isEmpty {
+                        detail("Description", task.description)
+                    }
+                    if let result = task.result {
+                        detail("Result", result)
+                    }
+                }
+                .padding(.top, DesignTokens.Spacing.xxs)
+            } label: {
+                if showsDetails {
+                    Text("Task details")
+                } else {
+                    Text(summary).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.system(size: DesignTokens.TextSize.body))
+        }
+    }
+
+    private func detail(_ label: LocalizedStringKey, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            Text(label).fontWeight(.medium)
+            Text(value)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var actionButton: some View {
@@ -1633,10 +1668,13 @@ private struct TaskSpendLabel: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(TaskMeter.reached(amount ?? 0, limit: limit) ? Color.red : Color.secondary)
-            .help("API cost and tokens observed while In Progress. Concurrent tasks share usage equally.")
+        let text = text
+        if !text.isEmpty {
+            Text(text)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(TaskMeter.reached(amount ?? 0, limit: limit) ? Color.red : Color.secondary)
+                .help("API cost and tokens observed while In Progress. Concurrent tasks share usage equally.")
+        }
     }
 
     private var text: String {
@@ -1799,8 +1837,9 @@ private struct TaskEditor: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Title").font(.caption).foregroundStyle(.secondary)
-                    TextField("Title", text: $task.title)
+                    TextField("Title", text: $task.title, axis: .vertical)
                         .labelsHidden()
+                        .lineLimit(1...4)
                         .multilineTextAlignment(.leading)
                         .focused($titleFocused)
                 }

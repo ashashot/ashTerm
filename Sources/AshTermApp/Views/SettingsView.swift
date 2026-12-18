@@ -83,6 +83,36 @@ struct SettingsPageView<Accessory: View, Content: View>: View {
     }
 }
 
+/// A static sample in the chosen theme, font and size (docs/mockups/13-terminal.png).
+/// Nothing runs: it only shows how the terminal will look.
+private struct TerminalPreview: View {
+    let profile: TerminalProfile
+    let themeID: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = ThemeLibrary.palette(id: themeID, scheme: colorScheme)
+        let ansi = palette.ansi
+        let font = Font(profile.font)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("❯ git status").foregroundStyle(color(ansi, 6, fallback: .cyan))
+            Text("On branch main").foregroundStyle(Color(nsColor: palette.foreground.nsColor))
+            Text("Working tree clean").foregroundStyle(color(ansi, 2, fallback: .green))
+        }
+        .font(font)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Spacing.terminalInset)
+        .background(Color(nsColor: palette.background.nsColor))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview of the terminal theme and font")
+    }
+
+    private func color(_ ansi: [RGB]?, _ index: Int, fallback: Color) -> Color {
+        guard let ansi, ansi.indices.contains(index) else { return fallback }
+        return Color(nsColor: ansi[index].nsColor)
+    }
+}
+
 private struct TerminalSettings: View {
     @AppStorage(Preferences.themeID) private var themeID = ThemeLibrary.systemID
     @AppStorage(Preferences.fontName) private var fontName = TerminalProfile.systemFontName
@@ -122,6 +152,13 @@ private struct TerminalSettings: View {
                         Label(importError, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(DesignTokens.danger)
                     }
+                }
+                Section {
+                    TerminalPreview(profile: TerminalProfile(themeID: themeID, fontName: fontName, fontSize: fontSize,
+                                                             cursor: cursor, cursorBlinks: cursorBlinks,
+                                                             optionAsMeta: optionAsMeta),
+                                    themeID: themeID)
+                        .listRowInsets(EdgeInsets())
                 }
                 Section("Cursor and keyboard") {
                     Picker("Cursor", selection: $cursor) {

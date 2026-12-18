@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Sidebar shortcuts from the 2.0 design: Mission Control, Project chat, History and Spending
+  report at the top, Settings at the foot.
+- Settings → Terminal shows a preview of the chosen theme, font and size.
+
 ### Changed
 
 - The project overview follows the 2.0 design: views, launch button and New room in the

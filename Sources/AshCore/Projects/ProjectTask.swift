@@ -253,6 +253,19 @@ public enum ProjectTaskStore {
                    let review = review(of: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity) {
                     tasks.append(review)
                 }
+                // Release the tasks that were waiting for this one: a dependency that is now
+                // done no longer holds them, so an unassigned task that only waited for this
+                // one gets its assignee here.
+                if old.status != .done, task.status == .done, isEnabled(autoAssignKey, project: project) {
+                    for waiting in tasks.indices where tasks[waiting].agentID == nil && tasks[waiting].status == .todo {
+                        guard let deps = tasks[waiting].dependencies, deps.contains(task.id),
+                              deps.allSatisfy({ dep in tasks.contains { $0.id == dep && $0.status == .done } }),
+                              let agent = autoAssignee(for: tasks[waiting], roster: roster, caller: caller,
+                                                       tasks: tasks, capacity: capacity) else { continue }
+                        tasks[waiting].agentID = agent.id
+                        tasks[waiting].updatedAt = Date()
+                    }
+                }
             }
             try encoder.encode(tasks).write(to: url(for: project), options: .atomic)
         }
@@ -376,6 +389,12 @@ public enum ProjectTaskStore {
     /// hand. Nil leaves the task for a manager or lead to assign.
     private static func autoAssignee(for task: ProjectTask, roster: Roster, caller: RoomAgent?, tasks: [ProjectTask],
                                      capacity: [String: ProjectTaskCommand.ProviderCapacity]) -> RoomAgent? {
+        // A task waits for its dependencies before it is assigned. A dependency that is gone
+        // (deleted or never made) does not hold, so the task is never stuck on a missing one.
+        let waiting = (task.dependencies ?? []).contains { dep in
+            tasks.contains { $0.id == dep && $0.status != .done }
+        }
+        guard !waiting else { return nil }
         let scope = task.roomID ?? caller.flatMap { isManager($0) ? nil : roster.roomID(of: $0) }
         let candidates = roster.agents.filter { agent in
             guard scope.map({ roster.roomID(of: agent) == $0 }) ?? true else { return false }

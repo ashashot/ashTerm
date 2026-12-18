@@ -256,9 +256,9 @@ private struct AgentSettings: View {
                 TextField("Session budget, $", value: $sessionBudget, format: .number.precision(.fractionLength(0...2)))
                 TextField("Daily budget, $", value: $dailyBudget, format: .number.precision(.fractionLength(0...2)))
             } header: {
-                Text("Budget")
+                Text("Budget alerts")
             } footer: {
-                Text("Notify when agents spend more, at API prices. Subscription usage does not count. 0 means no budget.")
+                Text("Based on API prices; subscription usage does not count. Set a budget to zero to turn off its alert.")
             }
         }
         .formStyle(.grouped)

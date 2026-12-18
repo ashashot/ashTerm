@@ -291,9 +291,16 @@ public enum ProjectTaskStore {
             assigned.agentID = agent.id
             return caller.map { canAccess(assigned, roster: roster, caller: $0) } ?? true
         }
+        // A task that names a role is best served by an agent of that role. With none of those
+        // in reach it still goes to the best other fit, so auto-assignment never stalls a task
+        // for a role that does not exist yet.
+        let suited = task.roleID.flatMap { roleID in
+            let matching = candidates.filter { $0.roleID == roleID }
+            return matching.isEmpty ? nil : matching
+        } ?? candidates
         let visible = tasks.map { $0.normalized(in: roster) }
         let reviewed = ProjectTaskCommand.reviewedTaskID(of: task).flatMap { id in visible.first { $0.id == id } }
-        return ProjectTaskCommand.bestCandidate(for: task, among: candidates, roster: roster, tasks: visible,
+        return ProjectTaskCommand.bestCandidate(for: task, among: suited, roster: roster, tasks: visible,
                                                 excluding: Set([reviewed?.agentID].compactMap { $0 }),
                                                 workOf: reviewed, capacity: capacity)?.agent
     }

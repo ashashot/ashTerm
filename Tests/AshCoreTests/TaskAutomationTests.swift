@@ -87,6 +87,24 @@ import Testing
         #expect(try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "lead"), project).agentID == "lead")
     }
 
+    @Test func taskRolePrefersAnAgentOfThatRole() throws {
+        let project = try Project(assign: true)
+        let roster = Roster(rooms: [Room(id: "a", name: "A")],
+                            agents: [
+                                RoomAgent(id: "adam", name: "Adam", roleID: "backend", presetID: "claude",
+                                          model: "sonnet", directory: "/p", roomID: "a"),
+                                RoomAgent(id: "zoe", name: "Zoe", roleID: "frontend", presetID: "claude",
+                                          model: "sonnet", directory: "/p", roomID: "a"),
+                            ])
+        // Both suit code and fit equally, so "Adam" wins the default by name.
+        let plain = try create(ProjectTask(title: "Fix the parser", roomID: "a"), project, roster: roster)
+        #expect(plain.agentID == "adam")
+        // Naming the frontend role sends the same kind of task to the frontend agent.
+        let directed = try create(ProjectTask(title: "Fix the lexer", roomID: "a", roleID: "frontend"),
+                                  project, roster: roster)
+        #expect(directed.agentID == "zoe")
+    }
+
     @Test func equivalentAgentsShareWorkInProportionToProviderCapacity() throws {
         let project = try Project(assign: true)
         var roster = roster

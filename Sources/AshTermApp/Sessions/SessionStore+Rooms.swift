@@ -188,7 +188,8 @@ extension SessionStore {
         }
         do {
             let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: agent.name,
-                                                          roomName: roster?.room(of: agent)?.name ?? Room.main.name)
+                                                          roomName: roster?.room(of: agent)?.name ?? Room.main.name,
+                                                          roles: roles)
             // The model the agent was stopped on, local presets included: the command line
             // honours it for local models too, falling back to the global one when empty.
             let resolved = RoleLauncher.resolve(preset: preset, model: agent.model ?? "", role: role)

@@ -177,7 +177,8 @@ struct AddAgentSheet: View {
                 }
             }
             let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name,
-                                                          roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name)
+                                                          roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name,
+                                                          roles: store.roles)
             var target = projectPath
             if useWorktree {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)

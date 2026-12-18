@@ -129,16 +129,29 @@ enum RoleLauncher {
     }
 
     /// Writes the instructions and returns them for `AgentPreset.command(prompt:model:instructions:)`.
+    /// The context follows the launch scheme — core rules first, then this role's instructions and
+    /// its execution mode — so an agent gets only what it needs. When `roles` are given, the token
+    /// saving of this focused context against the full regulation (the room protocol, every role and
+    /// the global wishes) is measured and logged, confirming the economy with a measurement.
     @discardableResult
-    static func prepare(project: String, role: AgentRole, agentName: String, roomName: String) throws -> AgentInstructions.Content {
-        var parts = [role.instructions, role.executionMode.rule,
-                     RoomStore.protocolText(projectDirectory: project, agentName: agentName, roleTitle: role.title, roomName: roomName)].compactMap(\.self)
-        let global = AgentInstructions.text
-        if !global.isEmpty { parts.append(global) }
-        let text = parts.joined(separator: "\n\n")
+    static func prepare(project: String, role: AgentRole, agentName: String, roomName: String,
+                        roles: [AgentRole] = []) throws -> AgentInstructions.Content {
+        let protocolText = RoomStore.protocolText(projectDirectory: project, agentName: agentName,
+                                                  roleTitle: role.title, roomName: roomName)
+        let core = [protocolText, AgentInstructions.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let context = LaunchContextBuilder.build(core: core, role: role.instructions, mode: role.executionMode)
+        let text = context.text
         let url = instructionsFileURL(project: project, agentName: agentName)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: url, atomically: true, encoding: .utf8)
+        if !roles.isEmpty {
+            let regulation = ([protocolText] + roles.map(\.instructions) + [AgentInstructions.text])
+                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .joined(separator: "\n\n")
+            let saved = LaunchContextBuilder.savings(full: regulation, context: context)
+            NSLog("ashTerm: %@ context is %d of %d regulation tokens, %.0f%% saved", agentName,
+                  context.totalTokens, LaunchContextBuilder.estimateTokens(regulation), saved * 100)
+        }
         return AgentInstructions.Content(text: text, fileURL: url)
     }
 }

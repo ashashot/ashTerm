@@ -171,23 +171,21 @@ final class HistoryRecorder {
 
     /// Re-reads the task the agent works on while its session runs, so the history binding
     /// follows the work; the instructions size stays as recorded at launch.
-    func refreshRoomContext(agent: RoomAgent, project: String) {
+    func refreshRoomContext(agent: RoomAgent, tasks: [ProjectTask]) {
         guard let sessionID = agent.sessionID, var context = roomContexts[sessionID] else { return }
-        let active = Self.activeTasks(of: agent, in: project)
-        let task = active.first
-        if context.taskID != nil && context.taskID != task?.id { context.taskBindingEstimated = true }
-        if context.taskBindingEstimated != true {
-            context.taskBindingEstimated = task == nil ? nil : (active.count > 1)
-        }
-        context.taskID = task?.id
-        context.parentTaskID = task?.parentID
+        let active = Self.activeTasks(of: agent, in: tasks)
+        // Between tasks the last one stays: finishing it does not make the binding a guess.
+        guard let task = active.first else { return }
+        let changed = context.taskID != nil && context.taskID != task.id
+        context.taskBindingEstimated = context.taskBindingEstimated == true || changed || active.count > 1
+        context.taskID = task.id
+        context.parentTaskID = task.parentID
         roomContexts[sessionID] = context
     }
 
     /// The tasks in progress for the agent, most recently updated first.
-    private static func activeTasks(of agent: RoomAgent, in project: String) -> [ProjectTask] {
-        let tasks = (try? ProjectTaskStore.load(project: project)) ?? []
-        return tasks.filter { $0.agentID == agent.id && $0.status == .inProgress }
+    private static func activeTasks(of agent: RoomAgent, in tasks: [ProjectTask]) -> [ProjectTask] {
+        tasks.filter { $0.agentID == agent.id && $0.status == .inProgress }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
@@ -195,8 +193,8 @@ final class HistoryRecorder {
     /// recently updated when several, marked as an estimate), the task's parent task, and a
     /// four-characters-per-token estimate of the instructions.
     static func roomContext(agent: RoomAgent, project: String, instructions: String) -> RoomContext {
-        let active = activeTasks(of: agent, in: project)
-        let task = active.max(by: { $0.updatedAt < $1.updatedAt })
+        let active = activeTasks(of: agent, in: (try? ProjectTaskStore.load(project: project)) ?? [])
+        let task = active.first
         return RoomContext(agentID: agent.id, roleID: agent.roleID, taskID: task?.id,
                            parentTaskID: task?.parentID,
                            taskBindingEstimated: task == nil ? nil : active.count > 1,

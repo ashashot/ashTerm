@@ -166,8 +166,8 @@ public actor HistoryStore {
         let version = try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
         if version >= 3 { return }
         if version >= 1 {
-            // Each step runs in its own transaction together with its user_version, so an
-            // interrupted migration is finished from where it stopped, never half-applied.
+            // All steps and their user_version are one transaction: an interrupted migration
+            // leaves the old schema whole.
             try db.transaction {
                 if version < 2 {
                     try db.execute("ALTER TABLE agents ADD COLUMN billing TEXT NOT NULL DEFAULT 'api'; PRAGMA user_version = 2;")
@@ -301,7 +301,7 @@ public actor HistoryStore {
                 room_agent_id = COALESCE(excluded.room_agent_id, room_agent_id),
                 role_id = COALESCE(excluded.role_id, role_id),
                 task_id = COALESCE(excluded.task_id, task_id),
-                parent_task_id = COALESCE(excluded.parent_task_id, parent_task_id),
+                parent_task_id = CASE WHEN excluded.task_id IS NULL THEN parent_task_id ELSE excluded.parent_task_id END,
                 task_binding_estimated = COALESCE(excluded.task_binding_estimated, task_binding_estimated),
                 instructions_tokens = COALESCE(excluded.instructions_tokens, instructions_tokens),
                 reasoning_tokens = COALESCE(excluded.reasoning_tokens, reasoning_tokens)

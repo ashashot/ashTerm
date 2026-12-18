@@ -36,6 +36,22 @@ import Testing
         #expect(record.directory == "/w/room")
     }
 
+    @Test func parentFollowsTheTask() async throws {
+        let store = try makeStore()
+        try await store.startSession(HistorySession(id: "s1", name: "room", directory: "/w", startedAt: t0))
+        func save(task: String?, parent: String?) async throws -> HistoryAgent? {
+            try await store.saveAgent(HistoryAgent(
+                sessionID: "s1", agentSessionID: "c1", label: "Claude Code", name: nil, model: nil,
+                firstSeen: t0, lastSeen: t0 + 1, usage: TokenUsage(input: 1), costUSD: nil, requests: 1,
+                taskID: task, parentTaskID: parent))
+            return try await store.agents(sessionID: "s1").first
+        }
+        _ = try await save(task: "ab12cd34", parent: "ef56ab78")
+        #expect(try await save(task: nil, parent: nil)?.parentTaskID == "ef56ab78")
+        let next = try await save(task: "11112222", parent: nil)
+        #expect(next?.taskID == "11112222" && next?.parentTaskID == nil)
+    }
+
     @Test func missingRoomDataStaysNil() async throws {
         let store = try makeStore()
         try await store.startSession(HistorySession(id: "s1", name: "shop", directory: "/w", startedAt: t0))

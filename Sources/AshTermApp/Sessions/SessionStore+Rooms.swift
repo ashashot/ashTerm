@@ -381,7 +381,7 @@ extension SessionStore {
             taskDeliveries[project, default: ProjectTaskDelivery()].update(tasks, roster: roster)
             // The history binding of a live room agent follows the tasks it works on.
             for agent in roster.agents where agent.sessionID != nil {
-                recorder.refreshRoomContext(agent: agent, project: project)
+                recorder.refreshRoomContext(agent: agent, tasks: tasks)
             }
             notifyTransitions(taskTransitions[project, default: TaskTransitions()].update(tasks), project: project)
         } catch {

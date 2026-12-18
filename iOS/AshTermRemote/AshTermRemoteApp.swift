@@ -41,13 +41,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         [.banner, .list, .sound]
     }
 
+    /// Not the `async` variant: it reports completion from a background thread, where UIKit aborts the app.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        guard let target = API.NotificationTarget(userInfo: response.notification.request.content.userInfo["target"])
-        else { return }
-        await MainActor.run { Navigation.shared.pending = target }
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let target = API.NotificationTarget(userInfo: response.notification.request.content.userInfo["target"])
+        DispatchQueue.main.async {
+            if let target { Navigation.shared.pending = target }
+            completionHandler()
+        }
     }
 }
 

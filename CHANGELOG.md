@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- ashTerm Remote no longer closes right after you tap a notification.
 - ashTerm Remote registers for push notifications again within a minute when the Mac is updated or its
   push key changes, without reopening the app.
 - The monthly budget field no longer clears the project budget when it has focus at launch.

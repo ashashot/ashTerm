@@ -161,9 +161,14 @@ private struct NewMobileTaskView: View {
     @State private var title = ""
     @State private var details = ""
     @State private var roomID: String?
-    @State private var agentID: String?
+    @State private var assignee = Assignee.automatic
     @State private var saving = false
     @State private var error: String?
+
+    private enum Assignee: Hashable {
+        case automatic, nobody
+        case agent(String)
+    }
 
     private var agents: [API.Agent] {
         project.agents.filter { roomID == nil || $0.roomID == roomID }
@@ -182,14 +187,15 @@ private struct NewMobileTaskView: View {
                         ForEach(project.rooms) { Text($0.name).tag(Optional($0.id)) }
                     }
                     .onChange(of: roomID) {
-                        if !agents.contains(where: { $0.id == agentID }) { agentID = nil }
+                        if case .agent(let id) = assignee, !agents.contains(where: { $0.id == id }) { assignee = .automatic }
                     }
-                    Picker("Assignee", selection: $agentID) {
-                        Text("Automatic").tag(String?.none)
-                        ForEach(agents) { Text($0.name).tag(Optional($0.id)) }
+                    Picker("Assignee", selection: $assignee) {
+                        Text("Automatic").tag(Assignee.automatic)
+                        Text("Nobody").tag(Assignee.nobody)
+                        ForEach(agents) { Text($0.name).tag(Assignee.agent($0.id)) }
                     }
                 } footer: {
-                    Text("Automatic uses the project’s assignment settings on your Mac.")
+                    Text("Automatic uses the project’s assignment settings on your Mac. With Nobody the task waits until you choose an agent.")
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
@@ -213,9 +219,11 @@ private struct NewMobileTaskView: View {
         guard !saving, let client = model.client else { return }
         saving = true
         defer { saving = false }
+        let agentID: String? = if case .agent(let id) = assignee { id } else { nil }
         do {
             let id = try await client.createTask(.init(project: project.path, title: title,
-                                                       description: details, roomID: roomID, agentID: agentID))
+                                                       description: details, roomID: roomID, agentID: agentID,
+                                                       staysUnassigned: assignee == .nobody ? true : nil))
             onCreated()
             model.show("Created task \(id)")
         } catch {

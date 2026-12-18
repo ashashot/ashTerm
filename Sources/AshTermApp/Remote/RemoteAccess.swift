@@ -431,6 +431,8 @@ struct RemoteAPI {
         let description: String
         let roomID: String?
         let agentID: String?
+        /// Absent in requests from an older ashTerm Remote.
+        let staysUnassigned: Bool?
     }
 
     func tasks(project: String) -> HTTPResponse {
@@ -446,7 +448,8 @@ struct RemoteAPI {
         guard let request else { return .error(400, "Invalid task.") }
         guard store.rooms[request.project]?.agents.isEmpty == false else { return .error(404, "No such project.") }
         let task = ProjectTask(title: request.title, description: request.description,
-                               roomID: request.roomID, agentID: request.agentID)
+                               roomID: request.roomID, agentID: request.agentID,
+                               staysUnassigned: request.staysUnassigned ?? false)
         do {
             try store.saveProjectTask(task, project: request.project, creating: true)
             return .json(["id": task.id])

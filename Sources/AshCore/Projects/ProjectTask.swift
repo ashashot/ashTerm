@@ -72,6 +72,9 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     public var roomID: String?
     /// The agent doing the task; `nil` while nobody is assigned.
     public var agentID: String?
+    /// The user keeps the task without an agent: nothing assigns it, and no one is asked to, until
+    /// the user picks somebody. `nil` in tasks that take any agent, and in all with one.
+    public var staysUnassigned: Bool?
     /// The role the task calls for, so the orchestrator can pick a matching agent and model;
     /// `nil` when any suitable role will do. Optional so tasks created before orchestration
     /// still decode.
@@ -89,7 +92,7 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
 
     public init(title: String, description: String = "", roomID: String? = nil, agentID: String? = nil,
                 roleID: String? = nil, dependencies: [String]? = nil,
-                status: ProjectTask.Status = .todo) {
+                status: ProjectTask.Status = .todo, staysUnassigned: Bool = false) {
         id = Self.makeID()
         self.title = title
         self.description = description
@@ -98,6 +101,7 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
         self.roleID = roleID
         self.dependencies = dependencies
         self.status = status
+        self.staysUnassigned = staysUnassigned ? true : nil
         createdAt = Date()
         updatedAt = createdAt
     }
@@ -212,7 +216,7 @@ public enum ProjectTaskStore {
                     try checkSubtask(task, of: parentID, project: project, tasks: tasks, roster: roster, caller: caller)
                 }
                 try validate(&task, roster: roster)
-                if task.agentID == nil, isEnabled(autoAssignKey, project: project),
+                if task.agentID == nil, task.staysUnassigned != true, isEnabled(autoAssignKey, project: project),
                    let agent = autoAssignee(for: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity) {
                     task.agentID = agent.id
                     try validate(&task, roster: roster)
@@ -235,6 +239,11 @@ public enum ProjectTaskStore {
                     if current.roomID != task.roomID || current.agentID != task.agentID {
                         guard isManager(caller) || roster.isLead(caller), canAccess(task, roster: roster, caller: caller)
                         else { throw ProjectTaskError.forbidden }
+                    }
+                    // Only the user lifts their own hold.
+                    task.staysUnassigned = old.staysUnassigned
+                    if old.staysUnassigned == true, task.agentID != nil {
+                        throw ProjectTaskError.notAllowedNow("The user keeps task \(task.id) unassigned. Only the user can choose its agent.")
                     }
                 }
                 try validate(&task, roster: roster)
@@ -262,7 +271,8 @@ public enum ProjectTaskStore {
                 // done no longer holds them, so an unassigned task that only waited for this
                 // one gets its assignee here.
                 if old.status != .done, task.status == .done, isEnabled(autoAssignKey, project: project) {
-                    for waiting in tasks.indices where tasks[waiting].agentID == nil && tasks[waiting].status == .todo {
+                    for waiting in tasks.indices where tasks[waiting].agentID == nil && tasks[waiting].staysUnassigned != true
+                        && tasks[waiting].status == .todo {
                         guard let deps = tasks[waiting].dependencies, deps.contains(task.id),
                               // The app releases it, whoever closed the dependency: a worker could
                               // only pass it to itself.
@@ -291,11 +301,12 @@ public enum ProjectTaskStore {
 
     /// Whom to tell about the task: its agent; without one, the project manager, then the lead
     /// of its room, or the first lead of the project for a task without a room. Nobody for a
-    /// finished task.
+    /// finished task and for one the user keeps unassigned.
     public static func recipient(for task: ProjectTask, roster: Roster) -> RoomAgent? {
         guard task.status != .done else { return nil }
         let task = task.normalized(in: roster)
         if let agentID = task.agentID, let agent = roster.agents.first(where: { $0.id == agentID }) { return agent }
+        guard task.staysUnassigned != true else { return nil }
         if let manager = roster.agents.first(where: { isManager($0) && !roster.isPaused($0) })
             ?? roster.agents.first(where: isManager) {
             return manager
@@ -541,6 +552,7 @@ public enum ProjectTaskStore {
             if let roomID = task.roomID, roster.roomID(of: agent) != roomID {
                 throw ProjectTaskError.agentNotInRoom(agentID: agentID, roomID: roomID)
             }
+            task.staysUnassigned = nil
         }
         if let role = task.roleID?.trimmingCharacters(in: .whitespacesAndNewlines) {
             task.roleID = role.isEmpty ? nil : role
@@ -590,6 +602,7 @@ private extension ProjectTask {
         revisions = task.revisions
         roomID = task.roomID
         agentID = task.agentID
+        staysUnassigned = task.staysUnassigned
         roleID = task.roleID
         dependencies = task.dependencies
         parentID = task.parentID

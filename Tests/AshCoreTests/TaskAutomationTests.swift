@@ -223,6 +223,50 @@ import Testing
         #expect(try ProjectTaskStore.load(project: project.path).first?.agentID == nil)
     }
 
+    @Test func aTaskKeptUnassignedWaitsForTheUser() throws {
+        let project = try Project(assign: true)
+        let first = try create(ProjectTask(title: "First step", agentID: "dev"), project)
+        var task = try create(ProjectTask(title: "Fix the parser", roomID: "a", dependencies: [first.id],
+                                          staysUnassigned: true), project)
+        #expect(task.agentID == nil)
+        #expect(ProjectTaskStore.recipient(for: task, roster: roster) == nil)
+        task = try #require(finish(first, project).first { $0.id == task.id })
+        #expect(task.agentID == nil && task.staysUnassigned == true)
+
+        // Neither a lead nor a manager gives it away or lifts the hold.
+        for id in ["lead", "pm"] {
+            let caller = try #require(roster.agents.first { $0.id == id })
+            var changed = task
+            changed.agentID = "dev"
+            changed.staysUnassigned = nil
+            #expect(throws: ProjectTaskError.self) {
+                try ProjectTaskStore.save(changed, project: project.path, roster: roster, caller: caller, creating: false)
+            }
+            changed.agentID = nil
+            try ProjectTaskStore.save(changed, project: project.path, roster: roster, caller: caller, creating: false)
+            #expect(try ProjectTaskStore.load(project: project.path).first { $0.id == task.id }?.staysUnassigned == true)
+        }
+
+        task.agentID = "dev"
+        try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil, creating: false)
+        let assigned = try ProjectTaskStore.load(project: project.path).first { $0.id == task.id }
+        #expect(assigned?.agentID == "dev" && assigned?.staysUnassigned == nil)
+    }
+
+    @Test func takingTheAgentOffKeepsTheTaskForTheUser() throws {
+        let project = try Project(assign: true)
+        var task = try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "dev"), project)
+        var delivery = ProjectTaskDelivery()
+        delivery.update([task], roster: roster)
+        task.agentID = nil
+        task.staysUnassigned = true
+        try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil, creating: false)
+        delivery.update(try ProjectTaskStore.load(project: project.path), roster: roster)
+        for agent in roster.agents {
+            #expect(delivery.takeNotice(for: agent)?.contains("Distribute") != true)
+        }
+    }
+
     // MARK: - Review
 
     @Test func doneTaskGetsAnIndependentReview() throws {

@@ -328,7 +328,8 @@
 "New session, new project, launch an agent, panel position" = "Новая сессия, новый проект, запуск агента и положение панели";
 "New Task" = "Новая задача";
 "New task" = "Новая задача";
-"New unassigned tasks use project automation first, then go to the project manager or room lead." = "Новые задачи без исполнителя сначала обрабатываются автоматизацией проекта, затем передаются менеджеру проекта или руководителю комнаты.";
+"Auto: project automation picks an agent, or the project manager or room lead does. Nobody: the task waits until you choose an agent." = "Авто: исполнителя выберет автоматизация проекта, менеджер проекта или руководитель комнаты. Никто: задача ждёт, пока вы не выберете исполнителя.";
+"Nobody" = "Никто";
 "Next Command" = "Следующая команда";
 "Next Pane" = "Следующая панель";
 "Next Session" = "Следующая сессия";

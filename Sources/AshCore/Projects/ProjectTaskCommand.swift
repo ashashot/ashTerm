@@ -159,7 +159,8 @@ public enum ProjectTaskCommand {
         var lines = ["Task \(task.id): \(oneLine(task.title))",
                      "Status: \(task.status.rawValue)",
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
-                     "Agent: " + (task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name } ?? "nobody")]
+                     "Agent: " + (task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name }
+                         ?? (task.staysUnassigned == true ? "nobody, by the user's choice: do not assign or start it" : "nobody"))]
         if let role = task.roleID { lines.append("Role: " + role) }
         if let parent = task.parentID { lines.append("Subtask of: " + parent) }
         // Whoever does the task sees what it builds on, though those tasks may be another agent's.
@@ -188,7 +189,7 @@ public enum ProjectTaskCommand {
         // Only those who may reassign the task need to know whom it can go to: a manager within
         // the task's scope, a lead within its own room.
         let manager = ProjectTaskStore.isManager(caller)
-        if manager || roster.isLead(caller) {
+        if task.staysUnassigned != true, manager || roster.isLead(caller) {
             let scope = manager ? task.roomID : roster.roomID(of: caller)
             let candidates = roster.agents.filter { agent in scope.map { roster.roomID(of: agent) == $0 } ?? true }
             lines.append("Can be assigned to: " + (candidates.isEmpty ? "nobody" : candidates.map { describe($0, roster: roster) }.joined(separator: ", ")))

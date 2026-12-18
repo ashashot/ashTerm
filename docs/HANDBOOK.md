@@ -22,7 +22,8 @@ The Tasks tab groups work into **Open**, **Done**, and **Archive**. **Archive do
 ### Assignment and notifications
 
 - A task with an assignee goes to that agent once its dependencies are finished.
-- If automatic assignment leaves the task unassigned, a project manager receives the distribution notice. With no project manager, ashTerm uses the room lead or a project lead for a project-wide task.
+- **Assignee** offers **Auto** and **Nobody** besides the agents. A task set to **Nobody** waits: automation skips it, nobody is asked to distribute it, and agents cannot assign it until you choose an agent.
+- If automatic assignment leaves an **Auto** task unassigned, a project manager receives the distribution notice. With no project manager, ashTerm uses the room lead or a project lead for a project-wide task.
 - When a task is created, edited, or changes status, ashTerm also queues an update for the lead of its room. If only an assignee is set, ashTerm uses that agent's room. For a task with neither a room nor an assignee, every room lead can receive the update. Queued notices reach agents when their sessions are ready for input.
 
 Project managers can access tasks across the project. Room leads can manage their room's tasks and unassigned project-wide tasks. An agent can read and update work assigned to it. Project managers and room leads can assign work and create subtasks within their scope.

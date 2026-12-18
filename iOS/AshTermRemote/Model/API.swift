@@ -188,6 +188,8 @@ enum API {
         let description: String
         let roomID: String?
         let agentID: String?
+        /// Keeps the task without an agent until the user picks one.
+        var staysUnassigned: Bool?
     }
 
     struct Chat: Decodable, Sendable, Equatable {

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A task's assignee can be Nobody: the task waits, with no automatic assignment and no request to the
+  project manager or room lead, until you choose an agent. Auto keeps the previous behaviour.
 - A click on a notification opens what it is about, on the Mac and in ashTerm Remote: the task in the
   task list, the project chat, the waiting request or the session. Messages agents send you now notify
   the phone too. Update both apps.

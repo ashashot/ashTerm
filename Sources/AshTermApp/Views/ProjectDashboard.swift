@@ -1737,6 +1737,20 @@ private extension ProjectTask {
         get { result ?? "" }
         set { result = newValue.isEmpty ? nil : newValue }
     }
+
+    var assignee: TaskAssignee {
+        get { agentID.map(TaskAssignee.agent) ?? (staysUnassigned == true ? .nobody : .auto) }
+        set {
+            agentID = if case .agent(let id) = newValue { id } else { nil }
+            staysUnassigned = newValue == .nobody ? true : nil
+        }
+    }
+}
+
+/// Who a task is for, as the editor offers it.
+private enum TaskAssignee: Hashable {
+    case auto, nobody
+    case agent(String)
 }
 
 /// A multi-line field with left-aligned text where Return inserts a new line instead of
@@ -1885,14 +1899,15 @@ private struct TaskEditor: View {
                     Text("None").tag(String?.none)
                     ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }
                 }
-                Picker("Assignee", selection: $task.agentID) {
-                    Text("None").tag(String?.none)
-                    ForEach(agents) { Text(label($0)).tag(Optional($0.id)) }
+                Picker("Assignee", selection: $task.assignee) {
+                    Text("Auto").tag(TaskAssignee.auto)
+                    Text("Nobody").tag(TaskAssignee.nobody)
+                    ForEach(agents) { Text(label($0)).tag(TaskAssignee.agent($0.id)) }
                 }
                 if let hint {
                     Text(hint).font(.callout).foregroundStyle(.orange)
                 }
-                Text("New unassigned tasks use project automation first, then go to the project manager or room lead.")
+                Text("Auto: project automation picks an agent, or the project manager or room lead does. Nobody: the task waits until you choose an agent.")
                     .font(.callout).foregroundStyle(.secondary)
                 TextField("Task API budget, $", value: $budget, format: .number.precision(.fractionLength(0...4)),
                           prompt: Text("No limit"))
@@ -1954,7 +1969,7 @@ private struct TaskEditor: View {
             task.roomID = room
             if let agent = task.agentID, !agents.contains(where: { $0.id == agent }) {
                 task.agentID = nil
-                hint = "The assignee is not in this room, so the task is unassigned."
+                hint = "The assignee is not in this room, so the assignee is now Auto."
             } else {
                 hint = nil
             }

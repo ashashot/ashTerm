@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>46 · Monthly budget (3 variants)</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>46 · Monthly budget (4 variants)</title>
 <style>
 :root{color-scheme:dark;--bg:#1e1e1e;--card:#232323;--line:#3a3a3a;--sec:#9a9a9a;--chip:#2e2e2e;--accent:#3b82f6;--wait:#b455e8;--ok:#30d158;--warn:#ff9f0a;--danger:#ff453a}
 body{font:15px -apple-system,system-ui;background:#111;color:#eee;padding:32px;max-width:1100px;margin:auto}
@@ -25,7 +25,7 @@ svg{display:block}
 </style>
 <script>addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.grid').forEach(g=>{const c=g.cloneNode(true);c.classList.add('light');c.querySelectorAll('[stroke="#3b82f6"]').forEach(e=>e.setAttribute('stroke','#0a64d8'));c.querySelectorAll('[stroke="#b455e8"]').forEach(e=>e.setAttribute('stroke','#8e3fc4'));c.querySelectorAll('[stroke="#30d158"]').forEach(e=>e.setAttribute('stroke','#1f9d3e'));g.after(c);g.insertAdjacentHTML('beforebegin','<div class="cap" style="margin:0 0 6px">Dark</div>');c.insertAdjacentHTML('beforebegin','<div class="cap" style="margin:10px 0 6px">Light</div>')})})</script>
 <style>.field{border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-width:96px;text-align:right;font-size:13px}.big{font-size:30px;font-weight:600}.mark{position:relative}.mark u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--sec);text-decoration:none}.agent{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;font-size:13px;margin:6px 0}.seg{display:flex;background:var(--chip);border-radius:8px;padding:2px;font-size:12px}.seg span{padding:3px 10px;border-radius:6px}.seg .on{background:var(--card);box-shadow:0 0 0 1px var(--line)}</style>
-<h1>46 · Monthly budget — three variants</h1>
+<h1>46 · Monthly budget — four variants</h1>
 <p class="n"><b>Dark and light, in the project dashboard card (≈ 420 pt wide).</b> Replaces the current “Monthly budget” card. <b>Problems found in the current card:</b> (1) the headline number is subscription tokens, but the card is about the <i>API</i> budget, which is empty, so the main figure is not what the title promises; (2) “Subscription usage does not count…” is repeated in two places; (3) the empty field reads as a disabled placeholder with no clear action; (4) “Usage by agent · 109.8M tok” is all-time while the headline 27.1M is this month, with no label, so the numbers look contradictory; (5) the “over the whole project” line is a third unlabelled total. <b>Fixes in all variants:</b> every figure carries its period (“This month” / “All time”); subscription and API are separated; the budget is set through a clear “Set budget” button/field; state never rides on color alone (text “80% used”, “Over budget” + ⚠). Colors from tokens only: accent = API spend, purple = subscription tokens, orange ≥ 80%, red ≥ 100%. Data: month 27.1M subscription tokens, API $0 (state B shows $38.40 of $50), all time 109.8M.</p>
 
 <h2>A · Two blocks (Subscription | API)</h2>
@@ -85,6 +85,35 @@ svg{display:block}
  <div class="m" style="margin:6px 0"><div class="row sm"><span>dev-prog-opus</span><span class="sp"></span><span class="num">13.0M</span></div><div class="bar" style="height:6px"><i style="width:48%;background:var(--accent)"></i></div></div>
  <div class="m" style="margin:6px 0"><div class="row sm"><span>dev-design-sonnet</span><span class="sp"></span><span class="num">8.1M</span></div><div class="bar" style="height:6px"><i style="width:30%;background:var(--accent)"></i></div></div>
  <div class="m" style="margin:6px 0"><div class="row sm"><span>dev-test</span><span class="sp"></span><span class="num">3.8M</span></div><div class="bar" style="height:6px"><i style="width:14%;background:var(--accent)"></i></div></div>
+</div></div>
+
+<h2>D · Hybrid (A blocks + B agents)</h2>
+<p class="n">Two blocks from A (Subscription | API, budget set in the API block) plus the agents section from B: a stacked share bar in the same colors as the Resources card, expandable into a list. The agents section is labelled “this month” so it matches the tiles above; the all-time total is a quiet caption.</p>
+<div class="grid">
+<div class="card"><h3>Monthly budget <span class="cap">· no budget set</span></h3>
+ <div class="tiles">
+  <div class="tile"><span class="cap">Subscription · this month</span><b class="num" style="color:var(--wait)">27.1M tok</b><span class="cap">Not counted in the budget</span></div>
+  <div class="tile"><span class="cap">API · this month</span><b class="num">$0.00</b><div class="row" style="margin-top:6px"><span class="btn">Set budget…</span></div></div>
+ </div>
+ <hr>
+ <div class="row sm"><span class="sec">Usage by agent · this month</span><span class="sp"></span><span class="sec">▾</span></div>
+ <div class="bar" style="height:10px;margin:8px 0"><i style="width:48%;background:var(--accent)"></i><i style="width:30%;background:var(--wait)"></i><i style="width:14%;background:var(--ok)"></i></div>
+ <div class="agent"><span class="dot" style="background:var(--accent)"></span>dev-prog-opus<span class="num">13.0M</span></div>
+ <div class="agent"><span class="dot" style="background:var(--wait)"></span>dev-design-sonnet<span class="num">8.1M</span></div>
+ <div class="agent"><span class="dot" style="background:var(--ok)"></span>dev-test<span class="num">3.8M</span></div>
+ <div class="cap">All time: 109.8M tok</div>
+</div>
+<div class="card"><h3>Monthly budget <span class="cap">· budget set, 80%</span></h3>
+ <div class="tiles">
+  <div class="tile"><span class="cap">Subscription · this month</span><b class="num" style="color:var(--wait)">27.1M tok</b><span class="cap">Not counted in the budget</span></div>
+  <div class="tile"><span class="cap">API · this month</span><b class="num">$40.20</b><span class="cap">of $50 · <span style="color:var(--warn)">⚠ 80% used</span></span></div>
+ </div>
+ <div class="bar" style="margin-top:10px"><i style="width:80%;background:var(--warn)"></i></div>
+ <div class="row cap" style="margin-top:4px"><span>$9.80 left</span><span class="sp"></span><span class="btn">Edit budget</span></div>
+ <hr>
+ <div class="row sm"><span class="sec">Usage by agent · this month</span><span class="sp"></span><span class="sec">▸</span></div>
+ <div class="bar" style="height:10px;margin:8px 0"><i style="width:48%;background:var(--accent)"></i><i style="width:30%;background:var(--wait)"></i><i style="width:14%;background:var(--ok)"></i></div>
+ <div class="cap">dev-prog-opus 48% · dev-design-sonnet 30% · 2 more</div>
 </div></div>
 
 <h2>States and behaviour (all variants)</h2>

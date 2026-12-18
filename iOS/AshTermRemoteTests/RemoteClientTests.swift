@@ -53,6 +53,17 @@ struct APIClientTests {
         #expect(json == ["token": "000fa1ff", "environment": "sandbox"])
     }
 
+    @Test func pushRegistrationIsRenewedEveryMinute() {
+        let device = API.PushDevice(token: Data([0x01]))
+        let start = Date(timeIntervalSince1970: 1_000)
+        var renewal = PushRenewal()
+        #expect(renewal.isDue(for: device, now: start))
+        renewal.record(device, now: start)
+        #expect(!renewal.isDue(for: device, now: start.addingTimeInterval(59)))
+        #expect(renewal.isDue(for: device, now: start.addingTimeInterval(60)))
+        #expect(renewal.isDue(for: API.PushDevice(token: Data([0x02])), now: start))
+    }
+
     @Test func postsSendJSON() {
         let request = client.makeRequest("/api/approval", query: [:], body: Data("{}".utf8))
         #expect(request.httpMethod == "POST")

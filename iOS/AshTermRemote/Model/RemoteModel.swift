@@ -10,6 +10,22 @@ final class PushRegistration {
     var device: API.PushDevice?
 }
 
+/// When to tell the Mac about this phone again. A Mac that was updated, or got or lost its push key,
+/// while the app stays open is noticed within a minute.
+struct PushRenewal {
+    static let interval: TimeInterval = 60
+    private var last: (device: API.PushDevice, date: Date)?
+
+    func isDue(for device: API.PushDevice, now: Date = .now) -> Bool {
+        guard let last, last.device == device else { return true }
+        return now.timeIntervalSince(last.date) >= Self.interval
+    }
+
+    mutating func record(_ device: API.PushDevice, now: Date = .now) {
+        last = (device, now)
+    }
+}
+
 /// The app's state: the pairing, the Mac's last known state and the connection.
 /// Views poll through it while they are on screen, as the web remote does.
 @MainActor @Observable
@@ -27,7 +43,7 @@ final class RemoteModel {
     @ObservationIgnored private var notificationCursor = NotificationCursor()
     /// The Mac pushes to this phone, so the polled feed must not show the same events again.
     private(set) var receivesPushes = false
-    @ObservationIgnored private var registeredDevice: API.PushDevice?
+    @ObservationIgnored private var pushRenewal = PushRenewal()
     /// A short message shown over the content, like the web remote's toast.
     var toast: String?
 
@@ -78,7 +94,7 @@ final class RemoteModel {
     func pollState(every interval: Duration = .seconds(2.5)) async {
         await refreshNotificationPermission()
         // Ask again each time the app opens: the Mac may have got or lost its push key.
-        registeredDevice = nil
+        pushRenewal = PushRenewal()
         while !Task.isCancelled {
             await refreshState()
             if connection == .online {
@@ -107,21 +123,21 @@ final class RemoteModel {
     private func resetNotifications() {
         notificationCursor = NotificationCursor()
         receivesPushes = false
-        registeredDevice = nil
+        pushRenewal = PushRenewal()
     }
 
     private func registerForPushes() async {
         guard notificationPermission == .authorized, let client,
-              let device = PushRegistration.shared.device, device != registeredDevice else { return }
+              let device = PushRegistration.shared.device, pushRenewal.isDue(for: device) else { return }
         do {
             let status = try await client.registerPush(device)
             guard pairing == client.pairing else { return }
-            registeredDevice = device
+            pushRenewal.record(device)
             receivesPushes = status.enabled
         } catch APIError.server {
             // An older ashTerm without push support: keep showing the polled feed.
             guard pairing == client.pairing else { return }
-            registeredDevice = device
+            pushRenewal.record(device)
             receivesPushes = false
         } catch {
             // Offline: the next poll tries again.

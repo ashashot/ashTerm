@@ -47,14 +47,18 @@ instructions and recommended model, written once and passed to the agent at laun
 
 ### Project tasks
 
+See the [feature handbook](docs/HANDBOOK.md) for automation settings, voice tasks,
+rooms, roles, and the CLI reference.
+
 Open **Tasks → New Task** on the Mac project dashboard. Enter a title, add a
 description and choose a status. Room and assignee are optional. If you select
 both, the agent must belong to that room.
 
 An assigned task goes directly to the agent. For unassigned work, ashTerm asks
 one **Project Manager** to distribute it. Without a manager, the room lead takes
-over. For project-wide work without a room, one lead gets the notice and all
-leads can review it. Notices wait until the recipient's session is ready.
+over. For unassigned project-wide work, one lead gets the distribution notice when
+there is no manager. Task changes also notify the relevant room leads. Notices
+wait until the recipient's session is ready.
 
 Agents use `ashterm tasks` to list their work and `ashterm tasks ID` for details.
 Managers can manage the whole project. Leads can manage their room's work and

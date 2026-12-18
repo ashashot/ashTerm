@@ -10,17 +10,10 @@ struct ProjectsSection: View {
     @Environment(SessionStore.self) private var store
     @AppStorage("projectsSectionExpanded") private var isExpanded = true
 
-    @State private var showingMissionControl = false
-
     var body: some View {
         let nodes = filtered(store.projects, by: store.historySearch)
         if !store.projects.isEmpty {
             Section(isExpanded: $isExpanded) {
-                Button("Mission Control", systemImage: "rectangle.3.group") {
-                    showingMissionControl = true
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showingMissionControl) { MissionControl() }
                 ForEach(nodes) { node in
                     ProjectTreeRow(node: node)
                 }
@@ -403,7 +396,7 @@ private extension MissionProject {
     }
 }
 
-private struct MissionControl: View {
+struct MissionControl: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var projects: [MissionProject]?

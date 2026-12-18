@@ -10,6 +10,7 @@ struct SessionSidebar: View {
         @Bindable var store = store
         VStack(spacing: 0) {
             List(selection: $store.sidebarSelection) {
+                SidebarShortcuts()
                 ProjectsSection()
                 if showHistory { HistorySections() }
             }
@@ -19,6 +20,18 @@ struct SessionSidebar: View {
 
             SidebarLimits()
             sessionActions
+            Divider().padding(.horizontal, DesignTokens.Spacing.md)
+            // Settings at the foot of the sidebar, as in docs/mockups/31-session.png.
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape")
+                    .font(.system(size: DesignTokens.TextSize.control, weight: .medium))
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.xs)
+            .help("Settings (⌘,)")
         }
     }
 
@@ -53,6 +66,73 @@ struct SessionSidebar: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, DesignTokens.Spacing.md)
         .padding(.vertical, DesignTokens.Spacing.sm)
+    }
+}
+
+/// The top group of the sidebar (docs/mockups/31-session.png and SPEC-2.0-additions):
+/// Mission Control, the project chat, history and the spending report. Each opens what
+/// already exists; nothing here is selectable in the list.
+private struct SidebarShortcuts: View {
+    @Environment(SessionStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage(Preferences.showHistoryInSidebar) private var showHistory = false
+    @AppStorage("projectTab") private var projectTab = "Overview"
+    @State private var showingMissionControl = false
+
+    var body: some View {
+        Section {
+            if !store.projects.isEmpty {
+                row("Mission Control", symbol: "rectangle.3.group", help: "Every project at a glance") {
+                    showingMissionControl = true
+                }
+                .sheet(isPresented: $showingMissionControl) { MissionControl() }
+            }
+            let chatProject = self.chatProject
+            row("Project chat", symbol: "bubble.left.and.bubble.right",
+                help: chatProject.map { "Open the chat of \(URL(fileURLWithPath: $0).lastPathComponent)" }
+                    ?? "No project has a room yet") {
+                guard let chatProject else { return }
+                projectTab = "Chat"
+                store.sidebarSelection = chatProject
+            }
+            .disabled(chatProject == nil)
+            row("History", symbol: "clock.arrow.circlepath",
+                help: showHistory ? "Hide closed sessions" : "Show closed sessions in the sidebar",
+                isOn: showHistory) {
+                showHistory.toggle()
+            }
+            row("Spending report", symbol: "chart.bar", help: "Spending report (⇧⌘R)") {
+                openWindow(id: "report")
+            }
+        }
+    }
+
+    /// The selected project, the project of the selected session, or the first one with a room.
+    private var chatProject: String? {
+        if let project = store.selectedProject, store.rooms[project] != nil { return project }
+        if let session = store.selected {
+            if let project = store.roomAgent(of: session)?.project { return project }
+            let directory = session.summary.workingDirectory ?? session.workingDirectory
+            if let project = store.rooms.keys.filter({ directory == $0 || directory.hasPrefix($0 + "/") })
+                .max(by: { $0.count < $1.count }) {
+                return project
+            }
+        }
+        return store.projects.flatMap(\.projectTree).map(\.path).first { store.rooms[$0] != nil }
+    }
+
+    private func row(_ title: String, symbol: String, help: String, isOn: Bool = false,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: DesignTokens.TextSize.control, weight: .medium))
+                .foregroundStyle(isOn ? Color.accentColor : .primary)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityValue(isOn ? "On" : "")
     }
 }
 

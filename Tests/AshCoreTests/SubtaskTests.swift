@@ -176,3 +176,16 @@ import Testing
         }
     }
 }
+
+@Suite struct OrchestratorRoleTests {
+    /// The example in the manager's instructions must be one the command accepts.
+    @Test func exampleBriefIsValid() throws {
+        let role = try #require(RoleCatalog.role(id: ProjectTaskStore.managerRoleID))
+        let start = try #require(role.instructions.firstIndex(of: "{"))
+        let end = try #require(role.instructions.lastIndex(of: "}"))
+        let brief = try JSONDecoder().decode(TaskBrief.self, from: Data(role.instructions[start...end].utf8))
+        #expect(RoleCatalog.role(id: brief.roleID) != nil)
+        #expect(!brief.acceptance.isEmpty)
+        #expect(role.estimatedInstructionTokens <= 1200)
+    }
+}

@@ -79,6 +79,8 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     /// Ids of tasks that must be done before an agent starts this one. An id that is no longer
     /// in the list holds nothing back.
     public var dependencies: [String]?
+    /// Absolute paths of files attached to the task. Optional so older tasks still decode.
+    public var attachments: [String]?
     /// The task this one is a part of, set once by `ashterm tasks ID child`.
     public internal(set) var parentID: String?
     public var status: Status

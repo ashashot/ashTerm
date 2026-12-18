@@ -174,6 +174,9 @@ public enum ProjectTaskCommand {
             lines.append("Subtasks:\n" + children.map { "\($0.id)  [\($0.status.rawValue)]  \(oneLine($0.title))" }.joined(separator: "\n"))
         }
         if !task.description.isEmpty { lines.append("Description:\n" + task.description) }
+        if let files = task.attachments, !files.isEmpty {
+            lines.append("Attached files:\n" + files.joined(separator: "\n"))
+        }
         for dependency in before where dependency.status == .done {
             lines.append("Result of \(dependency.id) (\(oneLine(dependency.title))):\n" + (dependency.result ?? "none recorded"))
         }

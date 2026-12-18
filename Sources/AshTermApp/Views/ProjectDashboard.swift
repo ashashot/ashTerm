@@ -1656,6 +1656,27 @@ private extension ProjectTask {
     }
 }
 
+/// A multi-line field with left-aligned text where Return inserts a new line instead of
+/// triggering the sheet's default button.
+private struct LeadingTextEditor: View {
+    let title: String
+    @Binding var text: String
+    let minHeight: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: $text)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .frame(minHeight: minHeight)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+        }
+    }
+}
+
 private struct TaskEditor: View {
     let projectPath: String
     let roster: Roster
@@ -1673,6 +1694,7 @@ private struct TaskEditor: View {
     /// The stored task, when it differs from `base`: changed elsewhere (the CLI) meanwhile.
     @State private var conflict: ProjectTask?
     @State private var hint: String?
+    @State private var dropTargeted = false
     @FocusState private var titleFocused: Bool
 
     init(draft: TaskDraft, projectPath: String, roster: Roster, onSaved: @escaping () -> Void) {
@@ -1698,6 +1720,44 @@ private struct TaskEditor: View {
         return "\(agent.name) · \(room.name)"
     }
 
+    private var attachmentsSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Attachments").font(.caption).foregroundStyle(.secondary)
+            ForEach(task.attachments ?? [], id: \.self) { path in
+                HStack {
+                    Image(systemName: "paperclip")
+                    Text((path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        .help(path)
+                    Spacer()
+                    Button {
+                        task.attachments = (task.attachments ?? []).filter { $0 != path }
+                        if task.attachments?.isEmpty == true { task.attachments = nil }
+                    } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }
+            Text(dropTargeted ? "Release to attach" : "Drag files here to attach them")
+                .font(.callout).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(dropTargeted ? Color.accentColor : Color.secondary.opacity(0.4),
+                                  style: StrokeStyle(lineWidth: 1, dash: [4])))
+                .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+                    for provider in providers {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url, url.isFileURL else { return }
+                            DispatchQueue.main.async {
+                                var files = task.attachments ?? []
+                                if !files.contains(url.path) { files.append(url.path) }
+                                task.attachments = files
+                            }
+                        }
+                    }
+                    return true
+                }
+        }
+    }
+
     private var canSave: Bool {
         !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
             (!requestingChanges || !changes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1712,8 +1772,7 @@ private struct TaskEditor: View {
                 if !creating && base.status == .done {
                     Toggle("Request Changes", isOn: $requestingChanges)
                     if requestingChanges {
-                        TextField("Changes needed", text: $changes, axis: .vertical)
-                            .lineLimit(3...8)
+                        LeadingTextEditor(title: "Changes needed", text: $changes, minHeight: 60)
                         Text("Returns this task to To Do and keeps the previous result in its history.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -1728,12 +1787,16 @@ private struct TaskEditor: View {
                         }
                     }
                 }
-                TextField("Title", text: $task.title)
-                    .focused($titleFocused)
-                TextField("Description", text: $task.description, axis: .vertical)
-                    .lineLimit(3...8)
-                TextField("Result", text: $task.resultText, axis: .vertical)
-                    .lineLimit(2...8)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Title").font(.caption).foregroundStyle(.secondary)
+                    TextField("Title", text: $task.title)
+                        .labelsHidden()
+                        .multilineTextAlignment(.leading)
+                        .focused($titleFocused)
+                }
+                LeadingTextEditor(title: "Description", text: $task.description, minHeight: 80)
+                LeadingTextEditor(title: "Result", text: $task.resultText, minHeight: 50)
+                attachmentsSection
                 Picker("Room", selection: roomBinding) {
                     Text("None").tag(String?.none)
                     ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }

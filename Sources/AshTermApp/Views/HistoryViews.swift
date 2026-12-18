@@ -473,15 +473,16 @@ struct HistoryInspector: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// The task the agent worked on, read from the task store of the project its room belongs
-    /// to. Nil when the agent or the task is gone: a missing task never reads as zero attempts.
+    /// The task the agent worked on, read from its project's task store; the projects that still
+    /// have the agent come first, but a removed agent does not hide its task. Nil when the task
+    /// is gone: a missing task never reads as zero attempts.
     private func boundTask(_ agent: HistoryAgent) -> ProjectTask? {
         guard let roomAgentID = agent.roomAgentID, let taskID = agent.taskID else { return nil }
-        for (project, roster) in store.rooms
-        where roster.agents.contains(where: { $0.id == roomAgentID }) {
-            if let task = (try? store.projectTasks(project))?.first(where: { $0.id == taskID }) {
-                return task
-            }
+        func hasAgent(_ roster: Roster) -> Bool { roster.agents.contains { $0.id == roomAgentID } }
+        let projects = store.rooms.filter { hasAgent($0.value) }.map(\.key)
+            + store.rooms.filter { !hasAgent($0.value) }.map(\.key)
+        for project in projects {
+            if let task = (try? store.projectTasks(project))?.first(where: { $0.id == taskID }) { return task }
         }
         return nil
     }
@@ -524,7 +525,7 @@ struct HistoryInspector: View {
             DetailRow("Result") {
                 if let result = task?.result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty {
                     Text(result)
-                        .lineLimit(3)
+                        .lineLimit(10)
                         .truncationMode(.tail)
                         .multilineTextAlignment(.trailing)
                         .textSelection(.enabled)

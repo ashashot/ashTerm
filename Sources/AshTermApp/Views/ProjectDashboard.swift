@@ -666,6 +666,12 @@ private struct ProjectResources: View {
     @Environment(SessionStore.self) private var store
     @State private var showAll = false
 
+    /// One color per app, the same in the memory bar, the CPU bar and the legend.
+    private static let appColors: [Color] = [.blue, .purple, .green]
+    private static let otherColor = Color.gray
+    /// Percent of one core from which CPU is marked as high.
+    private static let highCPU = 70.0
+
     private var sessions: [TerminalSession] {
         var roots = Dictionary(store.projects.flatMap(\.projectTree).map { ($0.path, $0.path) },
                                uniquingKeysWith: { first, _ in first })
@@ -688,20 +694,73 @@ private struct ProjectResources: View {
         let ports = Set(summaries.flatMap(\.ports)).sorted()
         let agents = summaries.flatMap(\.agents)
         let models = Set(agents.compactMap { $0.agent?.model }).sorted()
-        let apps = InspectorDigest.topGroups(rows.map(InspectorDigest.Item.init))
+        let apps = InspectorDigest.breakdown(rows.map(InspectorDigest.Item.init))
+        let groups = apps.top + (apps.other.map { [$0] } ?? [])
+        let colors = Array(Self.appColors.prefix(apps.top.count)) + (apps.other == nil ? [] : [Self.otherColor])
+        let cpu = summaries.reduce(0) { $0 + $1.cpuPercent }
+        let cores = InspectorDigest.coreScale(cpu)
+        let isHigh = cpu >= Self.highCPU
         let paths = [project] + roster.agents.filter(\.worktree).map(\.directory)
-        // Compact, as the last card of the right column (docs/mockups/43-project-actions.png).
+        // Variant B of docs/mockups/45-resources.html, as the last card of the right column.
         DashboardCard(title: "Resources") {
-            DetailRow("CPU") {
-                Text(String(format: "%.1f%%", summaries.reduce(0) { $0 + $1.cpuPercent })).monospacedDigit()
+            if live.isEmpty {
+                Text("Nothing running. Start a session to see live usage.")
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .foregroundStyle(.secondary)
+            } else {
+                ResourceMeter(caption: cores == 1 ? "Bar scale: 100% = one core" : "Bar scale: \(cores) cores",
+                              segments: [.init(share: cpu / Double(cores * 100),
+                                               color: isHigh ? DesignTokens.Status.attention : .blue)]) {
+                    if isHigh {
+                        Label("CPU · High", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(DesignTokens.Status.attention)
+                    } else {
+                        Text("CPU")
+                    }
+                } value: {
+                    Text(String(format: "%.1f%%", cpu))
+                }
+                .help("100% is one fully used CPU core.")
+                ResourceMeter(caption: "Share by app, as below",
+                              segments: ResourceBar.segments(groups.map { Double($0.bytes) }, colors: colors)) {
+                    Text("Memory")
+                } value: {
+                    Text(Format.bytes(summaries.reduce(0) { $0 + $1.footprintBytes }))
+                }
+                .help("Combined memory footprint reported by macOS.")
             }
-            .help("100% is one fully used CPU core.")
-            DetailRow("Memory") {
-                Text(Format.bytes(summaries.reduce(0) { $0 + $1.footprintBytes })).monospacedDigit()
-            }
-            .help("Combined memory footprint reported by macOS.")
             ProjectDiskRow(paths: paths).id(paths)
+            if !groups.isEmpty {
+                Divider()
+                Text("Top apps by CPU and memory")
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .foregroundStyle(.secondary)
+                ResourceBar(segments: ResourceBar.segments(groups.map(\.cpu), colors: colors), height: 12)
+                ForEach(Array(zip(groups, colors).enumerated()), id: \.offset) { index, item in
+                    let (app, color) = item
+                    HStack(spacing: DesignTokens.Spacing.xs) {
+                        RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        Group {
+                            if index >= apps.top.count {
+                                Text("Other apps")
+                            } else {
+                                Text(verbatim: app.count > 1 ? "\(app.name) × \(app.count)" : app.name)
+                            }
+                        }
+                        .lineLimit(1)
+                        Spacer(minLength: DesignTokens.Spacing.xs)
+                        Text(String(format: "%.1f%%", app.cpu) + " · " + Format.bytes(app.bytes))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                    .font(.system(size: DesignTokens.TextSize.metadata))
+                    .accessibilityElement(children: .combine)
+                }
+            }
             if !live.isEmpty {
+                Divider()
                 DetailRow("Processes") {
                     Text("\(rows.count) · \(Format.count(agents.count, "agent", "agents"))").monospacedDigit()
                 }
@@ -720,19 +779,6 @@ private struct ProjectResources: View {
                     Text(list).lineLimit(1).help(list).textSelection(.enabled)
                 }
             }
-            if !apps.isEmpty {
-                Divider()
-                Text("Top apps by CPU and memory")
-                    .font(.system(size: DesignTokens.TextSize.body))
-                    .foregroundStyle(.secondary)
-                ForEach(apps.prefix(3), id: \.name) { app in
-                    DetailRow(verbatim: app.count > 1 ? "\(app.name) × \(app.count)" : app.name) {
-                        Text(String(format: "%.1f%%", app.cpu) + " · " + Format.bytes(app.bytes))
-                            .foregroundStyle(.primary)
-                            .monospacedDigit()
-                    }
-                }
-            }
             if !live.isEmpty {
                 if showAll {
                     Divider()
@@ -746,6 +792,59 @@ private struct ProjectResources: View {
             Text("Live usage covers running ashTerm sessions only. Open a session for its processes and port owners.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// A title and its value over a bar, with the meaning of the bar under it.
+private struct ResourceMeter<Title: View, Value: View>: View {
+    let caption: LocalizedStringKey
+    let segments: [ResourceBar.Segment]
+    @ViewBuilder var title: Title
+    @ViewBuilder var value: Value
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            HStack(spacing: DesignTokens.Spacing.xs) {
+                title.lineLimit(1)
+                Spacer(minLength: DesignTokens.Spacing.xs)
+                value.fontWeight(.semibold).monospacedDigit()
+            }
+            .font(.system(size: DesignTokens.TextSize.body))
+            ResourceBar(segments: segments)
+            Text(caption)
+                .font(.system(size: DesignTokens.TextSize.caption))
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A horizontal bar of colored parts. The numbers are always in the text beside it.
+private struct ResourceBar: View {
+    struct Segment {
+        let share: Double
+        let color: Color
+    }
+
+    let segments: [Segment]
+    var height: CGFloat = 8
+
+    static func segments(_ values: [Double], colors: [Color]) -> [Segment] {
+        zip(InspectorDigest.shares(values), colors).map { Segment(share: $0, color: $1) }
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                    segment.color.frame(width: proxy.size.width * min(max(segment.share, 0), 1))
+                }
+            }
+        }
+        .frame(height: height)
+        .background(.quaternary)
+        .clipShape(.capsule)
+        .accessibilityHidden(true)
     }
 }
 

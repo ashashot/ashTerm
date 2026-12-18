@@ -685,3 +685,9 @@
 "The whole room is paused: resume the room first" = "Вся комната на паузе: сначала возобновите её работу";
 "The session is closed" = "Сессия закрыта";
 "Elect a lead (spends a few tokens), rename or delete the room" = "Выбрать руководителя (потребуется несколько токенов), переименовать или удалить комнату";
+"Bar scale: 100% = one core" = "Шкала: 100% = одно ядро";
+"Bar scale: %lld cores" = "Шкала, ядер: %lld";
+"CPU · High" = "ЦП · Высокая";
+"Share by app, as below" = "Доли приложений, цвета ниже";
+"Other apps" = "Другие приложения";
+"Nothing running. Start a session to see live usage." = "Ничего не запущено. Откройте сессию, чтобы видеть нагрузку.";

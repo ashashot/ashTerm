@@ -41,6 +41,16 @@ func item(_ pid: Int32, _ name: String, cpu: Double? = 0, mb: UInt64? = 0, ports
         expect(InspectorDigest.topGroups(items, limit: 0).isEmpty, "a zero limit shows nothing")
         expect(InspectorDigest.topGroups(items, limit: 99).count == 4, "a big limit shows every group")
 
+        let split = InspectorDigest.breakdown(items)
+        expect(split.top == top, "the breakdown starts with the top groups")
+        expect(split.other == .init(name: "", count: 1, cpu: 1, bytes: 5 * 1_048_576), "the rest is added up")
+        expect(InspectorDigest.breakdown([item(1, "a")]).other == nil, "no rest when every group is shown")
+        expect(InspectorDigest.breakdown([]).top.isEmpty, "no breakdown for no processes")
+
+        expect(InspectorDigest.shares([1, 3]) == [0.25, 0.75], "shares are parts of the total")
+        expect(InspectorDigest.shares([0, 0]) == [0, 0], "a zero total has zero shares")
+        expect([0, 38.4, 100, 100.1, 250].map(InspectorDigest.coreScale) == [1, 1, 1, 2, 3], "the CPU scale grows by whole cores")
+
         let owners = InspectorDigest.portOwners([item(1, "node", ports: [3000, 3001]), item(2, "python3", ports: [8000, 3000])])
         expect(owners == [3000: "node", 3001: "node", 8000: "python3"], "each port names its first owner")
         expect(InspectorDigest.portOwners([item(1, "zsh")]).isEmpty, "no ports, no owners")

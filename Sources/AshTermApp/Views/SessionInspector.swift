@@ -810,6 +810,27 @@ enum InspectorDigest {
         return Array(ranked.prefix(max(limit, 0)))
     }
 
+    /// The heaviest groups and everything else added up, so shares cover the whole total.
+    static func breakdown(_ items: [Item], limit: Int = 3) -> (top: [Group], other: Group?) {
+        let all = topGroups(items, limit: .max)
+        let top = Array(all.prefix(max(limit, 0)))
+        let rest = all.dropFirst(top.count)
+        guard !rest.isEmpty else { return (top, nil) }
+        return (top, Group(name: "", count: rest.reduce(0) { $0 + $1.count },
+                           cpu: rest.reduce(0) { $0 + $1.cpu }, bytes: rest.reduce(0) { $0 + $1.bytes }))
+    }
+
+    /// Parts of the total, from 0 to 1; all zero when there is nothing to divide.
+    static func shares(_ values: [Double]) -> [Double] {
+        let total = values.reduce(0, +)
+        return values.map { total > 0 ? $0 / total : 0 }
+    }
+
+    /// Whole cores a CPU bar spans. 100% is one core, and a project can use several.
+    static func coreScale(_ percent: Double) -> Int {
+        max(1, Int((percent / 100).rounded(.up)))
+    }
+
     /// Port → name of the process that listens on it; the first process in the list wins.
     static func portOwners(_ items: [Item]) -> [UInt16: String] {
         var owners: [UInt16: String] = [:]

@@ -57,10 +57,26 @@ public struct HistoryAgent: Sendable, Equatable {
     public var costUSD: Double?
     public var requests: Int
     public var billing: ClaudeBilling
+    /// The room agent's ID, when the session belongs to a project room agent.
+    public var roomAgentID: String?
+    public var roleID: String?
+    /// The task the agent works on, when known; `nil` when none or unknown.
+    public var taskID: String?
+    /// The task the task at hand descends from; `nil` when there is none.
+    public var parentTaskID: String?
+    /// `true` when the agent had several tasks in progress, so the task binding is a guess;
+    /// `nil` when no binding was recorded.
+    public var taskBindingEstimated: Bool?
+    /// Rough size of the launch instructions in tokens. Always an estimate, never a provider figure.
+    public var instructionsTokens: Int?
+    /// Reasoning tokens, when the provider reports them; `nil` when it does not.
+    public var reasoningTokens: Int?
 
     public init(sessionID: String, agentSessionID: String, label: String, name: String?, model: String?,
                 firstSeen: Date, lastSeen: Date, usage: TokenUsage, costUSD: Double?, requests: Int,
-                billing: ClaudeBilling = .api) {
+                billing: ClaudeBilling = .api, roomAgentID: String? = nil, roleID: String? = nil,
+                taskID: String? = nil, parentTaskID: String? = nil, taskBindingEstimated: Bool? = nil,
+                instructionsTokens: Int? = nil, reasoningTokens: Int? = nil) {
         self.sessionID = sessionID
         self.agentSessionID = agentSessionID
         self.label = label
@@ -72,6 +88,13 @@ public struct HistoryAgent: Sendable, Equatable {
         self.costUSD = costUSD
         self.requests = requests
         self.billing = billing
+        self.roomAgentID = roomAgentID
+        self.roleID = roleID
+        self.taskID = taskID
+        self.parentTaskID = parentTaskID
+        self.taskBindingEstimated = taskBindingEstimated
+        self.instructionsTokens = instructionsTokens
+        self.reasoningTokens = reasoningTokens
     }
 }
 
@@ -141,9 +164,22 @@ public actor HistoryStore {
 
     private static func migrate(_ db: SQLiteConnection) throws {
         let version = try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
-        if version >= 2 { return }
+        if version >= 3 { return }
         if version == 1 {
-            try db.execute("ALTER TABLE agents ADD COLUMN billing TEXT NOT NULL DEFAULT 'api'; PRAGMA user_version = 2;")
+            try db.execute("ALTER TABLE agents ADD COLUMN billing TEXT NOT NULL DEFAULT 'api';")
+        }
+        if version == 2 {
+            // The room context of each agent; every column is nullable, and old rows keep NULLs.
+            try db.execute("""
+            ALTER TABLE agents ADD COLUMN room_agent_id TEXT;
+            ALTER TABLE agents ADD COLUMN role_id TEXT;
+            ALTER TABLE agents ADD COLUMN task_id TEXT;
+            ALTER TABLE agents ADD COLUMN parent_task_id TEXT;
+            ALTER TABLE agents ADD COLUMN task_binding_estimated INTEGER;
+            ALTER TABLE agents ADD COLUMN instructions_tokens INTEGER;
+            ALTER TABLE agents ADD COLUMN reasoning_tokens INTEGER;
+            PRAGMA user_version = 3;
+            """)
             return
         }
         try db.execute("""
@@ -166,6 +202,8 @@ public actor HistoryStore {
             input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL,
             cache_write_5m INTEGER NOT NULL, cache_write_1h INTEGER NOT NULL,
             cost REAL, requests INTEGER NOT NULL, billing TEXT NOT NULL DEFAULT 'api',
+            room_agent_id TEXT, role_id TEXT, task_id TEXT, parent_task_id TEXT,
+            task_binding_estimated INTEGER, instructions_tokens INTEGER, reasoning_tokens INTEGER,
             PRIMARY KEY (session_id, agent_session_id)
         );
         CREATE TABLE processes (
@@ -180,7 +218,7 @@ public actor HistoryStore {
             at REAL NOT NULL, kind TEXT NOT NULL, detail TEXT
         );
         CREATE INDEX events_session ON events(session_id, at);
-        PRAGMA user_version = 2;
+        PRAGMA user_version = 3;
         """)
     }
 
@@ -244,20 +282,32 @@ public actor HistoryStore {
     public func saveAgent(_ agent: HistoryAgent) throws {
         try db.run("""
             INSERT INTO agents (session_id, agent_session_id, label, name, model, first_seen, last_seen,
-                input, output, cache_read, cache_write_5m, cache_write_1h, cost, requests, billing)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                input, output, cache_read, cache_write_5m, cache_write_1h, cost, requests, billing,
+                room_agent_id, role_id, task_id, parent_task_id, task_binding_estimated,
+                instructions_tokens, reasoning_tokens)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (session_id, agent_session_id) DO UPDATE SET
                 label = excluded.label, name = excluded.name, model = COALESCE(excluded.model, model),
                 last_seen = excluded.last_seen, input = excluded.input, output = excluded.output,
                 cache_read = excluded.cache_read, cache_write_5m = excluded.cache_write_5m,
                 cache_write_1h = excluded.cache_write_1h, cost = excluded.cost, requests = excluded.requests,
-                billing = excluded.billing
+                billing = excluded.billing,
+                room_agent_id = COALESCE(excluded.room_agent_id, room_agent_id),
+                role_id = COALESCE(excluded.role_id, role_id),
+                task_id = COALESCE(excluded.task_id, task_id),
+                parent_task_id = COALESCE(excluded.parent_task_id, parent_task_id),
+                task_binding_estimated = COALESCE(excluded.task_binding_estimated, task_binding_estimated),
+                instructions_tokens = COALESCE(excluded.instructions_tokens, instructions_tokens),
+                reasoning_tokens = COALESCE(excluded.reasoning_tokens, reasoning_tokens)
             """,
             [.text(agent.sessionID), .text(agent.agentSessionID), .text(agent.label), .optional(agent.name),
              .optional(agent.model), .date(agent.firstSeen), .date(agent.lastSeen),
              .int(Int64(agent.usage.input)), .int(Int64(agent.usage.output)), .int(Int64(agent.usage.cacheRead)),
              .int(Int64(agent.usage.cacheWrite5m)), .int(Int64(agent.usage.cacheWrite1h)),
-             .optional(agent.costUSD), .int(Int64(agent.requests)), .text(agent.billing.rawValue)])
+             .optional(agent.costUSD), .int(Int64(agent.requests)), .text(agent.billing.rawValue),
+             .optional(agent.roomAgentID), .optional(agent.roleID), .optional(agent.taskID),
+             .optional(agent.parentTaskID), .optional(agent.taskBindingEstimated.map { $0 ? 1 : 0 }),
+             .optional(agent.instructionsTokens), .optional(agent.reasoningTokens)])
     }
 
     public func saveProcesses(_ processes: [HistoryProcess]) throws {
@@ -421,15 +471,18 @@ public actor HistoryStore {
             ORDER BY a.first_seen
             """, [.date(from), .date(to)]) { row in
             let agent = Self.agent(row)
-            return UsageRecord(sessionID: agent.sessionID, sessionName: row.text(15) ?? "",
-                               directory: row.text(16) ?? "", day: Calendar.current.startOfDay(for: agent.lastSeen),
+            // The columns of agentColumns come first; s.name and s.directory follow them.
+            let extra = Int32(Self.agentColumns.split(separator: ",").count)
+            return UsageRecord(sessionID: agent.sessionID, sessionName: row.text(extra) ?? "",
+                               directory: row.text(extra + 1) ?? "", day: Calendar.current.startOfDay(for: agent.lastSeen),
                                agent: agent)
         }
     }
 
     private static let agentColumns = """
         session_id, agent_session_id, label, name, model, first_seen, last_seen, input, output, cache_read, \
-        cache_write_5m, cache_write_1h, cost, requests, billing
+        cache_write_5m, cache_write_1h, cost, requests, billing, room_agent_id, role_id, task_id, \
+        parent_task_id, task_binding_estimated, instructions_tokens, reasoning_tokens
         """
 
     private static func agent(_ row: SQLiteConnection.Row) -> HistoryAgent {
@@ -442,7 +495,11 @@ public actor HistoryStore {
                               cacheWrite5m: row.int(10), cacheWrite1h: row.int(11)),
             // Only the API sends a bill, whatever an older row holds.
             costUSD: billing == .api ? row.optionalDouble(12) : nil, requests: row.int(13),
-            billing: billing
+            billing: billing,
+            roomAgentID: row.text(15), roleID: row.text(16), taskID: row.text(17), parentTaskID: row.text(18),
+            taskBindingEstimated: row.optionalInt(19).map { $0 != 0 },
+            instructionsTokens: row.optionalInt(20).map { Int($0) },
+            reasoningTokens: row.optionalInt(21).map { Int($0) }
         )
     }
 }

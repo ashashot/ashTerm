@@ -143,6 +143,39 @@ final class HistoryRecorder {
     /// Agent tool calls already written, so each lands in the timeline once.
     private var recordedActions: Set<String> = []
 
+    /// What a room agent's session is about, recorded when it is launched.
+    struct RoomContext {
+        var agentID: String
+        var roleID: String
+        var taskID: String?
+        var parentTaskID: String?
+        /// `true` when the agent had several tasks in progress, so the task binding is a guess.
+        var taskBindingEstimated: Bool?
+        /// Rough size of the launch instructions in tokens; an estimate, never a provider figure.
+        var instructionsTokens: Int
+    }
+
+    private var roomContexts: [String: RoomContext] = [:]
+
+    /// Remembers what the session's room agent works on, for the history record.
+    func setRoomContext(_ context: RoomContext, for sessionID: String) {
+        roomContexts[sessionID] = context
+    }
+
+    /// Builds the context of a room agent's launch: its task when exactly one is in progress,
+    /// the most recently updated one when it has several (marked as an estimate), and the task's
+    /// first dependency as the parent task. The instructions size is a four-characters-per-token
+    /// estimate.
+    static func roomContext(agent: RoomAgent, role: AgentRole, project: String, instructions: String) -> RoomContext {
+        let tasks = (try? ProjectTaskStore.load(project: project)) ?? []
+        let active = tasks.filter { $0.agentID == agent.id && $0.status == .inProgress }
+        let task = active.max(by: { $0.updatedAt < $1.updatedAt })
+        return RoomContext(agentID: agent.id, roleID: agent.roleID, taskID: task?.id,
+                           parentTaskID: task?.dependencies?.first,
+                           taskBindingEstimated: active.count > 1 ? true : nil,
+                           instructionsTokens: LaunchContextBuilder.estimateTokens(instructions))
+    }
+
     func addEvent(_ session: TerminalSession, kind: String, detail: String?, at date: Date = Date()) {
         let event = HistoryEvent(sessionID: session.id, at: date, kind: kind, detail: detail)
         enqueue { try await $0.addEvent(event) }
@@ -164,12 +197,14 @@ final class HistoryRecorder {
             processes[id] = nil
             lastFlush[id] = nil
             gitBranches[id] = nil
+            roomContexts[id] = nil
             return nil
         }
         usedSessions.remove(id)
         processes[session.id] = nil
         lastFlush[session.id] = nil
         gitBranches[session.id] = nil
+        roomContexts[session.id] = nil
         return outputPath
     }
 
@@ -184,11 +219,15 @@ final class HistoryRecorder {
             let key = session.id + "/" + agent.agentSessionID
             let firstSeen = agentsFirstSeen[key] ?? now
             agentsFirstSeen[key] = firstSeen
+            let context = roomContexts[session.id]
             return HistoryAgent(
                 sessionID: session.id, agentSessionID: agent.agentSessionID, label: agent.label, name: agent.name,
                 model: agent.model, firstSeen: firstSeen, lastSeen: now, usage: agent.usage,
                 costUSD: agent.billing == .api ? agent.costUSD : nil, requests: agent.requestCount,
-                billing: agent.billing
+                billing: agent.billing,
+                roomAgentID: context?.agentID, roleID: context?.roleID, taskID: context?.taskID,
+                parentTaskID: context?.parentTaskID, taskBindingEstimated: context?.taskBindingEstimated,
+                instructionsTokens: context?.instructionsTokens
             )
         }
         let cpu = session.history.map(\.cpuPercent).max() ?? summary.cpuPercent

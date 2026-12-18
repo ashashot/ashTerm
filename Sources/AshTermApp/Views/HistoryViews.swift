@@ -405,8 +405,17 @@ struct HistoryInspector: View {
                         Divider()
                         agentSection(agent)
                     }
-                    if details.agents.count > 1, details.agents.contains(where: { $0.billing == .api }) {
-                        Text("Total ≈ \(Format.dollars(session.costUSD)) at API prices")
+                    // API money and subscription tokens stay separate: a subscription has no
+                    // per-token bill, and its tokens are never added to an API total.
+                    if details.agents.contains(where: { $0.billing == .api }) {
+                        Text("API total ≈ \(Format.dollars(session.costUSD))")
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                            .foregroundStyle(.secondary)
+                    }
+                    let subscriptionTokens = details.agents.filter { $0.billing != .api }
+                        .reduce(0) { $0 + $1.usage.total }
+                    if subscriptionTokens > 0 {
+                        Text("Subscription total \(subscriptionTokens.formatted()) tokens")
                             .font(.system(size: DesignTokens.TextSize.metadata))
                             .foregroundStyle(.secondary)
                     }
@@ -474,6 +483,29 @@ struct HistoryInspector: View {
         if let model = agent.model { DetailRow("Model") { Text(model).lineLimit(1) } }
         DetailRow(agent.billing == .api ? "At API prices" : "Billing") {
             Text(agent.billing == .api ? "≈ " + Format.dollars(agent.costUSD) : "Subscription")
+        }
+        DetailRow("Cache") {
+            Text("read \(agent.usage.cacheRead.formatted()) · written \(agent.usage.cacheWrite.formatted())")
+        }
+        DetailRow("Reasoning") {
+            Text(agent.reasoningTokens.map { $0.formatted() + " tokens" } ?? "not available")
+        }
+        if agent.roomAgentID != nil {
+            // A room agent: what it worked on. Missing values say so instead of pretending they
+            // are zero; the instructions size and an ambiguous task binding are estimates.
+            DetailRow("Agent ID") { Text(agent.roomAgentID ?? "not available") }
+            DetailRow("Role ID") { Text(agent.roleID ?? "not available") }
+            DetailRow("Task") {
+                if let taskID = agent.taskID {
+                    Text(agent.taskBindingEstimated == true ? "\(taskID) (estimate)" : taskID)
+                } else {
+                    Text("not available")
+                }
+            }
+            DetailRow("Parent task") { Text(agent.parentTaskID ?? "not available") }
+            DetailRow("Instructions") {
+                Text(agent.instructionsTokens.map { "≈ " + $0.formatted() + " tokens (estimate)" } ?? "not available")
+            }
         }
         // Only Claude Code conversations can be resumed from here.
         if agent.label == "Claude Code" {

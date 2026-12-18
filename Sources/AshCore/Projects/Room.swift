@@ -400,6 +400,7 @@ public enum RoomStore {
         - `ashterm tasks` lists accessible tasks. Use `ashterm tasks ID` for details and candidates.
         - On startup run `ashterm tasks`. Inspect your own assignments, resume inProgress work and start todo tasks. Mark work inProgress when starting. Skip blocked and done tasks.
         - Managers and room leads distribute unassigned work with `ashterm tasks ID assign NAME`.
+        - Managers and leads split complex work with `ashterm tasks ID child JSON`; any assignee may report with `ashterm tasks ID report JSON`. `ashterm tasks help` shows the fields.
         - Before marking a task done, record the outcome with `ashterm tasks ID result "TEXT"`.
         - Update progress with `ashterm tasks ID status todo|inProgress|blocked|done`.
         - `ashterm vote <name>`: vote for the room lead while an election runs;

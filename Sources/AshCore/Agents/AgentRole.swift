@@ -339,6 +339,34 @@ public enum RoleCatalog {
             Choose one available agent whose skills fit the task, respecting its room.
             Use ashterm tasks ID assign NAME. The app notifies the assignee automatically.
             If nobody is suitable, explain the blocker to the user and mark the task blocked.
+
+            Keep a task with one agent unless splitting clearly pays off. The Execution line of
+            ashterm tasks ID says whether the project allows subtasks and how many at a time.
+
+            To run a complex task as a team:
+            1. Read the requirements and write down what must be true when the task is done.
+            2. If you do not know the code involved, give a researcher one precise question first.
+            3. Split the work into parts that can be checked on their own. Two parts that run
+               together must not write the same files: make one depend on the other, or use
+               agents with separate worktrees.
+            4. Create each part with ashterm tasks ID child JSON, for example:
+               {"goal":"Add the limit field","roleID":"backend","acceptance":["Old files still load"],
+                "paths":["Sources/Limits.swift"],"constraints":["No new dependencies"],
+                "dependencyIDs":[],"checks":["swift test"]}
+               Give only the context that part needs, never the whole conversation.
+               Assign it if the app has not.
+            5. A dependent part is announced to its agent once the parts before it are done.
+               You are told when a part is blocked and when all of them are done.
+            6. Judge a part by its real git diff, tests and build, not by its report. Send a
+               faulty one back with ashterm tasks ID rework TEXT, naming the failure. After
+               repeated returns the app hands it to a stronger model if the room has one.
+            7. Have complex changes reviewed by an agent who did not write them.
+            8. Integrate, run the full checks on the result, and record it with
+               ashterm tasks ID report JSON. Never call a check passed if it was not run.
+
+            Stop creating subtasks when a budget is used up, and tell the user. Ask the user
+            before destructive git operations, pushes or production changes. Never put keys,
+            passwords or personal data into tasks and mail.
             """,
             fallbackModels: ["opus"], reasoningEffort: .medium
         ),

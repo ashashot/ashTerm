@@ -108,11 +108,13 @@ final class SessionStore {
             for project in oldValue.keys where rooms[project] == nil {
                 taskDeliveries[project] = nil
                 meteredTasks[project] = nil
+                taskBudgetTrees[project] = nil
                 taskTransitions[project] = nil
             }
         }
     }
     @ObservationIgnored var taskDeliveries: [String: ProjectTaskDelivery] = [:]
+    @ObservationIgnored var taskBudgetTrees: [String: TaskBudgetTree] = [:]
     @ObservationIgnored var meteredTasks: [String: [String: [String]]] = [:]
     @ObservationIgnored private var checkedRecovery = Set<String>()
     @ObservationIgnored private var warnedLimits: [String: Double] = [:]
@@ -994,9 +996,6 @@ final class SessionStore {
 }
 
 enum TaskMeter {
-    static func costKey(_ project: String, _ id: String) -> String { "taskAPISpend:\(project):\(id)" }
-    static func budgetKey(_ project: String, _ id: String) -> String { "taskBudget:\(project):\(id)" }
-
     static func reached(_ amount: Double, limit: Double) -> Bool {
         limit.isFinite && limit > 0 && amount >= limit
     }
@@ -1029,18 +1028,31 @@ extension SessionStore {
 
         // Task budgets are about money: a subscription or local agent has nothing to add.
         let billsByAPI = summary.agentInfos.contains { $0.billing == .api }
-        for id in ids {
-            let key = TaskMeter.costKey(project, id)
-            let charge = charges[id] ?? 0
+        // A subtask spends its parents' budgets too.
+        let tree = taskBudgetTrees[project] ?? TaskBudgetTree(tasks: [])
+        let shares = Dictionary(uniqueKeysWithValues: ids.map { ($0, charges[$0] ?? 0) })
+        for (id, charge) in tree.inclusive(shares) {
+            let key = TaskBudgetTree.spendKey(project, id)
             let amount = defaults.double(forKey: key) + charge
             if charge > 0 || (billsByAPI && defaults.object(forKey: key) == nil) { defaults.set(amount, forKey: key) }
             checkLimit(project: project, key: key, amount: amount,
-                       budget: defaults.double(forKey: TaskMeter.budgetKey(project, id)), agent: agent, taskID: id)
+                       budget: defaults.double(forKey: TaskBudgetTree.limitKey(project, id)), agent: agent, taskID: id)
+        }
+        checkTokenBudget(of: agent, project: project, taskIDs: ids, ledger: ledger)
+    }
+
+    /// The role's own limit: tokens one agent may spend on one task.
+    private func checkTokenBudget(of agent: RoomAgent, project: String, taskIDs: [String], ledger: AgentUsageLedger) {
+        guard let limit = role(id: agent.roleID)?.tokenBudget, limit > 0 else { return }
+        for id in taskIDs {
+            let used = ledger.rows(taskID: id).first { $0.id == agent.id }?.tokens ?? 0
+            checkLimit(project: project, key: "taskTokens:\(project):\(id):\(agent.id)", amount: Double(used),
+                       budget: Double(limit), agent: agent, taskID: id, inTokens: true)
         }
     }
 
     private func checkLimit(project: String, key: String, amount: Double, budget: Double,
-                            agent: RoomAgent? = nil, taskID: String? = nil) {
+                            agent: RoomAgent? = nil, taskID: String? = nil, inTokens: Bool = false) {
         guard TaskMeter.reached(amount, limit: budget) else {
             warnedLimits[key] = nil
             return
@@ -1052,8 +1064,11 @@ extension SessionStore {
             else { setPaused(true, project: project) }
         }
         let name = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(.resources, title: taskID.map { "Task \($0) reached its budget" } ?? "Monthly project budget reached",
-                             body: "\(name) · Estimated \(Format.dollars(amount)) of \(Format.dollars(budget)) at API rates.",
+        let spent = inTokens
+            ? "\(agent?.name ?? "Agent") used \(Format.tokens(Int(amount))) of \(Format.tokens(Int(budget))) tokens its role allows per task."
+            : "Estimated \(Format.dollars(amount)) of \(Format.dollars(budget)) at API rates."
+        Notifier.shared.post(.resources, title: taskID.map { "Task \($0) reached its \(inTokens ? "token " : "")budget" } ?? "Monthly project budget reached",
+                             body: "\(name) · \(spent)",
                              target: agent?.sessionID ?? project)
     }
 }

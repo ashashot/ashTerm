@@ -183,7 +183,8 @@ struct AddAgentSheet: View {
             if useWorktree {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)
             }
-            let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role)
+            let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role,
+                                                isInstalled: { store.canLaunch($0, project: projectPath) })
             let command = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
                                                   arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role))
             guard let session = store.launch(command: command, in: target) else {

@@ -43,6 +43,9 @@ For agents of a project room:
   ashterm tasks ID description TEXT   change the description
   ashterm tasks ID result TEXT        record the result, or "" to clear
   ashterm tasks ID rework TEXT        reopen a completed task with requested changes
+  ashterm tasks ID child JSON         split off a subtask (managers and leads): goal, roleID, acceptance;
+                                      optional paths, context, constraints, dependencyIDs, checks
+  ashterm tasks ID report JSON        record result; optional changedFiles, checks, errors, blockers
 """
 
 // MARK: - Output helpers

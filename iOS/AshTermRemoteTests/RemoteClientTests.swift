@@ -45,6 +45,14 @@ struct APIClientTests {
         #expect(request.url?.absoluteString == "http://mwork.local:47321/api/chat?project=/Users/me/My%20App")
     }
 
+    @Test func pushTokenIsSentAsHex() throws {
+        let device = API.PushDevice(token: Data([0x00, 0x0f, 0xa1, 0xff]))
+        #expect(device.token == "000fa1ff")
+        #expect(device.environment == "sandbox")
+        let json = try JSONSerialization.jsonObject(with: APIClient.encoder.encode(device)) as? [String: String]
+        #expect(json == ["token": "000fa1ff", "environment": "sandbox"])
+    }
+
     @Test func postsSendJSON() {
         let request = client.makeRequest("/api/approval", query: [:], body: Data("{}".utf8))
         #expect(request.httpMethod == "POST")

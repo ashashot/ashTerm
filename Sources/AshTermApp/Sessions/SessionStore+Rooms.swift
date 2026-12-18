@@ -424,7 +424,7 @@ extension SessionStore {
             case .todo, .inProgress: title = "\(task.status.localizedLabel) · \(name)"
             }
             let body = String(task.title.prefix(200))
-            remoteNotifications.append(title: title, body: body)
+            notifyRemote(title: title, body: body)
             if change.notifiesOnMac {
                 Notifier.shared.post(task.status == .blocked ? .critical : .taskCompleted,
                                      title: title, body: body, target: project)

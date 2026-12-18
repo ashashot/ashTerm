@@ -642,7 +642,12 @@ final class SessionStore {
     }
 
     func recordRemoteAttention(title: String) {
-        remoteNotifications.append(title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."))
+        notifyRemote(title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."))
+    }
+
+    /// Adds to the feed an open phone app reads, and pushes to the phones that registered.
+    func notifyRemote(title: String, body: String) {
+        RemoteAccess.shared.push(remoteNotifications.append(title: title, body: body))
     }
 
     /// An agent that exits with an error, not because somebody stopped it.

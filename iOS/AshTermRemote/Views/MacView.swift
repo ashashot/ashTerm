@@ -36,7 +36,9 @@ struct MacView: View {
                         Button("Enable Notifications") { Task { await model.requestNotifications() } }
                     }
                 } footer: {
-                    Text("Receive task updates and requests for your input while ashTerm Remote is open.")
+                    Text(model.receivesPushes
+                        ? "Task updates and requests for your input arrive even when ashTerm Remote is closed."
+                        : "Task updates and requests for your input arrive while ashTerm Remote is open. To get them when it is closed, add an Apple push key in ashTerm → Settings → Remote on the Mac.")
                 }
                 limitsSection
                 if case let .offline(reason) = model.connection {

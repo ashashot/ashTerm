@@ -1,13 +1,11 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 
 @main
 struct AshTermRemoteApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var model = RemoteModel()
-
-    init() {
-        UNUserNotificationCenter.current().delegate = ForegroundNotifications.shared
-    }
 
     var body: some Scene {
         WindowGroup {
@@ -17,9 +15,24 @@ struct AshTermRemoteApp: App {
     }
 }
 
-@MainActor
-private final class ForegroundNotifications: NSObject, UNUserNotificationCenterDelegate {
-    static let shared = ForegroundNotifications()
+/// Receives what only an app delegate gets: the push token, and notifications while the app is open.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushRegistration.shared.device = API.PushDevice(token: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushRegistration.shared.device = nil
+        NSLog("Push registration failed: %@", error.localizedDescription)
+    }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,

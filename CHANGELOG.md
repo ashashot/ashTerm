@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Push notifications to ashTerm Remote while it is closed: task status changes, completions and
+  requests for your input. Add an Apple push key in Settings → Remote.
 - Roles hold the model, fallback model, effort, execution mode and budget their agents launch
   with; room agents start on the role's model, fall back when it cannot run, and run with the
   role's effort and execution mode.

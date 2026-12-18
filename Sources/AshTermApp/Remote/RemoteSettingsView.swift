@@ -2,6 +2,7 @@ import AppKit
 import AshCore
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings → Remote: turn phone access on, pair a phone with a QR code, see who is connected.
 struct RemoteSettingsView: View {
@@ -11,6 +12,7 @@ struct RemoteSettingsView: View {
     @State private var remote = RemoteAccess.shared
     @State private var selectedURL = 0
     @State private var confirmingReset = false
+    @State private var choosingPushKey = false
 
     var body: some View {
         Form {
@@ -39,6 +41,7 @@ struct RemoteSettingsView: View {
                 } footer: {
                     Text("Typing gives the phone the same power as your keyboard in every session. Without it, the phone can still chat with agents and answer their approvals. Traffic on the local network is not encrypted: use trusted Wi‑Fi, or a VPN such as Tailscale to reach the Mac from outside.")
                 }
+                pushSection
                 if !remote.devices.isEmpty {
                     Section("Recently connected") {
                         ForEach(remote.devices) { device in
@@ -56,6 +59,38 @@ struct RemoteSettingsView: View {
             Button("Unpair All", role: .destructive) { remote.regenerateToken() }
         } message: {
             Text("A new code is made; every phone has to scan it again.")
+        }
+    }
+
+    private var pushSection: some View {
+        Section {
+            LabeledContent("Apple push key") {
+                HStack {
+                    Text(remote.pushKeyID ?? InterfaceLanguage.current.text("Not set")).foregroundStyle(.secondary)
+                    Button("Choose…") { choosingPushKey = true }
+                        .fileImporter(isPresented: $choosingPushKey,
+                                      allowedContentTypes: [UTType(filenameExtension: "p8") ?? .data]) { result in
+                            if case .success(let url) = result { remote.importPushKey(from: url) }
+                        }
+                    if remote.pushKeyID != nil {
+                        Button("Remove", role: .destructive) { remote.removePushKey() }
+                    }
+                }
+            }
+            LabeledContent("Registered phones") {
+                HStack {
+                    Text("\(remote.pushDevices.count)").foregroundStyle(.secondary)
+                    Button("Send Test Notification") { remote.sendTestPush() }
+                        .disabled(remote.pushKeyID == nil || remote.pushDevices.isEmpty)
+                }
+            }
+            if let error = remote.pushError {
+                Text(error).foregroundStyle(.red)
+            }
+        } header: {
+            Text("Push Notifications")
+        } footer: {
+            Text("With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions pass through Apple. The key is kept in this Mac's Keychain.")
         }
     }
 

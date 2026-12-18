@@ -6,6 +6,12 @@ public struct RemoteNotifications: Sendable {
         public let id: String
         public let title: String
         public let body: String
+
+        public init(id: String, title: String, body: String) {
+            self.id = id
+            self.title = title
+            self.body = body
+        }
     }
 
     public struct Page: Codable, Equatable, Sendable {
@@ -22,10 +28,13 @@ public struct RemoteNotifications: Sendable {
         self.capacity = max(1, capacity)
     }
 
-    public mutating func append(title: String, body: String) {
+    @discardableResult
+    public mutating func append(title: String, body: String) -> Event {
         position += 1
-        events.append(Event(id: cursor, title: title, body: body))
+        let event = Event(id: cursor, title: title, body: body)
+        events.append(event)
         if events.count > capacity { events.removeFirst() }
+        return event
     }
 
     /// A new or stale cursor starts at the current position without replaying retained events.

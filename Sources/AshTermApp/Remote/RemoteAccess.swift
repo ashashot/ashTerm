@@ -1,6 +1,7 @@
 import AppKit
 import AshCore
 import Foundation
+import Security
 
 extension Preferences {
     /// The phone remote: on/off, its port, the pairing token and whether the phone may type into terminals.
@@ -8,6 +9,7 @@ extension Preferences {
     static let remotePort = "remotePort"
     static let remoteToken = "remoteToken"
     static let remoteAllowTyping = "remoteAllowTyping"
+    static let remotePushDevices = "remotePushDevices"
 }
 
 /// Control from a phone: ashTerm serves a small web app and a JSON API on the local network.
@@ -33,6 +35,13 @@ final class RemoteAccess {
     @ObservationIgnored private var lockout = RemoteLockout()
     @ObservationIgnored private var iconPNG: Data?
 
+    /// Phones that receive push notifications; the signing key is in the Keychain.
+    private(set) var pushDevices: [PushDevice] = []
+    private(set) var pushKeyID: String?
+    private(set) var pushError: String?
+    @ObservationIgnored private var pushKey: PushKey? { didSet { pushKeyID = pushKey?.id } }
+    @ObservationIgnored private let pushSender = PushSender()
+
     private init() {
         let defaults = UserDefaults.standard
         if let saved = defaults.string(forKey: Preferences.remoteToken), !saved.isEmpty {
@@ -41,6 +50,10 @@ final class RemoteAccess {
             token = RemoteAuth.newToken()
             defaults.set(token, forKey: Preferences.remoteToken)
         }
+        pushDevices = defaults.data(forKey: Preferences.remotePushDevices)
+            .flatMap { try? JSONDecoder().decode([PushDevice].self, from: $0) } ?? []
+        pushKey = PushKeyStore.load()
+        pushKeyID = pushKey?.id
     }
 
     var isEnabled: Bool { UserDefaults.standard.bool(forKey: Preferences.remoteEnabled) }
@@ -99,7 +112,76 @@ final class RemoteAccess {
         token = RemoteAuth.newToken()
         UserDefaults.standard.set(token, forKey: Preferences.remoteToken)
         devices = []
+        setPushDevices([])
         lockout.reset()
+    }
+
+    // MARK: Push notifications
+
+    func importPushKey(from url: URL) {
+        do {
+            let key = try PushKey(fileName: url.lastPathComponent, pem: String(contentsOf: url, encoding: .utf8))
+            let status = PushKeyStore.save(key)
+            guard status == errSecSuccess else {
+                pushError = SecCopyErrorMessageString(status, nil) as String? ?? "Keychain error \(status)"
+                return
+            }
+            pushKey = key
+            pushError = nil
+        } catch PushKey.Failure.fileName {
+            pushError = InterfaceLanguage.current.text("Choose the file as Apple named it: AuthKey_XXXXXXXXXX.p8.")
+        } catch PushKey.Failure.contents {
+            pushError = InterfaceLanguage.current.text("This file is not an Apple push key.")
+        } catch {
+            pushError = error.localizedDescription
+        }
+    }
+
+    func removePushKey() {
+        PushKeyStore.clear()
+        pushKey = nil
+        pushError = nil
+    }
+
+    func sendTestPush() {
+        push(.init(id: UUID().uuidString, title: "ashTerm",
+                   body: InterfaceLanguage.current.text("Notifications from this Mac work.")))
+    }
+
+    func push(_ event: RemoteNotifications.Event) {
+        guard isEnabled, let pushKey else { return }
+        for device in pushDevices {
+            Task {
+                let result = await pushSender.send(event, to: device, key: pushKey)
+                switch result {
+                case .delivered: pushError = nil
+                case .unregistered: setPushDevices(pushDevices.filter { $0 != device })
+                case .failed(let reason):
+                    pushError = reason
+                    NSLog("Push notification failed: %@", reason)
+                }
+            }
+        }
+    }
+
+    /// Tells the phone whether pushes will come, so it knows whether to show the polled feed itself.
+    private func registerPush(_ device: PushDevice?) -> HTTPResponse {
+        guard let device, device.isValid else { return .error(400, "Invalid push token.") }
+        // The newest phones stay; nobody pairs more than a handful.
+        setPushDevices((pushDevices.filter { $0.token != device.token } + [device]).suffix(10))
+        return .json(["enabled": pushKey != nil])
+    }
+
+    private func unregisterPush(_ device: PushDevice?) -> HTTPResponse {
+        guard let device else { return .error(400, "Invalid push token.") }
+        setPushDevices(pushDevices.filter { $0.token != device.token })
+        return HTTPResponse(status: 204)
+    }
+
+    private func setPushDevices(_ devices: [PushDevice]) {
+        guard devices != pushDevices else { return }
+        pushDevices = devices
+        UserDefaults.standard.set(try? JSONEncoder().encode(devices), forKey: Preferences.remotePushDevices)
     }
 
     // MARK: Routing
@@ -122,6 +204,11 @@ final class RemoteAccess {
             return .error(401, "not paired")
         }
         seen(request)
+        switch (request.method, request.path) {
+        case ("POST", "/api/push"): return registerPush(request.decode(PushDevice.self))
+        case ("POST", "/api/push/remove"): return unregisterPush(request.decode(PushDevice.self))
+        default: break
+        }
         guard let store else { return .error(503, "ashTerm is starting") }
         let api = RemoteAPI(store: store, allowsTyping: allowsTyping)
         switch (request.method, request.path) {
@@ -171,6 +258,34 @@ final class RemoteAccess {
         iconPNG = png
         return png
     }
+}
+
+/// Keeps the APNs signing key in the Keychain: anyone who has it can push to the phone app.
+private enum PushKeyStore {
+    private static var item: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "com.mbx.ashterm.push",
+            kSecAttrAccount as String: "apns-key",
+        ]
+    }
+
+    static func load() -> PushKey? {
+        var result: AnyObject?
+        let query = item.merging([kSecReturnData as String: true]) { $1 }
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data
+        else { return nil }
+        return try? JSONDecoder().decode(PushKey.self, from: data)
+    }
+
+    static func save(_ key: PushKey) -> OSStatus {
+        guard let data = try? JSONEncoder().encode(key) else { return errSecParam }
+        let status = SecItemUpdate(item as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else { return status }
+        return SecItemAdd(item.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+    }
+
+    static func clear() { SecItemDelete(item as CFDictionary) }
 }
 
 /// The JSON API the phone app talks to. Built per request around the live store.

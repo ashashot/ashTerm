@@ -13,6 +13,26 @@ enum API {
         let body: String
     }
 
+    /// This phone's address at Apple's push service, for the Mac to send to.
+    struct PushDevice: Codable, Sendable, Equatable {
+        let token: String
+        let environment: String
+
+        init(token: Data) {
+            self.token = token.map { String(format: "%02x", $0) }.joined()
+            #if DEBUG
+            environment = "sandbox"
+            #else
+            environment = "production"
+            #endif
+        }
+    }
+
+    struct PushStatus: Decodable, Sendable {
+        /// Whether the Mac has a key to send with.
+        let enabled: Bool
+    }
+
     struct State: Decodable, Sendable, Equatable {
         let mac: String
         let allowsTyping: Bool
@@ -241,6 +261,14 @@ struct APIClient: Sendable {
 
     func notifications(after cursor: String?) async throws -> API.NotificationPage {
         try await get("/api/notifications", query: cursor.map { ["cursor": $0] } ?? [:])
+    }
+
+    func registerPush(_ device: API.PushDevice) async throws -> API.PushStatus {
+        try await post("/api/push", body: device)
+    }
+
+    func unregisterPush(_ device: API.PushDevice) async throws {
+        _ = try await perform(makeRequest("/api/push/remove", query: [:], body: try Self.encoder.encode(device)))
     }
 
     func limits() async throws -> API.Limits {

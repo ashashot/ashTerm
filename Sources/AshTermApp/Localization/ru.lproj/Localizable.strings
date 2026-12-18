@@ -661,3 +661,14 @@
 "You → %@" = "Вы → %@";
 "Your answer or confirmation is needed." = "Требуется ваш ответ или подтверждение.";
 "≈%lld tokens" = "≈%lld токенов";
+"Apple push key" = "Push-ключ Apple";
+"Choose the file as Apple named it: AuthKey_XXXXXXXXXX.p8." = "Выберите файл с исходным именем Apple: AuthKey_XXXXXXXXXX.p8.";
+"Choose…" = "Выбрать…";
+"Not set" = "Не задан";
+"Notifications from this Mac work." = "Уведомления с этого Mac работают.";
+"Push Notifications" = "Push-уведомления";
+"Registered phones" = "Подключённые телефоны";
+"Remove" = "Удалить";
+"Send Test Notification" = "Отправить тестовое уведомление";
+"This file is not an Apple push key." = "Этот файл не является push-ключом Apple.";
+"With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions pass through Apple. The key is kept in this Mac's Keychain." = "С ключом ashTerm уведомляет телефон, даже когда ashTerm Remote закрыт. Названия задач и сессий проходят через серверы Apple. Ключ хранится в Связке ключей этого Mac.";

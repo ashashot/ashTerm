@@ -3,6 +3,13 @@ import Observation
 import UIKit
 import UserNotifications
 
+/// The push token iOS gave this launch of the app, if any.
+@MainActor
+final class PushRegistration {
+    static let shared = PushRegistration()
+    var device: API.PushDevice?
+}
+
 /// The app's state: the pairing, the Mac's last known state and the connection.
 /// Views poll through it while they are on screen, as the web remote does.
 @MainActor @Observable
@@ -18,6 +25,9 @@ final class RemoteModel {
     private(set) var connection: Connection = .connecting
     private(set) var notificationPermission: UNAuthorizationStatus = .notDetermined
     @ObservationIgnored private var notificationCursor = NotificationCursor()
+    /// The Mac pushes to this phone, so the polled feed must not show the same events again.
+    private(set) var receivesPushes = false
+    @ObservationIgnored private var registeredDevice: API.PushDevice?
     /// A short message shown over the content, like the web remote's toast.
     var toast: String?
 
@@ -44,16 +54,20 @@ final class RemoteModel {
         let client = APIClient(pairing: pairing, device: UIDevice.current.model)
         let state = try await client.state()
         PairingStore.save(pairing)
-        notificationCursor = NotificationCursor()
+        resetNotifications()
         self.pairing = pairing
         self.state = state
         connection = .online
     }
 
     func unpair() {
+        if let client, let device = PushRegistration.shared.device {
+            // Best effort: a Mac that is away keeps pushing until its token is regenerated.
+            Task { try? await client.unregisterPush(device) }
+        }
         PairingStore.clear()
         pairing = nil
-        notificationCursor = NotificationCursor()
+        resetNotifications()
         state = nil
         connection = .connecting
     }
@@ -63,9 +77,14 @@ final class RemoteModel {
     /// Refreshes the state every few seconds while the caller's task lives.
     func pollState(every interval: Duration = .seconds(2.5)) async {
         await refreshNotificationPermission()
+        // Ask again each time the app opens: the Mac may have got or lost its push key.
+        registeredDevice = nil
         while !Task.isCancelled {
             await refreshState()
-            if connection == .online { await refreshNotifications() }
+            if connection == .online {
+                await registerForPushes()
+                await refreshNotifications()
+            }
             try? await Task.sleep(for: interval)
         }
     }
@@ -82,9 +101,39 @@ final class RemoteModel {
     private func refreshNotificationPermission() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         notificationPermission = settings.authorizationStatus
+        if notificationPermission == .authorized { UIApplication.shared.registerForRemoteNotifications() }
+    }
+
+    private func resetNotifications() {
+        notificationCursor = NotificationCursor()
+        receivesPushes = false
+        registeredDevice = nil
+    }
+
+    private func registerForPushes() async {
+        guard notificationPermission == .authorized, let client,
+              let device = PushRegistration.shared.device, device != registeredDevice else { return }
+        do {
+            let status = try await client.registerPush(device)
+            guard pairing == client.pairing else { return }
+            registeredDevice = device
+            receivesPushes = status.enabled
+        } catch APIError.server {
+            // An older ashTerm without push support: keep showing the polled feed.
+            guard pairing == client.pairing else { return }
+            registeredDevice = device
+            receivesPushes = false
+        } catch {
+            // Offline: the next poll tries again.
+        }
     }
 
     private func refreshNotifications() async {
+        guard !receivesPushes else {
+            // If pushes stop, the feed resumes from that moment instead of replaying what was pushed.
+            notificationCursor = NotificationCursor()
+            return
+        }
         guard notificationPermission == .authorized, !Task.isCancelled, let client else { return }
         let cursor = notificationCursor.value
         guard let page = try? await client.notifications(after: cursor),

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A click on a notification opens what it is about, on the Mac and in ashTerm Remote: the task in the
+  task list, the project chat, the waiting request or the session. Messages agents send you now notify
+  the phone too. Update both apps.
 - macOS notifications when a task moves to To do or In progress, with their own switch in Settings →
   Notifications. Notifications shown while ashTerm is in front now stay in Notification Center.
 - Push notifications to ashTerm Remote while it is closed: task status changes, completions and

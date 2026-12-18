@@ -5,7 +5,8 @@ struct SessionsView: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
-        NavigationStack {
+        @Bindable var navigation = Navigation.shared
+        NavigationStack(path: $navigation.sessions) {
             Group {
                 if let state = model.state {
                     if state.sessions.isEmpty {

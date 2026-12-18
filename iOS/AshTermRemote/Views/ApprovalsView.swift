@@ -6,7 +6,8 @@ struct ApprovalsView: View {
     @State private var answering: Set<String> = []
 
     var body: some View {
-        NavigationStack {
+        @Bindable var navigation = Navigation.shared
+        NavigationStack(path: $navigation.approvals) {
             Group {
                 if let state = model.state {
                     if state.approvals.isEmpty {
@@ -73,7 +74,7 @@ struct ApprovalsView: View {
     }
 }
 
-/// Navigation value for a session screen, kept apart from project paths (plain strings).
+/// Navigation value for a session screen.
 struct SessionLink: Hashable {
     let id: String
 }

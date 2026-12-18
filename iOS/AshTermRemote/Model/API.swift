@@ -11,6 +11,34 @@ enum API {
         let id: String
         let title: String
         let body: String
+        /// Absent when the Mac runs an older ashTerm.
+        var target: NotificationTarget?
+    }
+
+    /// What a tapped notification opens; the Mac sends it in the feed and in pushes.
+    struct NotificationTarget: Codable, Sendable, Hashable {
+        /// `task`, `chat`, `project` or `session`; a newer Mac may send more.
+        let kind: String
+        var project: String?
+        var id: String?
+
+        init(kind: String, project: String? = nil, id: String? = nil) {
+            self.kind = kind
+            self.project = project
+            self.id = id
+        }
+
+        init?(userInfo: Any?) {
+            guard let info = userInfo as? [String: String], let kind = info["kind"] else { return nil }
+            self.init(kind: kind, project: info["project"], id: info["id"])
+        }
+
+        var userInfo: [String: String] {
+            var info = ["kind": kind]
+            info["project"] = project
+            info["id"] = id
+            return info
+        }
     }
 
     /// This phone's address at Apple's push service, for the Mac to send to.

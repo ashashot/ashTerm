@@ -40,6 +40,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        guard let target = API.NotificationTarget(userInfo: response.notification.request.content.userInfo["target"])
+        else { return }
+        await MainActor.run { Navigation.shared.pending = target }
+    }
 }
 
 struct RootView: View {
@@ -85,20 +94,29 @@ struct MainTabs: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
-        TabView {
-            Tab("Chats", systemImage: "bubble.left.and.bubble.right") {
+        @Bindable var navigation = Navigation.shared
+        TabView(selection: $navigation.tab) {
+            Tab("Chats", systemImage: "bubble.left.and.bubble.right", value: Navigation.Tab.chats) {
                 ProjectsView()
             }
-            Tab("Approvals", systemImage: "checkmark.shield") {
+            Tab("Approvals", systemImage: "checkmark.shield", value: Navigation.Tab.approvals) {
                 ApprovalsView()
             }
             .badge(model.waitingCount)
-            Tab("Sessions", systemImage: "terminal") {
+            Tab("Sessions", systemImage: "terminal", value: Navigation.Tab.sessions) {
                 SessionsView()
             }
-            Tab("Mac", systemImage: "desktopcomputer") {
+            Tab("Mac", systemImage: "desktopcomputer", value: Navigation.Tab.mac) {
                 MacView()
             }
+        }
+        .task(id: navigation.pending) {
+            guard let target = navigation.pending else { return }
+            // The last known approvals are from before the app was left.
+            if target.kind == "session" { await model.refreshState() }
+            guard !Task.isCancelled else { return }
+            navigation.open(target, waiting: Set(model.state?.approvals.map(\.sessionID) ?? []))
+            navigation.pending = nil
         }
     }
 }

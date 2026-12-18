@@ -6,11 +6,14 @@ public struct RemoteNotifications: Sendable {
         public let id: String
         public let title: String
         public let body: String
+        /// What the phone opens when the notification is tapped.
+        public let target: NotificationTarget?
 
-        public init(id: String, title: String, body: String) {
+        public init(id: String, title: String, body: String, target: NotificationTarget? = nil) {
             self.id = id
             self.title = title
             self.body = body
+            self.target = target
         }
     }
 
@@ -29,9 +32,9 @@ public struct RemoteNotifications: Sendable {
     }
 
     @discardableResult
-    public mutating func append(title: String, body: String) -> Event {
+    public mutating func append(title: String, body: String, target: NotificationTarget? = nil) -> Event {
         position += 1
-        let event = Event(id: cursor, title: title, body: body)
+        let event = Event(id: cursor, title: title, body: body, target: target)
         events.append(event)
         if events.count > capacity { events.removeFirst() }
         return event

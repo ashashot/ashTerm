@@ -64,6 +64,33 @@ struct APIClientTests {
         #expect(renewal.isDue(for: API.PushDevice(token: Data([0x02])), now: start))
     }
 
+    @Test func readsTheTargetOfANotification() throws {
+        let json = #"{"cursor":"m:2","events":[{"id":"m:1","title":"t","body":"b"},"#
+            + #"{"id":"m:2","title":"t","body":"b","target":{"kind":"task","project":"/p","id":"ab"}}]}"#
+        let page = try JSONDecoder().decode(API.NotificationPage.self, from: Data(json.utf8))
+        let target = API.NotificationTarget(kind: "task", project: "/p", id: "ab")
+        #expect(page.events.map(\.target) == [nil, target])
+        #expect(API.NotificationTarget(userInfo: target.userInfo) == target)
+        #expect(API.NotificationTarget(userInfo: nil) == nil)
+    }
+
+    @MainActor @Test func aTappedNotificationOpensItsPlace() {
+        let navigation = Navigation()
+        navigation.open(.init(kind: "task", project: "/p", id: "ab"), waiting: [])
+        #expect(navigation.tab == .chats)
+        #expect(navigation.projects == [.chat("/p"), .tasks("/p", task: "ab")])
+        navigation.open(.init(kind: "chat", project: "/q"), waiting: [])
+        #expect(navigation.projects == [.chat("/q")])
+        navigation.open(.init(kind: "session", id: "s"), waiting: ["s"])
+        #expect(navigation.tab == .approvals)
+        #expect(navigation.sessions.isEmpty)
+        navigation.open(.init(kind: "session", id: "s"), waiting: [])
+        #expect(navigation.tab == .sessions)
+        #expect(navigation.sessions == [SessionLink(id: "s")])
+        navigation.open(.init(kind: "planet"), waiting: [])
+        #expect(navigation.tab == .sessions)
+    }
+
     @Test func postsSendJSON() {
         let request = client.makeRequest("/api/approval", query: [:], body: Data("{}".utf8))
         #expect(request.httpMethod == "POST")

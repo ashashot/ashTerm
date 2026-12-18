@@ -54,9 +54,7 @@ struct ChatView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                NavigationLink {
-                    ProjectTasksView(projectPath: projectPath)
-                } label: {
+                NavigationLink(value: Navigation.ProjectScreen.tasks(projectPath, task: nil)) {
                     Label("Tasks", systemImage: "checklist")
                 }
                 ConnectionDot()

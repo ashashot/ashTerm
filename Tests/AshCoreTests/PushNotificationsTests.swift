@@ -52,6 +52,11 @@ import Testing
         let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
         #expect(body["aps"]?["alert"] as? [String: String] == ["title": "Task completed", "body": "Ship \"it\""])
 
+        let chat = RemoteNotifications.Event(id: "run:8", title: "Dev", body: "Done", target: .chat("/p"))
+        let chatData = try #require(try PushSender.request(chat, to: device, providerToken: "jwt", now: now).httpBody)
+        let payload = try #require(try JSONSerialization.jsonObject(with: chatData) as? [String: Any])
+        #expect(NotificationTarget(userInfo: payload["target"]) == .chat("/p"))
+
         let released = PushDevice(token: device.token, environment: .production)
         #expect(try PushSender.request(event, to: released, providerToken: "jwt", now: now).url?.host() == "api.push.apple.com")
     }

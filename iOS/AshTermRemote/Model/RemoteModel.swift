@@ -10,6 +10,48 @@ final class PushRegistration {
     var device: API.PushDevice?
 }
 
+/// The tabs and the screens pushed in them, so a tapped notification can open its place.
+@MainActor @Observable
+final class Navigation {
+    enum Tab: Hashable { case chats, approvals, sessions, mac }
+
+    /// A screen of the Chats tab.
+    enum ProjectScreen: Hashable {
+        case chat(String)
+        /// The task, if any, is scrolled to and unfolded.
+        case tasks(String, task: String?)
+    }
+
+    static let shared = Navigation()
+
+    var tab = Tab.chats
+    var projects: [ProjectScreen] = []
+    var approvals: [SessionLink] = []
+    var sessions: [SessionLink] = []
+    /// A tapped notification that has not been opened yet.
+    var pending: API.NotificationTarget?
+
+    /// `waiting` holds the sessions that can be answered in Approvals.
+    func open(_ target: API.NotificationTarget, waiting: Set<String>) {
+        switch (target.kind, target.project, target.id) {
+        case ("task", let project?, let id):
+            tab = .chats
+            projects = [.chat(project), .tasks(project, task: id)]
+        case ("chat", let project?, _), ("project", let project?, _):
+            tab = .chats
+            projects = [.chat(project)]
+        case ("session", _, let id?) where waiting.contains(id):
+            tab = .approvals
+            approvals = []
+        case ("session", _, let id?):
+            tab = .sessions
+            sessions = [SessionLink(id: id)]
+        default:
+            break
+        }
+    }
+}
+
 /// When to tell the Mac about this phone again. A Mac that was updated, or got or lost its push key,
 /// while the app stays open is noticed within a minute.
 struct PushRenewal {
@@ -84,6 +126,7 @@ final class RemoteModel {
         PairingStore.clear()
         pairing = nil
         resetNotifications()
+        Navigation.shared.pending = nil
         state = nil
         connection = .connecting
     }
@@ -160,6 +203,7 @@ final class RemoteModel {
             content.title = event.title
             content.body = event.body
             content.sound = .default
+            if let target = event.target { content.userInfo = ["target": target.userInfo] }
             let request = UNNotificationRequest(identifier: event.id, content: content, trigger: nil)
             center.add(request, withCompletionHandler: nil)
         }

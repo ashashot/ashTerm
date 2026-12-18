@@ -8,8 +8,8 @@ struct MainView: View {
     @AppStorage(Preferences.onboardingCompleted) private var onboardingCompleted = false
     #if DEBUG
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.openWindow) private var openWindow
     #endif
+    @Environment(\.openWindow) private var openWindow
     @State private var isPortrait = false
     @State private var isNarrow = false
     @State private var showOnboarding = false
@@ -102,6 +102,11 @@ struct MainView: View {
             Text("\(Format.count(store.history.count, "closed session", "closed sessions")) will be deleted with their commands, agent actions and saved output. Open sessions stay. This cannot be undone.")
         }
         .background(CloseButtonQuitsApp())
+        .onChange(of: store.wantsReport, initial: true) {
+            guard store.wantsReport else { return }
+            store.wantsReport = false
+            openWindow(id: "report")
+        }
         .sheet(item: $store.presentedSheet) { sheet in
             NavigationStack {
                 switch sheet.kind {

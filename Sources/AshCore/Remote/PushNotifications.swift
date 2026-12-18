@@ -125,13 +125,15 @@ public actor PushSender {
                 let sound = "default"
             }
             let aps: APS
+            let target: NotificationTarget?
         }
         guard device.isValid, let url = URL(string: "https://\(device.environment.host)/3/device/\(device.token)")
         else { throw URLError(.badURL) }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(
-            Payload(aps: .init(alert: .init(title: String(event.title.prefix(200)), body: String(event.body.prefix(400))))))
+            Payload(aps: .init(alert: .init(title: String(event.title.prefix(200)), body: String(event.body.prefix(400)))),
+                    target: event.target))
         request.setValue("bearer " + providerToken, forHTTPHeaderField: "authorization")
         request.setValue(PushKey.topic, forHTTPHeaderField: "apns-topic")
         request.setValue("alert", forHTTPHeaderField: "apns-push-type")

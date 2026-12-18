@@ -2,6 +2,18 @@ import AppKit
 import AshCore
 import SwiftUI
 
+/// The views of a project, switched by the control under the header.
+enum ProjectTab: String, CaseIterable, Identifiable {
+    case overview = "Overview"
+    case tasks = "Tasks"
+    case chat = "Chat"
+    case memory = "Memory"
+    var id: String { rawValue }
+
+    /// Where the choice is kept, shared by every project.
+    static let key = "projectTab"
+}
+
 /// The overview of one project: where it stands, its repository, spending and agents.
 struct ProjectDashboard: View {
     let projectPath: String
@@ -18,16 +30,7 @@ struct ProjectDashboard: View {
     @State private var naming: RoomName?
     @State private var roomName = ""
     @State private var isWide = true
-    @AppStorage("projectTab") private var tab = ProjectTab.overview
-
-    /// The views of a project, switched by the control under the header.
-    private enum ProjectTab: String, CaseIterable, Identifiable {
-        case overview = "Overview"
-        case tasks = "Tasks"
-        case chat = "Chat"
-        case memory = "Memory"
-        var id: String { rawValue }
-    }
+    @AppStorage(ProjectTab.key) private var tab = ProjectTab.overview
 
     /// What the confirmation dialog is about to remove.
     private enum Removal {
@@ -1090,6 +1093,8 @@ private struct ProjectTasksView: View {
     @State private var loadError: String?
     @State private var editing: TaskDraft?
     @State private var isolatedTask: ProjectTask?
+    /// The task a clicked notification led to, marked for a moment.
+    @State private var highlighted: String?
 
     private var roster: Roster { store.rooms[projectPath] ?? Roster() }
 
@@ -1118,7 +1123,46 @@ private struct ProjectTasksView: View {
 
     var body: some View {
         let ledger = AgentUsageLedger(data: usageData)
-        return ScrollView {
+        return ScrollViewReader { proxy in
+            list(ledger)
+                .onChange(of: store.revealedTask, initial: true) { reveal(with: proxy) }
+                .onChange(of: tasks) { reveal(with: proxy) }
+        }
+        .task(id: store.taskRevision) { reload() }
+        .task {
+            while !Task.isCancelled {
+                now = Date()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .sheet(item: $isolatedTask) { task in
+            NavigationStack {
+                AddAgentSheet(projectPath: projectPath, roomID: task.roomID ?? roster.rooms.first?.id ?? Room.mainID,
+                              linkedTask: task)
+            }
+        }
+        .sheet(item: $editing) { draft in
+            TaskEditor(draft: draft, projectPath: projectPath, roster: roster) { reload() }
+        }
+    }
+
+    /// Scrolls to the task of a clicked notification once it is loaded, and opens its details.
+    private func reveal(with proxy: ScrollViewProxy) {
+        guard let id = store.revealedTask, let task = tasks.first(where: { $0.id == id }) else { return }
+        store.revealedTask = nil
+        if isArchived(task) { showsArchive = true }
+        highlighted = id
+        Task {
+            // The row may only now be added, with the archive unfolded.
+            try? await Task.sleep(for: .milliseconds(100))
+            withAnimation { proxy.scrollTo(id, anchor: .top) }
+            try? await Task.sleep(for: .seconds(2))
+            if highlighted == id { withAnimation { highlighted = nil } }
+        }
+    }
+
+    private func list(_ ledger: AgentUsageLedger) -> some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
                 header.padding(.bottom, DesignTokens.Spacing.xs)
                 if let loadError {
@@ -1149,22 +1193,6 @@ private struct ProjectTasksView: View {
                 archiveCard(sorted.filter(isArchived), ledger)
             }
             .padding(DesignTokens.Spacing.lg)
-        }
-        .task(id: store.taskRevision) { reload() }
-        .task {
-            while !Task.isCancelled {
-                now = Date()
-                try? await Task.sleep(for: .seconds(60))
-            }
-        }
-        .sheet(item: $isolatedTask) { task in
-            NavigationStack {
-                AddAgentSheet(projectPath: projectPath, roomID: task.roomID ?? roster.rooms.first?.id ?? Room.mainID,
-                              linkedTask: task)
-            }
-        }
-        .sheet(item: $editing) { draft in
-            TaskEditor(draft: draft, projectPath: projectPath, roster: roster) { reload() }
         }
     }
 
@@ -1213,12 +1241,16 @@ private struct ProjectTasksView: View {
             Divider()
             TaskRow(task: task, roster: roster, project: projectPath, usage: ledger.rows(taskID: task.id),
                     parentTitle: task.parentID.flatMap { id in tasks.first { $0.id == id }?.title },
+                    isRevealed: highlighted == task.id,
                     action: rowAction(for: task),
                     open: { editing = TaskDraft(task: task, creating: false) },
                     menu: { actions(for: task) })
                 .padding(.vertical, DesignTokens.Spacing.sm)
                 .contentShape(Rectangle())
+                .background(highlighted == task.id ? Color.accentColor.opacity(0.15) : .clear,
+                            in: .rect(cornerRadius: 8))
                 .contextMenu { actions(for: task) }
+                .id(task.id)
         }
     }
 
@@ -1456,6 +1488,8 @@ private struct TaskRow<Menu: View>: View {
     let usage: [AgentUsageLedger.Row]
     /// The title of the task this one is a part of.
     let parentTitle: String?
+    /// A clicked notification led here: the details open.
+    let isRevealed: Bool
     let action: Action?
     let open: () -> Void
     @ViewBuilder let menu: () -> Menu
@@ -1520,6 +1554,7 @@ private struct TaskRow<Menu: View>: View {
             .frame(width: 32, height: 32)
             .help("All actions of the task")
         }
+        .onChange(of: isRevealed, initial: true) { if isRevealed { showsDetails = true } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel([task.title, task.status.localizedLabel, assignee, summary].compactMap(\.self).joined(separator: ", "))
     }

@@ -2,17 +2,41 @@ import SwiftUI
 
 struct ProjectTasksView: View {
     let projectPath: String
+    /// The task a tapped notification is about.
+    var revealedTask: String?
     @Environment(RemoteModel.self) private var model
     @State private var tasks: [API.ProjectTask]?
     @State private var error: String?
     @State private var creating = false
     @State private var generation = 0
+    @State private var expanded: Set<String> = []
 
     private var project: API.Project? {
         model.state?.projects.first { $0.path == projectPath }
     }
 
+    /// Changes when the revealed task can be shown, not with every refresh.
+    private var loadedTask: String? {
+        tasks?.contains { $0.id == revealedTask } == true ? revealedTask : nil
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            list.onChange(of: loadedTask, initial: true) {
+                guard let loadedTask else { return }
+                Task {
+                    // The list has no rows to scroll to until the screen has been pushed.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    withAnimation { proxy.scrollTo(loadedTask, anchor: .top) }
+                    // A row unfolds only once it is on the screen.
+                    try? await Task.sleep(for: .milliseconds(400))
+                    withAnimation { _ = expanded.insert(loadedTask) }
+                }
+            }
+        }
+    }
+
+    private var list: some View {
         List {
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -24,7 +48,10 @@ struct ProjectTasksView: View {
                                            description: Text("Tap + to create a task for this project."))
                 }
                 ForEach(tasks) { task in
-                    MobileTaskRow(task: task, project: project)
+                    MobileTaskRow(task: task, project: project, isExpanded: Binding(
+                        get: { expanded.contains(task.id) },
+                        set: { if $0 { expanded.insert(task.id) } else { expanded.remove(task.id) } }
+                    ))
                 }
             } else if model.state != nil && project == nil {
                 ContentUnavailableView("Project unavailable", systemImage: "folder.badge.questionmark",
@@ -82,9 +109,10 @@ struct ProjectTasksView: View {
 private struct MobileTaskRow: View {
     let task: API.ProjectTask
     let project: API.Project
+    @Binding var isExpanded: Bool
 
     var body: some View {
-        DisclosureGroup {
+        DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(task.id).font(.caption.monospaced()).foregroundStyle(.secondary)
                 if !task.description.isEmpty { Text(task.description) }

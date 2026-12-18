@@ -2,13 +2,13 @@ import AppKit
 import AshCore
 import UserNotifications
 
-/// Posts macOS notifications and routes clicks back to their session or project.
+/// Posts macOS notifications and routes clicks back to what they are about.
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
 
-    /// Called with the session ID or project folder when the user clicks a notification.
-    var onOpenSession: ((String) -> Void)?
+    /// Called when the user clicks a notification.
+    var onOpen: ((NotificationTarget) -> Void)?
     private var isAvailable = false
 
     func setUp() {
@@ -21,15 +21,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// The one way out: every notification passes the user's switches here.
-    /// `target` is a session ID or a project folder, opened on click.
-    func post(_ category: NotificationCategory, title: String, body: String, target: String) {
+    /// `target` opens on click; without one the click only brings ashTerm to the front.
+    func post(_ category: NotificationCategory, title: String, body: String, target: NotificationTarget?) {
         guard isAvailable, Preferences.notificationSettings.allows(category) else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = UserDefaults.standard.bool(forKey: Preferences.notificationSound) ? .default : nil
-        content.userInfo = ["target": target]
-        content.threadIdentifier = target
+        if let target {
+            content.userInfo = ["target": target.userInfo]
+            content.threadIdentifier = target.project ?? target.id ?? target.kind.rawValue
+        }
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
@@ -38,10 +40,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        guard let target = response.notification.request.content.userInfo["target"] as? String else { return }
+        let target = NotificationTarget(userInfo: response.notification.request.content.userInfo["target"])
         await MainActor.run {
             NSApp.activate()
-            onOpenSession?(target)
+            if let target { onOpen?(target) }
         }
     }
 

@@ -122,6 +122,12 @@ final class SessionStore {
     @ObservationIgnored var taskTransitions: [String: TaskTransitions] = [:]
     @ObservationIgnored var attentionLedger = AttentionLedger()
     @ObservationIgnored var remoteNotifications = RemoteNotifications()
+    /// A clicked notification whose project is not loaded yet, right after launch.
+    @ObservationIgnored private var pendingTarget: NotificationTarget?
+    /// The task a clicked notification is about; the task list scrolls to it and clears this.
+    var revealedTask: String?
+    /// Set to ask the main window for the spending report.
+    var wantsReport = false
     @ObservationIgnored private var usageAlerts = UsageAlerts()
     @ObservationIgnored private var usageCheckedAt = Date.distantPast
     @ObservationIgnored var taskQuotaReadings: [TaskQuotaProvider: SidebarQuota] = [:]
@@ -204,11 +210,7 @@ final class SessionStore {
         UserDefaults.standard.removeObject(forKey: "restorableSessions")
         ShellIntegration.install()
         Notifier.shared.setUp()
-        Notifier.shared.onOpenSession = { [weak self] id in
-            guard let self else { return }
-            // A project folder opens its dashboard.
-            if sessions.contains(where: { $0.id == id }) || rooms[id] != nil { selectedID = id }
-        }
+        Notifier.shared.onOpen = { [weak self] in self?.open($0) }
         roles = roleStore.all()
         // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in a session of its own.
         let initialCommand = ProcessInfo.processInfo.environment["ASHTERM_INITIAL_COMMAND"]
@@ -472,6 +474,8 @@ final class SessionStore {
             if scan.unavailable != unavailableProjectPaths { unavailableProjectPaths = scan.unavailable }
             if scan.nodes != projects { projects = scan.nodes }
             if scan.rooms != rooms { rooms = scan.rooms }
+            let clicked = pendingTarget
+            pendingTarget = nil
             // A created project the scan now finds by itself needs no entry of its own.
             let found = unscannedCreations.intersection(scan.scanned)
             if !found.isEmpty {
@@ -487,6 +491,7 @@ final class SessionStore {
                 let node = scan.nodes.flatMap(\.projectTree).first { ExternalProject.resolve($0.path) == pending.path }
                 if let node, selectedID == pending.previous { selectedID = node.path }
             }
+            if let clicked, let project = clicked.project, rooms[project] != nil { open(clicked) }
             for project in scan.rooms.keys where checkedRecovery.insert(project).inserted {
                 guard UserDefaults.standard.bool(forKey: "recoverWork:" + project),
                       let roster = rooms[project], let assigned = meteredTasks[project] else { continue }
@@ -613,13 +618,13 @@ final class SessionStore {
             let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "A process"
             let display = label(for: session)
             let title = InterfaceLanguage.current.text("\(display.detail == nil ? "\(agent) in “\(session.displayName)”" : display.title) is waiting for you")
-            if isNew { recordRemoteAttention(title: title) }
+            if isNew { recordRemoteAttention(title: title, sessionID: session.id) }
             guard !isVisible, isNew || !approvals.contains(where: { $0.sessionID == session.id }) else { return }
             Notifier.shared.post(
                 .attention,
                 title: title,
                 body: message ?? InterfaceLanguage.current.text("Your answer or confirmation is needed."),
-                target: session.id
+                target: .session(session.id)
             )
         case .shell(let shellEvent):
             recorder.handle(shellEvent, in: session)
@@ -636,18 +641,19 @@ final class SessionStore {
                 title: InterfaceLanguage.current.text("\(label(for: session).title) has finished"),
                 body: agent.name.map { InterfaceLanguage.current.text("\($0) — waiting for the next task.") }
                     ?? InterfaceLanguage.current.text("Waiting for the next task."),
-                target: session.id
+                target: .session(session.id)
             )
         }
     }
 
-    func recordRemoteAttention(title: String) {
-        notifyRemote(title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."))
+    func recordRemoteAttention(title: String, sessionID: String) {
+        notifyRemote(title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."),
+                     target: .session(sessionID))
     }
 
     /// Adds to the feed an open phone app reads, and pushes to the phones that registered.
-    func notifyRemote(title: String, body: String) {
-        RemoteAccess.shared.push(remoteNotifications.append(title: title, body: body))
+    func notifyRemote(title: String, body: String, target: NotificationTarget) {
+        RemoteAccess.shared.push(remoteNotifications.append(title: title, body: body, target: target))
     }
 
     /// An agent that exits with an error, not because somebody stopped it.
@@ -658,7 +664,7 @@ final class SessionStore {
         case .commandFinished(let code):
             guard agentCommands.remove(session.id) != nil, AgentFailure.isCrash(exitCode: code), !isVisible else { return }
             Notifier.shared.post(.critical, title: InterfaceLanguage.current.text("\(label(for: session).title) stopped with an error"),
-                                 body: InterfaceLanguage.current.text("The agent exited with code \(Int(code ?? 0))."), target: session.id)
+                                 body: InterfaceLanguage.current.text("The agent exited with code \(Int(code ?? 0))."), target: .session(session.id))
         case .directoryChanged, .ready:
             break
         }
@@ -667,7 +673,7 @@ final class SessionStore {
     func notifyFailure(of agent: RoomAgent, project: String, reason: String) {
         let projectName = URL(fileURLWithPath: project).lastPathComponent
         Notifier.shared.post(.critical, title: InterfaceLanguage.current.text("\(role(id: agent.roleID)?.title ?? agent.name) could not resume · \(projectName)"),
-                             body: reason, target: project)
+                             body: reason, target: .project(project))
     }
 
     /// Warns when a subscription window of Claude, Codex or Gemini is nearly used up.
@@ -693,7 +699,7 @@ final class SessionStore {
                                              threshold: threshold, at: Date()) else { continue }
                 let reset = window.reset.map { " Resets \(Format.dateTime($0))." } ?? ""
                 Notifier.shared.post(.resources, title: "\(name) usage limit: \(window.label)",
-                                     body: "\(Int(window.used))% used.\(reset)", target: selectedID ?? "")
+                                     body: "\(Int(window.used))% used.\(reset)", target: nil)
             }
         }
     }
@@ -707,7 +713,7 @@ final class SessionStore {
             .resources,
             title: "Session budget of “\(session.displayName)” exceeded",
             body: String(format: "Spent ≈ $%.2f at API prices with a budget of $%.2f.", cost, budget),
-            target: session.id
+            target: .session(session.id)
         )
     }
 
@@ -964,11 +970,40 @@ final class SessionStore {
             .resources,
             title: "Daily budget exceeded",
             body: String(format: "Today agents spent ≈ $%.2f at API prices with a budget of $%.2f.", todaySpendUSD, budget),
-            target: selectedID ?? ""
+            target: .report
         )
     }
 
     // MARK: Navigation
+
+    /// Shows what a clicked notification is about. What has been closed or removed since stays closed.
+    func open(_ target: NotificationTarget) {
+        // Another window, such as Settings, may be in front, or the main one in the Dock.
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+        let tab: ProjectTab
+        switch target.kind {
+        case .session:
+            if let id = target.id, sessions.contains(where: { $0.id == id }) { selectedID = id }
+            return
+        case .report:
+            wantsReport = true
+            return
+        case .project: tab = .overview
+        case .task: tab = .tasks
+        case .chat: tab = .chat
+        }
+        guard let project = target.project else { return }
+        guard rooms[project] != nil else {
+            pendingTarget = target
+            return
+        }
+        UserDefaults.standard.set(tab.rawValue, forKey: ProjectTab.key)
+        revealedTask = target.kind == .task ? target.id : nil
+        selectedID = project
+    }
 
     func select(index: Int) {
         let tabs = tabs
@@ -1089,6 +1124,6 @@ extension SessionStore {
             : "Estimated \(Format.dollars(amount)) of \(Format.dollars(budget)) at API rates."
         Notifier.shared.post(.resources, title: taskID.map { "Task \($0) reached its \(inTokens ? "token " : "")budget" } ?? "Monthly project budget reached",
                              body: "\(name) · \(spent)",
-                             target: agent?.sessionID ?? project)
+                             target: taskID.map { .task($0, project: project) } ?? .project(project))
     }
 }

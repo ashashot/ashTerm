@@ -425,8 +425,9 @@ extension SessionStore {
             case .todo, .inProgress: title = "\(task.status.localizedLabel) · \(name)"
             }
             let body = String(task.title.prefix(200))
-            notifyRemote(title: title, body: body)
-            Notifier.shared.post(category, title: title, body: body, target: project)
+            let target = NotificationTarget.task(task.id, project: project)
+            notifyRemote(title: title, body: body, target: target)
+            Notifier.shared.post(category, title: title, body: body, target: target)
         }
     }
 
@@ -518,11 +519,11 @@ extension SessionStore {
     }
 
     private func notifyReply(from agent: RoomAgent, project: String, text: String) {
-        // The letter is in the project chat, so that is where a click goes.
+        let title = "\(role(id: agent.roleID)?.title ?? agent.name) · \(URL(fileURLWithPath: project).lastPathComponent)"
+        let body = String(text.prefix(200))
+        notifyRemote(title: title, body: body, target: .chat(project))
         guard !NSApp.isActive || selectedID != project else { return }
-        let name = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(.attention, title: "\(role(id: agent.roleID)?.title ?? agent.name) · \(name)",
-                             body: String(text.prefix(200)), target: project)
+        Notifier.shared.post(.attention, title: title, body: body, target: .chat(project))
     }
 
     /// An idle agent may be flagged as needing attention only because it rang the bell when it
@@ -656,7 +657,7 @@ extension SessionStore {
     private func postFallback(title: String, body: String, agent: RoomAgent, project: String, sessionID: String? = nil) {
         let projectName = URL(fileURLWithPath: project).lastPathComponent
         Notifier.shared.post(.resources, title: "\(title) · \(projectName)", body: body,
-                             target: sessionID ?? project)
+                             target: sessionID.map { .session($0) } ?? .project(project))
     }
 
     // MARK: Approvals
@@ -695,13 +696,13 @@ extension SessionStore {
         attentionLedger.keep(waiting, at: now)
         for approval in found where attentionLedger.announce(approval.sessionID, at: now) {
             let title = InterfaceLanguage.current.text("\(approval.title) is waiting for you")
-            recordRemoteAttention(title: title)
+            recordRemoteAttention(title: title, sessionID: approval.sessionID)
             // Already on screen: the user sees the session or its project.
             if NSApp.isActive, selectedID == approval.sessionID || (approval.project != nil && selectedID == approval.project) { continue }
             Notifier.shared.post(.attention, title: title,
                                  // A menu read off the screen may hold code or secrets: keep it off the lock screen.
                                  body: (approval.keys == nil ? approval.question : nil) ?? InterfaceLanguage.current.text("Your answer or confirmation is needed."),
-                                 target: approval.sessionID)
+                                 target: .session(approval.sessionID))
         }
         waitingSince = waitingSince.filter { waiting.contains($0.key) }
         found.sort { $0.since < $1.since }

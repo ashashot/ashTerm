@@ -5,7 +5,8 @@ struct ProjectsView: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
-        NavigationStack {
+        @Bindable var navigation = Navigation.shared
+        NavigationStack(path: $navigation.projects) {
             Group {
                 if let state = model.state {
                     if state.projects.isEmpty {
@@ -13,7 +14,7 @@ struct ProjectsView: View {
                                                description: Text("Add agents to a project's room in ashTerm to chat with them here."))
                     } else {
                         List(state.projects) { project in
-                            NavigationLink(value: project.path) {
+                            NavigationLink(value: Navigation.ProjectScreen.chat(project.path)) {
                                 ProjectRow(project: project)
                             }
                         }
@@ -24,8 +25,11 @@ struct ProjectsView: View {
                 }
             }
             .navigationTitle("Chats")
-            .navigationDestination(for: String.self) { path in
-                ChatView(projectPath: path)
+            .navigationDestination(for: Navigation.ProjectScreen.self) { screen in
+                switch screen {
+                case .chat(let path): ChatView(projectPath: path)
+                case .tasks(let path, let task): ProjectTasksView(projectPath: path, revealedTask: task)
+                }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionDot() } }
         }

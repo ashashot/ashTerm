@@ -672,4 +672,4 @@
 "Remove" = "Удалить";
 "Send Test Notification" = "Отправить тестовое уведомление";
 "This file is not an Apple push key." = "Этот файл не является push-ключом Apple.";
-"With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions pass through Apple. The key is kept in this Mac's Keychain." = "С ключом ashTerm уведомляет телефон, даже когда ashTerm Remote закрыт. Названия задач и сессий проходят через серверы Apple. Ключ хранится в Связке ключей этого Mac.";
+"With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions, project folders and agents' messages to you pass through Apple. The key is kept in this Mac's Keychain." = "С ключом ashTerm уведомляет телефон, даже когда ashTerm Remote закрыт. Названия задач и сессий, папки проектов и сообщения агентов вам проходят через серверы Apple. Ключ хранится в Связке ключей этого Mac.";

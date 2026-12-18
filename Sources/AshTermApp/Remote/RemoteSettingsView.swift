@@ -90,7 +90,7 @@ struct RemoteSettingsView: View {
         } header: {
             Text("Push Notifications")
         } footer: {
-            Text("With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions pass through Apple. The key is kept in this Mac's Keychain.")
+            Text("With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions, project folders and agents' messages to you pass through Apple. The key is kept in this Mac's Keychain.")
         }
     }
 

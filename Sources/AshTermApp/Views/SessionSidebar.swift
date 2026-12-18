@@ -76,7 +76,7 @@ private struct SidebarShortcuts: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.openWindow) private var openWindow
     @AppStorage(Preferences.showHistoryInSidebar) private var showHistory = false
-    @AppStorage("projectTab") private var projectTab = "Overview"
+    @AppStorage(ProjectTab.key) private var projectTab = ProjectTab.overview
     @State private var showingMissionControl = false
 
     var body: some View {
@@ -92,7 +92,7 @@ private struct SidebarShortcuts: View {
                 help: chatProject.map { "Open the chat of \(URL(fileURLWithPath: $0).lastPathComponent)" }
                     ?? "No project has a room yet") {
                 guard let chatProject else { return }
-                projectTab = "Chat"
+                projectTab = .chat
                 store.sidebarSelection = chatProject
             }
             .disabled(chatProject == nil)

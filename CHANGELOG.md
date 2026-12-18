@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Roles hold the model, fallback model, effort, execution mode and budget their agents launch
+  with; room agents start on the role's model, fall back when it cannot run, and run with the
+  role's effort and execution mode.
+- Auto-assignment and task recommendations spread work between providers (Claude, Codex,
+  Gemini) in proportion to the remaining quota and a per-project weight from the Automation
+  menu; a provider whose quota is used up gets no new tasks.
 - Sidebar shortcuts from the 2.0 design: Mission Control, Project chat, History and Spending
   report at the top, Settings at the foot.
 - Settings → Terminal shows a preview of the chosen theme, font and size.

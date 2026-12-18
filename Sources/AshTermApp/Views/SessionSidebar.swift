@@ -408,6 +408,29 @@ struct ProviderLimits: Encodable, Equatable, Sendable {
 }
 // SidebarQuota end
 
+enum TaskQuotaProvider: String, CaseIterable {
+    case claude = "Claude"
+    case codex = "Codex"
+    case gemini = "Gemini"
+
+    init?(presetID: String) {
+        guard let preset = AgentCatalog.preset(id: presetID) else { return nil }
+        self.init(preset: preset)
+    }
+
+    init?(preset: AgentPreset) {
+        guard !preset.usesLocalModel else { return nil }
+        switch preset.executable {
+        case "claude": self = .claude
+        case "codex": self = .codex
+        case "gemini": self = .gemini
+        default: return nil
+        }
+    }
+
+    func weightKey(_ project: String) -> String { "taskProviderWeight:\(rawValue):" + project }
+}
+
 extension SidebarQuota {
     enum Hint {
         static let claude = "Start Claude Code from ashTerm."

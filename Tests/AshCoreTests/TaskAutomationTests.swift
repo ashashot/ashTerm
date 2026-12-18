@@ -87,6 +87,49 @@ import Testing
         #expect(try create(ProjectTask(title: "Fix the parser", roomID: "a", agentID: "lead"), project).agentID == "lead")
     }
 
+    @Test func equivalentAgentsShareWorkInProportionToProviderCapacity() throws {
+        let project = try Project(assign: true)
+        var roster = roster
+        roster.agents[0].isPaused = true
+        roster.agents += [
+            RoomAgent(id: "codex", name: "Codex", roleID: "backend", presetID: "codex",
+                      directory: "/p", roomID: "a"),
+            RoomAgent(id: "codex-alt", name: "Codex Alt", roleID: "backend", presetID: "codex-full-access",
+                      directory: "/p", roomID: "a")
+        ]
+        let capacity: [String: ProjectTaskCommand.ProviderCapacity] = [
+            "claude": .init(provider: "Claude", weight: 1),
+            "codex": .init(provider: "Codex", weight: 2),
+            "codex-full-access": .init(provider: "Codex", weight: 2)
+        ]
+
+        // Sonnet and Codex have equal model fit for this task. Finish each assignment before
+        // making another so the distribution depends on recent completions across both Codex presets.
+        var counts: [String: Int] = [:]
+        for _ in 0..<6 {
+            let task = ProjectTask(title: "Refactor the parser", roomID: "a")
+            try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil,
+                                      creating: true, capacity: capacity)
+            var saved = try #require(ProjectTaskStore.load(project: project.path).first { $0.id == task.id })
+            let assignee = try #require(roster.agents.first { $0.id == saved.agentID })
+            counts[assignee.presetID == "claude" ? "Claude" : "Codex", default: 0] += 1
+            saved.status = .done
+            try ProjectTaskStore.save(saved, project: project.path, roster: roster, caller: nil, creating: false)
+        }
+        #expect(counts == ["Claude": 2, "Codex": 4])
+    }
+
+    @Test func recommendationsSkipExhaustedProviders() throws {
+        let project = try Project()
+        let roster = roster
+        let task = try create(ProjectTask(title: "Fix the parser", roomID: "a"), project)
+        let capacity: [String: ProjectTaskCommand.ProviderCapacity] = ["claude": .init(provider: "Claude", weight: 0)]
+        let words = String(decoding: try JSONEncoder().encode([task.id]), as: UTF8.self)
+        let result = try ProjectTaskCommand.run(text: words, project: project.path, roster: roster,
+                                                caller: roster.agents[0], capacity: capacity)
+        #expect(!result.message.contains("Recommended:"))
+    }
+
     @Test func aLeadsTaskStaysInItsRoom() throws {
         let project = try Project(assign: true)
         let task = try create(ProjectTask(title: "Fix the parser"), project, as: "lead")

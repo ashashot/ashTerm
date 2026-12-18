@@ -172,7 +172,7 @@ public enum ProjectTaskStore {
     /// Creates (`creating`) or replaces a task after checking it and the caller's rights.
     /// Reading and writing happen under a file lock, and the file is replaced atomically.
     public static func save(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent?,
-                            creating: Bool) throws {
+                            creating: Bool, capacity: [String: ProjectTaskCommand.ProviderCapacity] = [:]) throws {
         var task = task
         let caller = try resolve(caller, in: roster)
         // Rights come first, so a refused caller learns nothing about rooms and agents.
@@ -189,7 +189,7 @@ public enum ProjectTaskStore {
                 }
                 try validate(&task, roster: roster)
                 if task.agentID == nil, isEnabled(autoAssignKey, project: project),
-                   let agent = autoAssignee(for: task, roster: roster, caller: caller, tasks: tasks) {
+                   let agent = autoAssignee(for: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity) {
                     task.agentID = agent.id
                     try validate(&task, roster: roster)
                 }
@@ -222,7 +222,7 @@ public enum ProjectTaskStore {
                     : old.status == .done ? old.completedAt ?? old.updatedAt : task.updatedAt
                 tasks[index] = task
                 if old.status != .done, task.status == .done, isEnabled(autoReviewKey, project: project),
-                   let review = review(of: task, roster: roster, caller: caller, tasks: tasks) {
+                   let review = review(of: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity) {
                     tasks.append(review)
                 }
             }
@@ -272,20 +272,20 @@ public enum ProjectTaskStore {
     /// Whom a new task goes to on its own: the best suited agent of its room (of the caller's
     /// room for a lead's task without one), and only one the caller could have assigned by
     /// hand. Nil leaves the task for a manager or lead to assign.
-    private static func autoAssignee(for task: ProjectTask, roster: Roster, caller: RoomAgent?,
-                                     tasks: [ProjectTask]) -> RoomAgent? {
+    private static func autoAssignee(for task: ProjectTask, roster: Roster, caller: RoomAgent?, tasks: [ProjectTask],
+                                     capacity: [String: ProjectTaskCommand.ProviderCapacity]) -> RoomAgent? {
         let scope = task.roomID ?? caller.flatMap { isManager($0) ? nil : roster.roomID(of: $0) }
-        let candidates = roster.agents.filter { agent in scope.map { roster.roomID(of: agent) == $0 } ?? true }
-        let visible = tasks.map { $0.normalized(in: roster) }
-        let reviewed = ProjectTaskCommand.reviewedTaskID(of: task).flatMap { id in visible.first { $0.id == id } }
-        let ranked = ProjectTaskCommand.rankedCandidates(for: task, among: candidates, roster: roster, tasks: visible,
-                                                         excluding: Set([reviewed?.agentID].compactMap { $0 }),
-                                                         workOf: reviewed)
-        return ranked.lazy.map(\.agent).first { agent in
+        let candidates = roster.agents.filter { agent in
+            guard scope.map({ roster.roomID(of: agent) == $0 }) ?? true else { return false }
             var assigned = task
             assigned.agentID = agent.id
             return caller.map { canAccess(assigned, roster: roster, caller: $0) } ?? true
         }
+        let visible = tasks.map { $0.normalized(in: roster) }
+        let reviewed = ProjectTaskCommand.reviewedTaskID(of: task).flatMap { id in visible.first { $0.id == id } }
+        return ProjectTaskCommand.bestCandidate(for: task, among: candidates, roster: roster, tasks: visible,
+                                                excluding: Set([reviewed?.agentID].compactMap { $0 }),
+                                                workOf: reviewed, capacity: capacity)?.agent
     }
 
     /// A review task for `task`, which has just been done: in its room, for another agent than
@@ -294,7 +294,7 @@ public enum ProjectTaskStore {
     /// cannot. Nil for a review itself (so reviews never chain) and when this round of the
     /// task already has a review, even a finished one.
     private static func review(of task: ProjectTask, roster: Roster, caller: RoomAgent?,
-                               tasks: [ProjectTask]) -> ProjectTask? {
+                               tasks: [ProjectTask], capacity: [String: ProjectTaskCommand.ProviderCapacity]) -> ProjectTask? {
         let round = task.revisions?.count ?? 0
         let marker = ProjectTaskCommand.reviewMarker + "\(task.id) (revision \(round))."
         guard ProjectTaskCommand.reviewedTaskID(of: task) == nil,
@@ -309,11 +309,11 @@ public enum ProjectTaskStore {
             review = ProjectTask(title: title, description: review.description, roomID: room)
         }
         let candidates = roster.agents.filter { agent in room.map { roster.roomID(of: agent) == $0 } ?? true }
-        let ranked = ProjectTaskCommand.rankedCandidates(for: review, among: candidates, roster: roster,
+        let best = ProjectTaskCommand.bestCandidate(for: review, among: candidates, roster: roster,
                                                          tasks: tasks.map { $0.normalized(in: roster) },
                                                          excluding: Set([task.agentID].compactMap { $0 }),
-                                                         workOf: task)
-        review.agentID = ranked.first?.agent.id
+                                                         workOf: task, capacity: capacity)
+        review.agentID = best?.agent.id
         return (try? validate(&review, roster: roster)).map { review }
     }
 

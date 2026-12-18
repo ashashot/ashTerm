@@ -990,12 +990,14 @@ private extension ProjectTask.Status {
 }
 
 private struct ProjectAutomation: View {
+    let project: String
     @AppStorage private var assign: Bool
     @AppStorage private var review: Bool
     @AppStorage private var pause: Bool
     @AppStorage private var recover: Bool
 
     init(project: String) {
+        self.project = project
         _assign = AppStorage(wrappedValue: false, "autoAssign:" + project)
         _review = AppStorage(wrappedValue: false, "autoReview:" + project)
         _recover = AppStorage(wrappedValue: false, "recoverWork:" + project)
@@ -1005,12 +1007,36 @@ private struct ProjectAutomation: View {
     var body: some View {
         Menu("Automation", systemImage: "gearshape") {
             Toggle("Auto-assign new tasks", isOn: $assign)
+            Menu("Provider capacity") {
+                ForEach(TaskQuotaProvider.allCases, id: \.self) { provider in
+                    ProviderWeightPicker(provider: provider, project: project)
+                }
+            }
             Toggle("Request review on completion", isOn: $review)
             Toggle("Pause agents at budget limits", isOn: $pause)
             Toggle("Resume in-progress work at launch", isOn: $recover)
         }
         .fixedSize()
-        .help("Applies to this project. A task budget pauses its assignee. The monthly budget pauses all project agents.")
+        .help("Provider capacity is relative. Set a higher weight for an account with a larger quota. A task budget pauses its assignee. The monthly budget pauses all project agents.")
+    }
+}
+
+private struct ProviderWeightPicker: View {
+    let provider: TaskQuotaProvider
+    @AppStorage private var weight: Int
+
+    init(provider: TaskQuotaProvider, project: String) {
+        self.provider = provider
+        _weight = AppStorage(wrappedValue: 1, provider.weightKey(project))
+    }
+
+    var body: some View {
+        Picker(provider.rawValue, selection: $weight) {
+            ForEach([1, 2, 3, 4, 5, 10], id: \.self) { value in
+                Text("\(value)×").tag(value)
+            }
+        }
+        .pickerStyle(.menu)
     }
 }
 

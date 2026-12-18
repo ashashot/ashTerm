@@ -121,6 +121,7 @@ final class SessionStore {
     @ObservationIgnored var attentionLedger = AttentionLedger()
     @ObservationIgnored private var usageAlerts = UsageAlerts()
     @ObservationIgnored private var usageCheckedAt = Date.distantPast
+    @ObservationIgnored var taskQuotaReadings: [TaskQuotaProvider: SidebarQuota] = [:]
     /// Sessions whose running command is a coding agent.
     @ObservationIgnored private var agentCommands: Set<TerminalSession.ID> = []
     var taskRevision = 0
@@ -655,11 +656,19 @@ final class SessionStore {
 
     /// Warns when a subscription window of Claude, Codex or Gemini is nearly used up.
     private func checkUsageAlerts() async {
-        // While switched off nothing is marked as warned, so switching on still tells.
-        guard Date().timeIntervalSince(usageCheckedAt) >= 30,
-              Preferences.notificationSettings.allows(.resources) else { return }
+        guard Date().timeIntervalSince(usageCheckedAt) >= 30 else { return }
+        let alerts = Preferences.notificationSettings.allows(.resources)
+        let providers = Set(rooms.values.flatMap { roster in
+            roster.agents.compactMap { TaskQuotaProvider(presetID: $0.presetID) }
+        })
+        guard alerts || !providers.isEmpty else { return }
         usageCheckedAt = Date()
-        let quotas = await SidebarQuota.load(claude: true, codex: true)
+        let quotas = await SidebarQuota.load(claude: alerts || providers.contains(.claude),
+                                             codex: alerts || providers.contains(.codex))
+        taskQuotaReadings[.claude] = quotas.claude
+        taskQuotaReadings[.codex] = quotas.codex
+        // While switched off nothing is marked as warned, so switching on still tells.
+        guard alerts else { return }
         let threshold = UserDefaults.standard.integer(forKey: Preferences.notifyUsageThreshold)
         let readings = [("Claude", quotas.claude), ("Codex", quotas.codex), ("Gemini", SidebarQuota.gemini(in: sessions))]
         for (name, quota) in readings {

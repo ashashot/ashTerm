@@ -332,13 +332,29 @@ extension SessionStore {
         return try ProjectTaskStore.load(project: project).map { $0.normalized(in: roster) }
     }
 
+    private func taskProviderCapacity(_ project: String) -> [String: ProjectTaskCommand.ProviderCapacity] {
+        let now = Date()
+        let gemini = SidebarQuota.gemini(in: sessions)
+        let weights = Dictionary(uniqueKeysWithValues: TaskQuotaProvider.allCases.map { provider in
+            let quota = provider == .gemini ? gemini : taskQuotaReadings[provider]?.current(at: now)
+            let remaining = quota?.windows.map(\.remaining).min() ?? 100
+            let configured = UserDefaults.standard.integer(forKey: provider.weightKey(project))
+            return (provider, Double(max(1, configured)) * remaining / 100)
+        })
+        return AgentCatalog.presets.reduce(into: [:]) { result, preset in
+            guard let provider = TaskQuotaProvider(preset: preset), let weight = weights[provider] else { return }
+            result[preset.id] = .init(provider: provider.rawValue, weight: weight)
+        }
+    }
+
     func saveProjectTask(_ task: ProjectTask, project: String, creating: Bool) throws {
         let roster = rooms[project] ?? Roster()
         // A project not seen yet: remember its tasks before this change, or the change goes unnoticed.
         if taskTransitions[project]?.hasBaseline != true {
             _ = taskTransitions[project, default: TaskTransitions()].update(try ProjectTaskStore.load(project: project))
         }
-        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating)
+        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating,
+                                  capacity: taskProviderCapacity(project))
         refreshTaskDelivery(project, roster: roster)
     }
 
@@ -665,7 +681,8 @@ extension SessionStore {
             case .tasks:
                 guard caller.sessionID == request.sessionID else { return refuse("session has changed") }
                 let result = try ProjectTaskCommand.run(text: request.text, project: project,
-                                                        roster: roster, caller: caller)
+                                                        roster: roster, caller: caller,
+                                                        capacity: taskProviderCapacity(project))
                 if result.changed { refreshTaskDelivery(project, roster: roster) }
                 return ControlResponse(ok: true, message: result.message)
             case .team:

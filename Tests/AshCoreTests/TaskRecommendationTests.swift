@@ -52,7 +52,7 @@ import Testing
     @Test func simpleTasksGoToSonnet() throws {
         let task = ProjectTask(title: "Change the label color", roomID: "a")
         let line = try #require(recommended(try details(task)))
-        #expect(line.hasPrefix("Recommended: son (simple task, Sonnet, 0 open tasks)"))
+        #expect(line.hasPrefix("Recommended: son (simple task, balanced model, 0 open tasks)"))
         #expect(line.hasSuffix("apply with: ashterm tasks \(task.id) assign son"))
     }
 
@@ -81,7 +81,7 @@ import Testing
 
     @Test func theCurrentBestAssigneeIsKept() throws {
         let task = ProjectTask(title: "Fix typo", roomID: "a", agentID: "son")
-        #expect(recommended(try details(task)) == "Recommended: keep son (simple task, Sonnet, 0 open tasks)")
+        #expect(recommended(try details(task)) == "Recommended: keep son (simple task, balanced model, 0 open tasks)")
     }
 
     @Test func nothingIsRecommendedForDoneTasksOrPlainAgents() throws {

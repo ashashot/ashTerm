@@ -995,6 +995,9 @@ private struct ProjectAutomation: View {
     @AppStorage private var review: Bool
     @AppStorage private var pause: Bool
     @AppStorage private var recover: Bool
+    @AppStorage private var mode: String
+    @AppStorage private var depth: Int
+    @AppStorage private var parallel: Int
 
     init(project: String) {
         self.project = project
@@ -1002,10 +1005,28 @@ private struct ProjectAutomation: View {
         _review = AppStorage(wrappedValue: false, "autoReview:" + project)
         _recover = AppStorage(wrappedValue: false, "recoverWork:" + project)
         _pause = AppStorage(wrappedValue: false, "pauseOnBudget:" + project)
+        _mode = AppStorage(wrappedValue: DelegationPolicy.Mode.auto.rawValue, DelegationPolicy.modeKey(project))
+        _depth = AppStorage(wrappedValue: DelegationPolicy.defaultDepth, DelegationPolicy.depthKey(project))
+        _parallel = AppStorage(wrappedValue: DelegationPolicy.defaultParallel, DelegationPolicy.parallelKey(project))
     }
 
     var body: some View {
         Menu("Automation", systemImage: "gearshape") {
+            Picker("Execution mode", selection: $mode) {
+                Text("Auto").tag(DelegationPolicy.Mode.auto.rawValue)
+                Text("Single Agent").tag(DelegationPolicy.Mode.single.rawValue)
+                Text("Team").tag(DelegationPolicy.Mode.team.rawValue)
+            }
+            .pickerStyle(.menu)
+            Picker("Delegation depth", selection: $depth) {
+                ForEach(DelegationPolicy.range, id: \.self) { Text("\($0)").tag($0) }
+            }
+            .pickerStyle(.menu)
+            Picker("Parallel subtasks per task", selection: $parallel) {
+                ForEach(DelegationPolicy.range, id: \.self) { Text("\($0)").tag($0) }
+            }
+            .pickerStyle(.menu)
+            Divider()
             Toggle("Auto-assign new tasks", isOn: $assign)
             Menu("Provider capacity") {
                 ForEach(TaskQuotaProvider.allCases, id: \.self) { provider in
@@ -1017,7 +1038,7 @@ private struct ProjectAutomation: View {
             Toggle("Resume in-progress work at launch", isOn: $recover)
         }
         .fixedSize()
-        .help("Provider capacity is relative. Set a higher weight for an account with a larger quota. A task budget pauses its assignee. The monthly budget pauses all project agents.")
+        .help("In Auto mode agents split only complex tasks into subtasks; a task sent back too often goes to a stronger model. Provider capacity is relative. Set a higher weight for an account with a larger quota. A task budget pauses its assignee. The monthly budget pauses all project agents.")
     }
 }
 
@@ -1182,6 +1203,7 @@ private struct ProjectTasksView: View {
         ForEach(list) { task in
             Divider()
             TaskRow(task: task, roster: roster, project: projectPath, usage: ledger.rows(taskID: task.id),
+                    parentTitle: task.parentID.flatMap { id in tasks.first { $0.id == id }?.title },
                     action: rowAction(for: task), menu: { actions(for: task) })
                 .padding(.vertical, DesignTokens.Spacing.sm)
                 .contentShape(Rectangle())
@@ -1422,6 +1444,8 @@ private struct TaskRow<Menu: View>: View {
     let roster: Roster
     let project: String
     let usage: [AgentUsageLedger.Row]
+    /// The title of the task this one is a part of.
+    let parentTitle: String?
     let action: Action?
     @ViewBuilder let menu: () -> Menu
     @Environment(SessionStore.self) private var store
@@ -1442,6 +1466,7 @@ private struct TaskRow<Menu: View>: View {
            store.session(for: agent) == nil {
             parts.append("Agent not running")
         }
+        if let parentTitle { parts.append("Subtask of \(parentTitle)") }
         return parts.joined(separator: " · ")
     }
 
@@ -1593,8 +1618,8 @@ private struct TaskSpendLabel: View {
     init(project: String, id: String, rows: [AgentUsageLedger.Row], isStarted: Bool) {
         self.rows = rows
         self.isStarted = isStarted
-        _amount = AppStorage(TaskMeter.costKey(project, id))
-        _limit = AppStorage(wrappedValue: 0, TaskMeter.budgetKey(project, id))
+        _amount = AppStorage(TaskBudgetTree.spendKey(project, id))
+        _limit = AppStorage(wrappedValue: 0, TaskBudgetTree.limitKey(project, id))
     }
 
     var body: some View {
@@ -1656,7 +1681,7 @@ private struct TaskEditor: View {
         self.onSaved = onSaved
         creating = draft.creating
         _requestingChanges = State(initialValue: draft.requestingChanges)
-        let limit = UserDefaults.standard.double(forKey: TaskMeter.budgetKey(projectPath, draft.task.id))
+        let limit = UserDefaults.standard.double(forKey: TaskBudgetTree.limitKey(projectPath, draft.task.id))
         _budget = State(initialValue: limit > 0 ? limit : nil)
         _base = State(initialValue: draft.task)
         _task = State(initialValue: draft.task)
@@ -1813,7 +1838,7 @@ private struct TaskEditor: View {
                 updated = try updated.requestingChanges(changes)
             }
             try store.saveProjectTask(updated, project: projectPath, creating: creating)
-            UserDefaults.standard.set(budget ?? 0, forKey: TaskMeter.budgetKey(projectPath, task.id))
+            UserDefaults.standard.set(budget ?? 0, forKey: TaskBudgetTree.limitKey(projectPath, task.id))
             onSaved()
             dismiss()
         } catch {

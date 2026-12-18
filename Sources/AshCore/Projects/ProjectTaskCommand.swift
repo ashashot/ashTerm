@@ -27,10 +27,14 @@ public enum ProjectTaskCommand {
                ashterm tasks ID description TEXT
                ashterm tasks ID result TEXT        record the result, or "" to clear
                ashterm tasks ID rework TEXT        reopen a completed task with requested changes
+               ashterm tasks ID child JSON         split off a subtask (managers and leads): goal, roleID, acceptance;
+                                                   optional paths, context, constraints, dependencyIDs, checks
+               ashterm tasks ID report JSON        record result; optional changedFiles, checks, errors, blockers
         """
 
     public static func run(text: String, project: String, roster: Roster,
-                           caller: RoomAgent, capacity: [String: ProviderCapacity] = [:]) throws -> (message: String, changed: Bool) {
+                           caller: RoomAgent, capacity: [String: ProviderCapacity] = [:],
+                           roles: [AgentRole] = RoleCatalog.builtin) throws -> (message: String, changed: Bool) {
         guard let data = text.data(using: .utf8), let words = try? JSONDecoder().decode([String].self, from: data) else {
             throw ProjectTaskCommandError.badArguments("The arguments are not a list of words.")
         }
@@ -42,13 +46,37 @@ public enum ProjectTaskCommand {
             .map { $0.normalized(in: roster) }
 
         guard let id = words.first else { return (list(tasks, roster: roster), false) }
+        if id == "help" { return (usage, false) }
         // The same answer for a task that does not exist and one the caller may not see.
         guard let task = tasks.first(where: { $0.id == id }) else { throw ProjectTaskError.notFound(id) }
-        guard words.count > 1 else { return (details(task, roster: roster, caller: caller, tasks: tasks, capacity: capacity), false) }
+        guard words.count > 1 else {
+            return (details(task, project: project, roster: roster, caller: caller, tasks: tasks, capacity: capacity), false)
+        }
 
         let value = words.dropFirst(2).joined(separator: " ")
         var changed = task
         switch words[1] {
+        case "child":
+            try requireReassignRights(caller, roster: roster)
+            let brief: TaskBrief = try decode(value)
+            guard roles.contains(where: { $0.id == brief.roleID }) else {
+                throw ProjectTaskCommandError.badArguments("There is no role \(brief.roleID). Roles: \(roles.map(\.id).joined(separator: ", ")).")
+            }
+            guard brief.acceptance.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+                throw ProjectTaskCommandError.badArguments("Give at least one acceptance criterion.")
+            }
+            var child = ProjectTask(title: brief.goal, description: brief.description, roomID: task.roomID,
+                                    roleID: brief.roleID, dependencies: brief.dependencyIDs)
+            child.parentID = task.id
+            try ProjectTaskStore.save(child, project: project, roster: roster, caller: caller, creating: true,
+                                      capacity: capacity, roles: roles)
+            return ("Created subtask \(child.id) of \(task.id).", true)
+        case "report":
+            let report: TaskReport = try decode(value)
+            guard !report.result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw ProjectTaskCommandError.badArguments("The report needs a result.")
+            }
+            changed.result = report.rendered
         case "assign":
             try requireReassignRights(caller, roster: roster)
             changed.agentID = try agentID(for: value, roster: roster)
@@ -74,11 +102,25 @@ public enum ProjectTaskCommand {
         default:
             throw ProjectTaskCommandError.badArguments("Unknown task command \(words[1]).")
         }
-        try ProjectTaskStore.save(changed, project: project, roster: roster, caller: caller, creating: false, capacity: capacity)
+        try ProjectTaskStore.save(changed, project: project, roster: roster, caller: caller, creating: false,
+                                  capacity: capacity, roles: roles)
         return ("Task \(id) updated.", true)
     }
 
     // MARK: - Private
+
+    private static func decode<T: Decodable>(_ text: String) throws -> T {
+        do {
+            return try JSONDecoder().decode(T.self, from: Data(text.utf8))
+        } catch DecodingError.keyNotFound(let key, _) {
+            throw ProjectTaskCommandError.badArguments("The JSON lacks “\(key.stringValue)”.")
+        } catch DecodingError.typeMismatch(_, let context) {
+            let field = context.codingPath.map(\.stringValue).joined(separator: ".")
+            throw ProjectTaskCommandError.badArguments("The JSON has a wrong value for “\(field)”.")
+        } catch {
+            throw ProjectTaskCommandError.badArguments("The argument is not valid JSON.")
+        }
+    }
 
     /// Refused before the argument is read, so a plain agent cannot probe other rooms by the errors.
     private static func requireReassignRights(_ caller: RoomAgent, roster: Roster) throws {
@@ -109,12 +151,20 @@ public enum ProjectTaskCommand {
         }.joined(separator: "\n")
     }
 
-    private static func details(_ task: ProjectTask, roster: Roster, caller: RoomAgent, tasks: [ProjectTask],
+    private static func details(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent, tasks: [ProjectTask],
                                 capacity: [String: ProviderCapacity]) -> String {
         var lines = ["Task \(task.id): \(oneLine(task.title))",
                      "Status: \(task.status.rawValue)",
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
                      "Agent: " + (task.agentID.flatMap { id in roster.agents.first { $0.id == id }?.name } ?? "nobody")]
+        if let role = task.roleID { lines.append("Role: " + role) }
+        if let parent = task.parentID { lines.append("Subtask of: " + parent) }
+        let waiting = ProjectTaskStore.unfinishedDependencies(of: task, in: tasks)
+        if !waiting.isEmpty { lines.append("Waits for: " + waiting.joined(separator: ", ")) }
+        let children = tasks.filter { $0.parentID == task.id }
+        if !children.isEmpty {
+            lines.append("Subtasks:\n" + children.map { "\($0.id)  [\($0.status.rawValue)]  \(oneLine($0.title))" }.joined(separator: "\n"))
+        }
         if !task.description.isEmpty { lines.append("Description:\n" + task.description) }
         for revision in task.revisions ?? [] {
             if let previous = revision.previousResult { lines.append("Previous result:\n" + previous) }
@@ -131,8 +181,19 @@ public enum ProjectTaskCommand {
             let rooms = roster.rooms.filter { room in manager || room.id == roster.roomID(of: caller) }
             lines.append("Rooms: " + rooms.map { "\($0.name) (\($0.id))" }.joined(separator: ", "))
             if let line = recommendation(for: task, among: candidates, roster: roster, tasks: tasks, capacity: capacity) { lines.append(line) }
+            if task.status != .done { lines.append(execution(of: task, project: project)) }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Tells whoever runs the task whether it may be split, and within what limits.
+    private static func execution(of task: ProjectTask, project: String) -> String {
+        let policy = DelegationPolicy(project: project)
+        guard policy.mode == .team || (policy.mode == .auto && complexity(of: task) == .complex) else {
+            return "Execution: one agent, no subtasks (\(policy.mode.rawValue) mode)"
+        }
+        return "Execution: may be split with ashterm tasks \(task.id) child JSON "
+            + "(\(policy.mode.rawValue) mode, depth \(policy.depth), \(policy.parallel) at a time)"
     }
 
     // MARK: - Recommendation
@@ -164,17 +225,21 @@ public enum ProjectTaskCommand {
     private enum Tier { case strong, balanced, light, unknown }
 
     private static func tier(of agent: RoomAgent) -> Tier {
-        let model = (agent.model ?? "").lowercased()
-        if model.contains("opus") || model.contains("fable") { return .strong }
-        if model.contains("sonnet") { return .balanced }
-        if model.contains("haiku") || agent.presetID.lowercased().contains("local") { return .light }
+        // "gemini" would read as "mini".
+        let model = (agent.model ?? "").lowercased().replacingOccurrences(of: "gemini", with: "")
+        func has(_ names: [String]) -> Bool { names.contains(where: model.contains) }
+        // A local server may carry any name, so the preset decides first.
+        if agent.presetID.lowercased().contains("local") { return .light }
+        if has(["haiku", "luna", "mini", "flash"]) { return .light }
+        if has(["opus", "fable", "astra"]) { return .strong }
+        if has(["sonnet", "gpt", "codex", "pro"]) { return .balanced }
         return .unknown
     }
 
     private static func tierName(_ tier: Tier) -> String? {
         switch tier {
         case .strong: "strong model"
-        case .balanced: "Sonnet"
+        case .balanced: "balanced model"
         case .light: "light model"
         case .unknown: nil
         }
@@ -299,6 +364,26 @@ public enum ProjectTaskCommand {
             return (selected.agent, selected.load)
         }
         return nil
+    }
+
+    /// An agent whose role does this kind of work on a stronger model than `agent`'s; the
+    /// strongest first, then the least busy. An unknown model counts as balanced.
+    static func strongerCandidate(than agent: RoomAgent, for task: ProjectTask, among candidates: [RoomAgent],
+                                  roster: Roster, tasks: [ProjectTask],
+                                  capacity: [String: ProviderCapacity] = [:]) -> RoomAgent? {
+        func rank(_ agent: RoomAgent) -> Int {
+            switch tier(of: agent) {
+            case .light: 0
+            case .balanced, .unknown: 1
+            case .strong: 2
+            }
+        }
+        func load(_ agent: RoomAgent) -> Int { tasks.filter { $0.status != .done && $0.agentID == agent.id }.count }
+        let current = skill(of: agent)
+        return candidates.filter {
+            $0.id != agent.id && rank($0) > rank(agent) && skill(of: $0) == current
+                && !roster.isPaused($0) && (capacity[$0.presetID]?.weight ?? 1) > 0
+        }.min { (-rank($0), load($0), $0.name) < (-rank($1), load($1), $1.name) }
     }
 
     /// Whom the task would best go to, with how to apply it. Only a suggestion: nothing is

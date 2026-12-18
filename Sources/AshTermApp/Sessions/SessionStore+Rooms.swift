@@ -192,7 +192,8 @@ extension SessionStore {
                                                           roles: roles)
             // The model the agent was stopped on, local presets included: the command line
             // honours it for local models too, falling back to the global one when empty.
-            let resolved = RoleLauncher.resolve(preset: preset, model: agent.model ?? "", role: role)
+            let resolved = RoleLauncher.resolve(preset: preset, model: agent.model ?? "", role: role,
+                                                isInstalled: { canLaunch($0, project: project) })
             var command = resolved.preset.command(prompt: conversation == nil ? task : nil,
                                                   model: resolved.model,
                                                   instructions: instructions,
@@ -348,6 +349,13 @@ extension SessionStore {
         }
     }
 
+    /// Whether a role may start on this program now: it is installed and its account has quota left.
+    func canLaunch(_ executable: String, project: String) -> Bool {
+        guard AgentCatalog.isInstalled(executable) else { return false }
+        let preset = AgentCatalog.presets.first { $0.executable == executable && !$0.usesLocalModel }
+        return preset.flatMap { taskProviderCapacity(project)[$0.id]?.weight }.map { $0 > 0 } ?? true
+    }
+
     func saveProjectTask(_ task: ProjectTask, project: String, creating: Bool) throws {
         let roster = rooms[project] ?? Roster()
         // A project not seen yet: remember its tasks before this change, or the change goes unnoticed.
@@ -355,13 +363,14 @@ extension SessionStore {
             _ = taskTransitions[project, default: TaskTransitions()].update(try ProjectTaskStore.load(project: project))
         }
         try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating,
-                                  capacity: taskProviderCapacity(project))
+                                  capacity: taskProviderCapacity(project), roles: roles)
         refreshTaskDelivery(project, roster: roster)
     }
 
     func refreshTaskDelivery(_ project: String, roster: Roster) {
         do {
             let tasks = try ProjectTaskStore.load(project: project)
+            taskBudgetTrees[project] = TaskBudgetTree(tasks: tasks)
             meteredTasks[project] = tasks.reduce(into: [String: [String]]()) { result, task in
                 if task.status == .inProgress, let id = task.normalized(in: roster).agentID {
                     result[id, default: []].append(task.id)
@@ -371,6 +380,7 @@ extension SessionStore {
             notifyTransitions(taskTransitions[project, default: TaskTransitions()].update(tasks), project: project)
         } catch {
             taskDeliveries[project] = nil
+            taskBudgetTrees[project] = nil
             meteredTasks[project] = nil
             roomError = "Cannot load project tasks: " + error.localizedDescription
         }
@@ -683,7 +693,7 @@ extension SessionStore {
                 guard caller.sessionID == request.sessionID else { return refuse("session has changed") }
                 let result = try ProjectTaskCommand.run(text: request.text, project: project,
                                                         roster: roster, caller: caller,
-                                                        capacity: taskProviderCapacity(project))
+                                                        capacity: taskProviderCapacity(project), roles: roles)
                 if result.changed { refreshTaskDelivery(project, roster: roster) }
                 return ControlResponse(ok: true, message: result.message)
             case .team:

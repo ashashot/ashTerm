@@ -73,9 +73,11 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     /// `nil` when any suitable role will do. Optional so tasks created before orchestration
     /// still decode.
     public var roleID: String?
-    /// Ids of tasks that must be done before this one starts. Optional and advisory: a task
-    /// whose dependency is gone keeps its other bindings.
+    /// Ids of tasks that must be done before an agent starts this one. An id that is no longer
+    /// in the list holds nothing back.
     public var dependencies: [String]?
+    /// The task this one is a part of, set once by `ashterm tasks ID child`.
+    public internal(set) var parentID: String?
     public var status: Status
     public let createdAt: Date
     public var updatedAt: Date
@@ -128,6 +130,8 @@ public enum ProjectTaskError: Error, Equatable, LocalizedError {
     case notFound(String)
     case alreadyExists(String)
     case forbidden
+    /// Why the project's rules keep an agent from this step right now.
+    case notAllowedNow(String)
 
     public var errorDescription: String? {
         switch self {
@@ -143,6 +147,7 @@ public enum ProjectTaskError: Error, Equatable, LocalizedError {
         case .notFound(let id): "There is no task \(id)."
         case .alreadyExists(let id): "Task \(id) already exists."
         case .forbidden: "You may not change this task."
+        case .notAllowedNow(let reason): reason
         }
     }
 }
@@ -182,7 +187,8 @@ public enum ProjectTaskStore {
     /// Creates (`creating`) or replaces a task after checking it and the caller's rights.
     /// Reading and writing happen under a file lock, and the file is replaced atomically.
     public static func save(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent?,
-                            creating: Bool, capacity: [String: ProjectTaskCommand.ProviderCapacity] = [:]) throws {
+                            creating: Bool, capacity: [String: ProjectTaskCommand.ProviderCapacity] = [:],
+                            roles: [AgentRole] = RoleCatalog.builtin) throws {
         var task = task
         let caller = try resolve(caller, in: roster)
         // Rights come first, so a refused caller learns nothing about rooms and agents.
@@ -196,6 +202,9 @@ public enum ProjectTaskStore {
                 if let caller {
                     guard isManager(caller) || roster.isLead(caller), canAccess(task, roster: roster, caller: caller)
                     else { throw ProjectTaskError.forbidden }
+                }
+                if let parentID = task.parentID {
+                    try checkSubtask(task, of: parentID, project: project, tasks: tasks, roster: roster, caller: caller)
                 }
                 try validate(&task, roster: roster)
                 if task.agentID == nil, isEnabled(autoAssignKey, project: project),
@@ -224,6 +233,15 @@ public enum ProjectTaskStore {
                     }
                 }
                 try validate(&task, roster: roster)
+                task.parentID = old.parentID
+                if caller != nil, task.status != old.status {
+                    try checkProgress(of: task, project: project, tasks: tasks)
+                }
+                if (task.revisions?.count ?? 0) > (old.revisions?.count ?? 0), task.agentID == current.agentID,
+                   DelegationPolicy(project: project).mode != .single,
+                   let stronger = escalation(of: task, roster: roster, tasks: tasks, capacity: capacity, roles: roles) {
+                    task.agentID = stronger.id
+                }
                 task = ProjectTask(keeping: task, createdAt: old.createdAt)
                 task.updatedAt = Date()
                 // Editing a done task keeps the day it was closed; an older one gets it from
@@ -266,6 +284,80 @@ public enum ProjectTaskStore {
         if let roomID = task.roomID { return roster.lead(of: roomID) }
         let leads = roster.rooms.compactMap { roster.lead(of: $0.id) }
         return leads.first { !roster.isPaused($0) } ?? leads.first
+    }
+
+    // MARK: - Subtasks
+
+    /// The parent must be open and within the caller's reach; agents also keep to the project's
+    /// delegation settings and to the budget of everything above.
+    private static func checkSubtask(_ task: ProjectTask, of parentID: String, project: String, tasks: [ProjectTask],
+                                     roster: Roster, caller: RoomAgent?) throws {
+        guard let parent = tasks.first(where: { $0.id == parentID }),
+              caller.map({ canAccess(parent, roster: roster, caller: $0) }) ?? true
+        else { throw ProjectTaskError.notFound(parentID) }
+        guard parent.status != .done, parent.status != .blocked else {
+            throw ProjectTaskError.notAllowedNow("Task \(parentID) is \(parent.status.rawValue): it takes no new subtasks.")
+        }
+        for id in task.dependencies ?? [] where !tasks.contains(where: { $0.id == id && $0.parentID == parentID }) {
+            throw ProjectTaskError.notAllowedNow("Dependency \(id) is not a subtask of \(parentID).")
+        }
+        guard caller != nil else { return }
+        let policy = DelegationPolicy(project: project)
+        switch policy.mode {
+        case .team: break
+        case .auto where ProjectTaskCommand.complexity(of: parent) == .complex: break
+        case .auto: throw ProjectTaskError.notAllowedNow("Task \(parentID) looks simple: one agent does it without subtasks.")
+        case .single: throw ProjectTaskError.notAllowedNow("This project works in single-agent mode, without subtasks.")
+        }
+        let tree = TaskBudgetTree(tasks: tasks)
+        guard tree.lineage(parentID).count <= policy.depth else {
+            throw ProjectTaskError.notAllowedNow("The delegation depth limit (\(policy.depth)) is reached.")
+        }
+        guard tree.hasCapacity(parentID, project: project) else { throw budgetReached }
+    }
+
+    private static let budgetReached = ProjectTaskError.notAllowedNow(
+        "The API budget of this task or of a task above it is used up. Ask the user to raise it.")
+
+    /// What an agent must wait for before it starts or closes the task.
+    private static func checkProgress(of task: ProjectTask, project: String, tasks: [ProjectTask]) throws {
+        guard task.status == .inProgress || task.status == .done else { return }
+        let waiting = unfinishedDependencies(of: task, in: tasks)
+        guard waiting.isEmpty else {
+            throw ProjectTaskError.notAllowedNow("Finish these tasks first: \(waiting.joined(separator: ", ")).")
+        }
+        if task.status == .done {
+            let open = tasks.filter { $0.parentID == task.id && $0.status != .done }.map(\.id)
+            guard open.isEmpty else {
+                throw ProjectTaskError.notAllowedNow("Finish the subtasks first: \(open.joined(separator: ", ")).")
+            }
+            return
+        }
+        guard TaskBudgetTree(tasks: tasks).hasCapacity(task.id, project: project) else { throw budgetReached }
+        guard let parentID = task.parentID else { return }
+        let limit = DelegationPolicy(project: project).parallel
+        guard tasks.filter({ $0.parentID == parentID && $0.id != task.id && $0.status == .inProgress }).count < limit else {
+            throw ProjectTaskError.notAllowedNow("\(limit) subtasks of \(parentID) are in progress already, the project's limit.")
+        }
+    }
+
+    static func unfinishedDependencies(of task: ProjectTask, in tasks: [ProjectTask]) -> [String] {
+        guard let ids = task.dependencies else { return [] }
+        return ids.filter { id in tasks.contains { $0.id == id && $0.status != .done } }
+    }
+
+    /// Who takes over a task sent back once too often: an agent of the same scope and kind of
+    /// work on a stronger model. Nil while the assignee has attempts left or nobody is stronger.
+    private static func escalation(of task: ProjectTask, roster: Roster, tasks: [ProjectTask],
+                                   capacity: [String: ProjectTaskCommand.ProviderCapacity],
+                                   roles: [AgentRole]) -> RoomAgent? {
+        guard let agent = task.agentID.flatMap({ id in roster.agents.first { $0.id == id } }) else { return nil }
+        let role = roles.first { $0.id == agent.roleID }
+        guard (task.revisions?.count ?? 0) >= role?.effectiveMaxAttempts ?? AgentRole.defaultMaxAttempts else { return nil }
+        let scope = task.roomID ?? roster.roomID(of: agent)
+        return ProjectTaskCommand.strongerCandidate(than: agent, for: task,
+                                                    among: roster.agents.filter { roster.roomID(of: $0) == scope },
+                                                    roster: roster, tasks: tasks, capacity: capacity)
     }
 
     // MARK: - Automation
@@ -431,8 +523,7 @@ public enum ProjectTaskStore {
         if let role = task.roleID?.trimmingCharacters(in: .whitespacesAndNewlines) {
             task.roleID = role.isEmpty ? nil : role
         }
-        // Dependencies are advisory, so a missing one is kept, but a task never depends on
-        // itself and repeats are dropped.
+        // A missing dependency is kept, but a task never depends on itself and repeats are dropped.
         if let deps = task.dependencies {
             var seen = Set<String>()
             let cleaned = deps
@@ -479,6 +570,7 @@ private extension ProjectTask {
         agentID = task.agentID
         roleID = task.roleID
         dependencies = task.dependencies
+        parentID = task.parentID
         status = task.status
         self.createdAt = createdAt
         updatedAt = task.updatedAt

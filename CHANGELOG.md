@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Launch All in a room's header starts its closed agents, and each agent's row has Launch, Pause or
+  Resume next to Task.
 - A task's assignee can be Nobody: the task waits, with no automatic assignment and no request to the
   project manager or room lead, until you choose an agent. Auto keeps the previous behaviour.
 - A click on a notification opens what it is about, on the Mac and in ashTerm Remote: the task in the
@@ -32,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A room's agent rows no longer show tokens; they stay in Usage by agent. In a narrow window an
+  agent's status moves under its name.
 - The project overview follows the 2.0 design: views, launch button and New room in the
   toolbar; rooms with their agents on the left; details, latest update, budget, limits and
   resources on the right; each pending approval as its own card.

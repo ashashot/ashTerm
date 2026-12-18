@@ -279,7 +279,6 @@
 "Launch Agent…" = "Запустить агента…";
 "Launch all agents" = "Запустить всех агентов";
 "Launch All Agents" = "Запустить всех агентов";
-"Launch all agents, elect a lead (spends a few tokens), rename or delete the room" = "Запустить всех агентов, выбрать руководителя (потребуется несколько токенов), переименовать или удалить комнату";
 "Launch all agents, pause the project, new room, open a session in the folder" = "Запустить всех агентов, приостановить проект, создать комнату или открыть сессию в папке";
 "Launch Claude Code" = "Запустить Claude Code";
 "Launch Codex with full access?" = "Запустить Codex с полным доступом?";
@@ -674,3 +673,15 @@
 "Send Test Notification" = "Отправить тестовое уведомление";
 "This file is not an Apple push key." = "Этот файл не является push-ключом Apple.";
 "With a key, ashTerm notifies the phone even when ashTerm Remote is closed. Titles of tasks and sessions, project folders and agents' messages to you pass through Apple. The key is kept in this Mac's Keychain." = "С ключом ashTerm уведомляет телефон, даже когда ashTerm Remote закрыт. Названия задач и сессий, папки проектов и сообщения агентов вам проходят через серверы Apple. Ключ хранится в Связке ключей этого Mac.";
+"Launch All" = "Запустить всех";
+"Launch every closed agent of the room" = "Запустить всех закрытых агентов комнаты";
+"Resume the room first" = "Сначала возобновите работу комнаты";
+"All agents are already running" = "Все агенты уже запущены";
+"Launch the agent: new session with the same role, model and room" = "Запустить агента: новая сессия с той же ролью, моделью и комнатой";
+"Pause %@" = "Приостановить %@";
+"Pause the agent: its processes freeze and no tokens are spent" = "Приостановить агента: его процессы замрут, токены не расходуются";
+"Resume %@" = "Возобновить %@";
+"Resume the agent" = "Возобновить работу агента";
+"The whole room is paused: resume the room first" = "Вся комната на паузе: сначала возобновите её работу";
+"The session is closed" = "Сессия закрыта";
+"Elect a lead (spends a few tokens), rename or delete the room" = "Выбрать руководителя (потребуется несколько токенов), переименовать или удалить комнату";

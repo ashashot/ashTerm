@@ -220,13 +220,29 @@ struct AddAgentSheet: View {
     }
 }
 
-/// One agent of the room as in docs/mockups/01-project.png: role tile, name and model, Lead,
-/// status, Task, its session, and the rest (resume, pause, appoint, delete) under the overflow menu.
+/// How much of a room fits its card.
+enum RoomWidth {
+    /// Launch All is an icon, and agents show their status under the name.
+    case narrow
+    /// Agents show their status under the name.
+    case compact
+    case full
+
+    init(_ width: CGFloat) {
+        self = width < 520 ? .narrow : width < 680 ? .compact : .full
+    }
+}
+
+/// One agent of the room as in docs/mockups/44-room-launch.html: role tile, name and model, Lead,
+/// status, Task, launch or pause, its session, and the rest under the overflow menu.
 struct RoomAgentRow: View {
     let agent: RoomAgent
     let projectPath: String
+    /// The card is too narrow for the Lead and status columns: they go to the name's column.
+    var isCompact = false
     let onDelete: () -> Void
     @Environment(SessionStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isLead: Bool { store.rooms[projectPath]?.isLead(agent) == true }
 
@@ -243,6 +259,12 @@ struct RoomAgentRow: View {
                     Text(agent.name)
                         .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
                         .lineLimit(1)
+                    if isCompact && isLead {
+                        Image(systemName: "star.fill")
+                            .symbolRenderingMode(.multicolor)
+                            .accessibilityLabel("Lead")
+                            .help("Room lead: talks to other rooms")
+                    }
                     if agent.worktree {
                         Image(systemName: "arrow.triangle.branch")
                             .foregroundStyle(.secondary)
@@ -254,68 +276,101 @@ struct RoomAgentRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .help(detail)
+                if isCompact { status.font(.system(size: DesignTokens.TextSize.metadata)) }
             }
             .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
-            Group {
-                if isLead {
-                    Label("Lead", systemImage: "star.fill")
-                        .symbolRenderingMode(.multicolor)
-                        .foregroundStyle(.primary)
-                        .help("Room lead: talks to other rooms")
+            if !isCompact {
+                Group {
+                    if isLead {
+                        Label("Lead", systemImage: "star.fill")
+                            .symbolRenderingMode(.multicolor)
+                            .foregroundStyle(.primary)
+                            .help("Room lead: talks to other rooms")
+                    }
                 }
-            }
-            .frame(width: 70, alignment: .leading)
-            StatusLabel(style: DesignTokens.StatusStyle(store.activity(of: agent)),
-                        emphasized: store.activity(of: agent) == .needsAttention)
-                .frame(minWidth: 150, alignment: .leading)
-            if let session = store.session(for: agent), let usage = usageText(session) {
-                Text(usage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .help("This session: cost at API prices, and tokens used on a subscription")
+                .frame(width: 70, alignment: .leading)
+                status.frame(minWidth: 150, alignment: .leading)
             }
             Button("Task") { store.presentedSheet = .roomTask(projectPath, agent.id) }
                 .help("A new task into the agent's session")
+            actionButton
             sessionButton
             overflowMenu
         }
         .font(.system(size: DesignTokens.TextSize.body))
     }
 
-    private func usageText(_ session: TerminalSession) -> String? {
-        let subscription = session.agentHistory.values.filter { $0.billing == .subscription }
-            .reduce(0) { $0 + $1.usage.total }
-        // No reported cost (subscription, local or unknown price) leaves tokens, never a zero bill.
-        let total = session.agentUsage.total
-        return SpendText.summary(apiUSD: session.agentCostUSD ?? 0, subscriptionTokens: subscription)
-            ?? (total > 0 ? Format.tokens(total) + " tok" : nil)
+    private var status: some View {
+        let activity = store.activity(of: agent)
+        return StatusLabel(style: DesignTokens.StatusStyle(activity), emphasized: activity == .needsAttention)
     }
 
-    /// Goes to the live session, or starts a new one when the agent is closed.
-    @ViewBuilder private var sessionButton: some View {
-        if store.session(for: agent) != nil {
-            Button("Open Session", systemImage: "apple.terminal") { focus() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .frame(width: 32, height: 32)
-                .help("Go to the agent's session")
-        } else {
-            let problem = store.relaunchProblem(agent, project: projectPath)
-            Button("Start New Session", systemImage: "arrow.clockwise.circle") {
-                store.relaunch(agent, project: projectPath)
+    private enum Action { case launch, pause, resume }
+
+    private var pausedWithRoom: Bool { store.rooms[projectPath]?.room(of: agent)?.isPaused == true }
+
+    private var action: Action {
+        if store.rooms[projectPath]?.isPaused(agent) == true { return .resume }
+        return store.session(for: agent) == nil ? .launch : .pause
+    }
+
+    /// Launch, pause or resume: one slot of a fixed size, so rows stay put when the state changes.
+    private var actionButton: some View {
+        let action = action
+        return Group {
+            switch action {
+            case .launch:
+                let problem = store.relaunchProblem(agent, project: projectPath)
+                slotButton("Launch \(agent.name)", symbol: "play.fill", color: DesignTokens.Status.working,
+                           help: problem ?? InterfaceLanguage.current.text("Launch the agent: new session with the same role, model and room"),
+                           isEnabled: problem == nil) {
+                    store.relaunch(agent, project: projectPath)
+                }
+            case .pause:
+                slotButton("Pause \(agent.name)", symbol: "pause.fill", color: DesignTokens.textSecondary,
+                           help: InterfaceLanguage.current.text("Pause the agent: its processes freeze and no tokens are spent")) {
+                    store.setPaused(true, agent: agent, project: projectPath)
+                }
+            case .resume:
+                slotButton("Resume \(agent.name)", symbol: "play.fill", color: DesignTokens.Status.attention,
+                           help: pausedWithRoom ? InterfaceLanguage.current.text("The whole room is paused: resume the room first")
+                                                : InterfaceLanguage.current.text("Resume the agent"),
+                           isEnabled: !pausedWithRoom) {
+                    store.setPaused(false, agent: agent, project: projectPath)
+                }
             }
+        }
+        .frame(width: 32, height: 32)
+        .animation(DesignTokens.Motion.statusFade(reduceMotion: reduceMotion), value: action)
+    }
+
+    private func slotButton(_ title: LocalizedStringKey, symbol: String, color: Color, help: String,
+                            isEnabled: Bool = true, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Label(title, systemImage: symbol)
+                .foregroundStyle(isEnabled ? color : DesignTokens.Status.closed)
+                .frame(width: 32, height: 32)
+                .contentShape(.rect)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .disabled(!isEnabled)
+        .help(help)
+    }
+
+    /// Goes to the live session; a closed agent has none to open.
+    private var sessionButton: some View {
+        let closed = store.session(for: agent) == nil
+        return Button("Open Session", systemImage: "apple.terminal") { focus() }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .frame(width: 32, height: 32)
-            .disabled(problem != nil)
-            .help(problem ?? "The session is closed: start a new one with the same role, model and room")
-        }
+            .disabled(closed)
+            .help(closed ? "The session is closed" : "Go to the agent's session")
     }
 
     private var overflowMenu: some View {
         let pausedAlone = agent.isPaused == true
-        let pausedWithRoom = store.rooms[projectPath]?.room(of: agent)?.isPaused == true
         let problem = store.relaunchProblem(agent, project: projectPath)
         let closed = store.session(for: agent) == nil
         return Menu {

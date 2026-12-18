@@ -30,6 +30,8 @@ struct ProjectDashboard: View {
     @State private var naming: RoomName?
     @State private var roomName = ""
     @State private var isWide = true
+    /// Every room card has the width of the main column.
+    @State private var roomWidth = RoomWidth.full
     @AppStorage(ProjectTab.key) private var tab = ProjectTab.overview
 
     /// What the confirmation dialog is about to remove.
@@ -150,7 +152,10 @@ struct ProjectDashboard: View {
             overviewHeading
                 .padding(.bottom, DesignTokens.Spacing.xs)
             ForEach(store.approvals(in: projectPath)) { ApprovalCard(approval: $0) }
-            ForEach(roster.rooms) { roomCard($0) }
+            ForEach(roster.rooms) { room in
+                roomCard(room)
+                    .onGeometryChange(for: RoomWidth.self) { RoomWidth($0.size.width) } action: { roomWidth = $0 }
+            }
             if roster.rooms.isEmpty {
                 DashboardCard(title: "Rooms") {
                     Text("No rooms yet. Create one with New Room to add agents.").foregroundStyle(.secondary)
@@ -430,12 +435,11 @@ struct ProjectDashboard: View {
         }
     }
 
-    /// A room as in docs/mockups/01-project.png: name and size, Add agent, pause, and the rest
-    /// (launch, election, rename, delete) under the overflow menu.
+    /// A room as in docs/mockups/44-room-launch.html: name and size, Add agent, Launch All, pause,
+    /// and the rest (election, rename, delete) under the overflow menu.
     private func roomCard(_ room: Room) -> some View {
         let agents = roster.agents(in: room.id)
         let paused = room.isPaused == true
-        let closed = store.closedAgents(projectPath, room: room)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: DesignTokens.Spacing.sm) {
                 Text(room.name)
@@ -445,21 +449,22 @@ struct ProjectDashboard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: DesignTokens.Spacing.xs)
-                Button("Add agent") { store.presentedSheet = .addAgent(projectPath, room: room.id) }
-                    .help("Add an agent to the room")
+                Button { store.presentedSheet = .addAgent(projectPath, room: room.id) } label: {
+                    Text("Add agent").frame(minHeight: 20)
+                }
+                .controlSize(.large)
+                .help("Add an agent to the room")
+                launchAllButton(room, agents: agents)
                 Button(paused ? "Resume Room" : "Pause Room", systemImage: paused ? "play.fill" : "pause.fill") {
                     store.setPaused(!paused, room: room, project: projectPath)
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
+                .foregroundStyle(paused ? DesignTokens.Status.attention : DesignTokens.textSecondary)
                 .frame(width: 32, height: 32)
                 .disabled(agents.isEmpty && !paused)
                 .help(paused ? "Resume the room" : "Pause the room: processes freeze and no tokens are spent")
                 Menu {
-                    Button("Launch All Agents", systemImage: "play.circle") {
-                        store.relaunchAll(in: projectPath, room: room)
-                    }
-                    .disabled(closed.isEmpty)
                     Button("Elect a Lead", systemImage: "star") {
                         store.startElection(in: room.id, project: projectPath)
                     }
@@ -479,7 +484,7 @@ struct ProjectDashboard: View {
                 .labelStyle(.iconOnly)
                 .fixedSize()
                 .frame(width: 32, height: 32)
-                .help("Launch all agents, elect a lead (spends a few tokens), rename or delete the room")
+                .help("Elect a lead (spends a few tokens), rename or delete the room")
             }
             .padding(.bottom, DesignTokens.Spacing.sm)
             if agents.isEmpty {
@@ -490,7 +495,7 @@ struct ProjectDashboard: View {
             }
             ForEach(agents) { agent in
                 Divider()
-                RoomAgentRow(agent: agent, projectPath: projectPath) { removing = .agent(agent) }
+                RoomAgentRow(agent: agent, projectPath: projectPath, isCompact: roomWidth != .full) { removing = .agent(agent) }
                     .padding(.vertical, DesignTokens.Spacing.sm)
             }
             AgentUsageBreakdown(project: projectPath, roomID: room.id, agents: agents)
@@ -498,6 +503,33 @@ struct ProjectDashboard: View {
         }
         .padding(DesignTokens.Spacing.md)
         .dashboardCardBackground()
+    }
+
+    /// Starts every closed agent of the room; a narrow card keeps only the icon.
+    @ViewBuilder private func launchAllButton(_ room: Room, agents: [RoomAgent]) -> some View {
+        let problem = launchAllProblem(room, agents: agents)
+        let button = Button { store.relaunchAll(in: projectPath, room: room) } label: {
+            Label("Launch All", systemImage: "play.fill").frame(minHeight: 20)
+        }
+        .controlSize(.large)
+        .disabled(problem != nil)
+        .help(problem ?? InterfaceLanguage.current.text("Launch every closed agent of the room"))
+        if roomWidth == .narrow {
+            button.labelStyle(.iconOnly)
+        } else {
+            button.labelStyle(.titleAndIcon)
+        }
+    }
+
+    /// Why Launch All has nothing to start, if so.
+    private func launchAllProblem(_ room: Room, agents: [RoomAgent]) -> String? {
+        let language = InterfaceLanguage.current
+        if agents.isEmpty { return language.text("Nobody in the room yet.") }
+        if room.isPaused == true { return language.text("Resume the room first") }
+        if !store.closedAgents(projectPath, room: room).isEmpty { return nil }
+        let closed = agents.filter { store.session(for: $0) == nil }
+        return closed.lazy.compactMap { store.relaunchProblem($0, project: projectPath) }.first
+            ?? language.text("All agents are already running")
     }
 
     /// `3 agents`, with what the room is doing when it matters.

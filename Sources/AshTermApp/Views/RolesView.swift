@@ -75,6 +75,7 @@ struct RolesView: View {
                         .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .semibold))
                     if modified { tag("edited") }
                     if !builtin { tag("custom") }
+                    if role.executionMode != .write { tag(role.executionMode.title.lowercased()) }
                 }
                 Text(role.summary)
                     .font(.system(size: DesignTokens.TextSize.metadata))
@@ -147,6 +148,13 @@ private struct RoleEditor: View {
     @State private var summary = ""
     @State private var icon = "person"
     @State private var model = ""
+    @State private var provider = ""
+    @State private var fallbacks = ""
+    @State private var effort: RoleReasoningEffort?
+    @State private var capabilities = ""
+    @State private var mode = RoleExecutionMode.write
+    @State private var tokenBudget: Int?
+    @State private var attempts = AgentRole.defaultMaxAttempts
     @State private var instructions = Self.template
     @State private var error: String?
     @State private var generation: Task<Void, Never>?
@@ -172,6 +180,11 @@ private struct RoleEditor: View {
         "checklist", "book", "lock.shield", "paintbrush", "megaphone", "chart.bar",
         "cart", "globe", "iphone", "cpu", "hammer", "lightbulb",
     ]
+
+    /// Agent families a role can prefer, by their raw values in `AgentRole.preferredProvider`.
+    private static let providers: [(id: String, title: String)] = AgentFamily.allCases.map { ($0.rawValue, $0.title) }
+
+    private static let modelSuggestions = ["sonnet", "opus", "haiku"]
 
     private var canSave: Bool {
         !title.trimmingCharacters(in: .whitespaces).isEmpty
@@ -202,23 +215,67 @@ private struct RoleEditor: View {
                 }
             }
             .pickerStyle(.menu)
-            Picker("Model", selection: $model) {
-                Text("Default").tag("")
-                Text("sonnet").tag("sonnet")
-                Text("opus").tag("opus")
-                Text("haiku").tag("haiku")
+            Section {
+                Picker("Provider", selection: $provider) {
+                    Text("Any").tag("")
+                    ForEach(Self.providers, id: \.id) { Text($0.title).tag($0.id) }
+                }
+                HStack {
+                    TextField("Model", text: $model, prompt: Text("Default"))
+                    Menu {
+                        ForEach(Self.modelSuggestions, id: \.self) { name in Button(name) { model = name } }
+                        Divider()
+                        Button("Default") { model = "" }
+                    } label: {
+                        Label("Suggested Models", systemImage: "chevron.down")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .labelStyle(.iconOnly)
+                    .fixedSize()
+                }
+                TextField("Fallback models", text: $fallbacks, prompt: Text("opus, haiku"))
+                    .help("Tried in order when the model is unavailable. Separate with commas.")
+                Picker("Reasoning effort", selection: $effort) {
+                    Text("Default").tag(RoleReasoningEffort?.none)
+                    ForEach(RoleReasoningEffort.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                }
+            } header: {
+                Text("Model")
+            } footer: {
+                Text("The cheapest model that can do the job comes first; fallbacks are used only when it is unavailable.")
             }
-            Section("Instructions and conditions") {
+            Section("Execution") {
+                Picker("Mode", selection: $mode) {
+                    ForEach(RoleExecutionMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                TextField("Required capabilities", text: $capabilities, prompt: Text("vision, browser"))
+                    .help("What the model must support. Separate with commas.")
+                TextField("Token budget", value: $tokenBudget, format: .number, prompt: Text("No limit"))
+                    .help("Tokens one task of this role may spend. Leave empty for no limit.")
+                Stepper("Attempts before escalation: \(attempts)", value: $attempts, in: 1...10)
+            }
+            Section {
                 TextEditor(text: $instructions)
                     .font(.body)
-                    .frame(minHeight: 220)
+                    .frame(minHeight: 200)
+            } header: {
+                HStack {
+                    Text("Instructions and conditions")
+                    Spacer()
+                    Text("≈\(AgentRole.estimatedTokens(instructions)) tokens")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .help("Role instructions work best at 200–600 tokens: each agent gets them on every launch.")
+                }
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 560)
+        .frame(width: 540, height: 720)
         .navigationTitle(heading)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -284,16 +341,39 @@ private struct RoleEditor: View {
         summary = source.summary
         icon = source.icon
         model = source.suggestedModel ?? ""
+        provider = source.preferredProvider ?? ""
+        fallbacks = source.fallbackModels.joined(separator: ", ")
+        effort = source.reasoningEffort
+        capabilities = source.requiredCapabilities.joined(separator: ", ")
+        mode = source.executionMode
+        tokenBudget = source.tokenBudget
+        attempts = source.effectiveMaxAttempts
         instructions = source.instructions
+    }
+
+    /// "a, b,, c" → ["a", "b", "c"].
+    private static func list(_ text: String) -> [String] {
+        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     private func save() {
         let name = title.trimmingCharacters(in: .whitespaces)
         let id = if case .edit(let role) = draft { role.id } else { store.roleStore.freeID(for: name) }
+        let trimmedModel = model.trimmingCharacters(in: .whitespaces)
+        // The default stays unset, so a built-in role saved untouched is still not an edit.
+        let original: AgentRole? = if case .edit(let role) = draft { role } else { nil }
+        let keepsDefaultAttempts = original?.maxAttempts == nil && attempts == AgentRole.defaultMaxAttempts
         let role = AgentRole(id: id, title: name, icon: icon,
                              summary: summary.trimmingCharacters(in: .whitespaces),
-                             suggestedModel: model.isEmpty ? nil : model,
-                             instructions: instructions.trimmingCharacters(in: .whitespacesAndNewlines))
+                             suggestedModel: trimmedModel.isEmpty ? nil : trimmedModel,
+                             instructions: instructions.trimmingCharacters(in: .whitespacesAndNewlines),
+                             preferredProvider: provider.isEmpty ? nil : provider,
+                             fallbackModels: Self.list(fallbacks),
+                             reasoningEffort: effort,
+                             requiredCapabilities: Self.list(capabilities),
+                             executionMode: mode,
+                             tokenBudget: tokenBudget.flatMap { $0 > 0 ? $0 : nil },
+                             maxAttempts: keepsDefaultAttempts ? nil : attempts)
         do {
             try store.saveRole(role)
             dismiss()

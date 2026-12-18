@@ -56,6 +56,33 @@ struct APIClientTests {
         #expect(APIClient.errorMessage(in: Data("oops".utf8)) == nil)
     }
 
+    @Test func acceptsEachNotificationPageOnceAcrossReconnects() {
+        var cursor = NotificationCursor()
+        let baseline = API.NotificationPage(cursor: "mac:0", events: [])
+        let event = API.NotificationEvent(id: "mac:1", title: "Task completed", body: "Release build")
+        let page = API.NotificationPage(cursor: "mac:1", events: [event])
+        #expect(cursor.accept(baseline, requestedAfter: nil).isEmpty)
+        #expect(cursor.accept(page, requestedAfter: "mac:0") == [event])
+        #expect(cursor.accept(page, requestedAfter: "mac:0").isEmpty)
+        #expect(cursor.accept(page, requestedAfter: "mac:1").isEmpty)
+        let restart = API.NotificationPage(cursor: "restart:0", events: [])
+        #expect(cursor.accept(restart, requestedAfter: "mac:1").isEmpty)
+        #expect(cursor.value == "restart:0")
+    }
+
+    @Test func readsNotificationsWithThePairedTokenAndOpaqueCursor() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [NotificationEndpoint.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let client = APIClient(pairing: self.client.pairing, session: session)
+        let baseline = try await client.notifications(after: nil)
+        #expect(baseline.cursor == "mac:0" && baseline.events.isEmpty)
+        let page = try await client.notifications(after: baseline.cursor)
+        #expect(page.cursor == "mac:1")
+        #expect(page.events == [.init(id: "mac:1", title: "Task completed", body: "Release build")])
+    }
+
     @Test func parsesTheDatesAshTermSends() {
         #expect(APIClient.parseDate("2026-12-15T13:26:09Z") != nil)
         #expect(APIClient.parseDate("2026-12-15T13:26:09.123Z") != nil)
@@ -280,6 +307,34 @@ private final class LimitsEndpoint: URLProtocol, @unchecked Sendable {
           "windows":[{"label":"5h","remaining":75,"resetsAt":"2026-12-16T15:00:00Z"}]},
          {"name":"Gemini","hint":"h","windows":[]}]}
         """#
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+private final class NotificationEndpoint: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.path == "/api/notifications", request.httpMethod == "GET",
+              request.value(forHTTPHeaderField: "Authorization") == "Bearer secret-token-1234567" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let json: String
+        switch URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
+        case nil:
+            json = #"{"cursor":"mac:0","events":[]}"#
+        case [URLQueryItem(name: "cursor", value: "mac:0")]:
+            json = #"{"cursor":"mac:1","events":[{"id":"mac:1","title":"Task completed","body":"Release build"}]}"#
+        default:
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(json.utf8))

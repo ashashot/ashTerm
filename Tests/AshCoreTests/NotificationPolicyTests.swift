@@ -44,6 +44,34 @@ struct NotificationPolicyTests {
         #expect(transitions.update([ProjectTask(title: "Quick", status: .done)]).count == 1)
     }
 
+    @Test func distinguishesCreationsFromEveryStatusChangeOfAnExistingTask() {
+        var transitions = TaskTransitions()
+        var task = ProjectTask(title: "Travel")
+        #expect(transitions.updateChanges([task]).isEmpty)
+
+        task.title = "Renamed"
+        #expect(transitions.updateChanges([task]).isEmpty)
+        var previous = task.status
+        for status in [ProjectTask.Status.inProgress, .blocked, .done, .todo] {
+            task.status = status
+            let changes = transitions.updateChanges([task])
+            #expect(changes.map(\.task) == [task])
+            #expect(changes.first?.previousStatus == previous)
+            #expect(changes.first?.notifiesOnRemote == true)
+            #expect(transitions.updateChanges([task]).isEmpty)
+            previous = status
+        }
+
+        let blocked = ProjectTask(title: "Created blocked", status: .blocked)
+        let done = ProjectTask(title: "Created done", status: .done)
+        let todo = ProjectTask(title: "Created to do")
+        let changes = transitions.updateChanges([task, blocked, done, todo])
+        #expect(changes.allSatisfy { $0.previousStatus == nil })
+        #expect(changes.filter(\.notifiesOnMac).map(\.task) == [blocked, done])
+        #expect(changes.filter(\.notifiesOnRemote).map(\.task) == [blocked, done])
+        #expect(transitions.updateChanges([task]).isEmpty)
+    }
+
     @Test func oneWaitIsAnnouncedOnce() {
         var ledger = AttentionLedger()
         func announce(after: TimeInterval) -> Bool { ledger.announce("s", at: start.addingTimeInterval(after)) }

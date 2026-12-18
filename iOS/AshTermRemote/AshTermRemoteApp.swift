@@ -1,14 +1,31 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct AshTermRemoteApp: App {
     @State private var model = RemoteModel()
+
+    init() {
+        UNUserNotificationCenter.current().delegate = ForegroundNotifications.shared
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
         }
+    }
+}
+
+@MainActor
+private final class ForegroundNotifications: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = ForegroundNotifications()
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
     }
 }
 

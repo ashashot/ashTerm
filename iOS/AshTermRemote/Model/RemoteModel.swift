@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import UIKit
+import UserNotifications
 
 /// The app's state: the pairing, the Mac's last known state and the connection.
 /// Views poll through it while they are on screen, as the web remote does.
@@ -15,6 +16,8 @@ final class RemoteModel {
     private(set) var pairing: Pairing?
     private(set) var state: API.State?
     private(set) var connection: Connection = .connecting
+    private(set) var notificationPermission: UNAuthorizationStatus = .notDetermined
+    @ObservationIgnored private var notificationCursor = NotificationCursor()
     /// A short message shown over the content, like the web remote's toast.
     var toast: String?
 
@@ -41,6 +44,7 @@ final class RemoteModel {
         let client = APIClient(pairing: pairing, device: UIDevice.current.model)
         let state = try await client.state()
         PairingStore.save(pairing)
+        notificationCursor = NotificationCursor()
         self.pairing = pairing
         self.state = state
         connection = .online
@@ -49,6 +53,7 @@ final class RemoteModel {
     func unpair() {
         PairingStore.clear()
         pairing = nil
+        notificationCursor = NotificationCursor()
         state = nil
         connection = .connecting
     }
@@ -57,9 +62,41 @@ final class RemoteModel {
 
     /// Refreshes the state every few seconds while the caller's task lives.
     func pollState(every interval: Duration = .seconds(2.5)) async {
+        await refreshNotificationPermission()
         while !Task.isCancelled {
             await refreshState()
+            if connection == .online { await refreshNotifications() }
             try? await Task.sleep(for: interval)
+        }
+    }
+
+    func requestNotifications() async {
+        do {
+            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        } catch {
+            show(error.localizedDescription)
+        }
+        await refreshNotificationPermission()
+    }
+
+    private func refreshNotificationPermission() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        notificationPermission = settings.authorizationStatus
+    }
+
+    private func refreshNotifications() async {
+        guard notificationPermission == .authorized, !Task.isCancelled, let client else { return }
+        let cursor = notificationCursor.value
+        guard let page = try? await client.notifications(after: cursor),
+              !Task.isCancelled, pairing == client.pairing else { return }
+        let center = UNUserNotificationCenter.current()
+        for event in notificationCursor.accept(page, requestedAfter: cursor) {
+            let content = UNMutableNotificationContent()
+            content.title = event.title
+            content.body = event.body
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: event.id, content: content, trigger: nil)
+            center.add(request, withCompletionHandler: nil)
         }
     }
 

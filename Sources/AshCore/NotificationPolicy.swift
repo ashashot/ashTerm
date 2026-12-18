@@ -24,20 +24,38 @@ public struct NotificationSettings: Sendable, Equatable {
     }
 }
 
-/// Finds the tasks of a project that have just become done or blocked.
+/// Compares task statuses with the last successful read of a project.
 public struct TaskTransitions: Sendable {
+    public struct Change: Sendable {
+        public let task: ProjectTask
+        /// Nil when the task appeared after the baseline was recorded.
+        public let previousStatus: ProjectTask.Status?
+
+        public var notifiesOnMac: Bool { task.status == .done || task.status == .blocked }
+        public var notifiesOnRemote: Bool { previousStatus != nil || notifiesOnMac }
+    }
+
     private var known: [String: ProjectTask.Status]?
 
     public init() {}
 
     public var hasBaseline: Bool { known != nil }
 
-    /// The first call only remembers what is already there, so nothing old is announced.
+    /// Tasks that have just become done or blocked, including newly created tasks.
     public mutating func update(_ tasks: [ProjectTask]) -> [ProjectTask] {
+        updateChanges(tasks).filter(\.notifiesOnMac).map(\.task)
+    }
+
+    /// The first call only records a baseline. Later calls include creations and status changes.
+    public mutating func updateChanges(_ tasks: [ProjectTask]) -> [Change] {
         let previous = known
         known = Dictionary(tasks.map { ($0.id, $0.status) }, uniquingKeysWith: { _, last in last })
         guard let previous else { return [] }
-        return tasks.filter { ($0.status == .done || $0.status == .blocked) && previous[$0.id] != $0.status }
+        return tasks.compactMap { task in
+            let old = previous[task.id]
+            guard old != task.status else { return nil }
+            return Change(task: task, previousStatus: old)
+        }
     }
 }
 

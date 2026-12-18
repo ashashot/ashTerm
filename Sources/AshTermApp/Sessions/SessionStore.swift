@@ -121,6 +121,7 @@ final class SessionStore {
     @ObservationIgnored private var usageLedgers: [String: AgentUsageLedger] = [:]
     @ObservationIgnored var taskTransitions: [String: TaskTransitions] = [:]
     @ObservationIgnored var attentionLedger = AttentionLedger()
+    @ObservationIgnored var remoteNotifications = RemoteNotifications()
     @ObservationIgnored private var usageAlerts = UsageAlerts()
     @ObservationIgnored private var usageCheckedAt = Date.distantPast
     @ObservationIgnored var taskQuotaReadings: [TaskQuotaProvider: SidebarQuota] = [:]
@@ -609,11 +610,14 @@ final class SessionStore {
             recorder.addEvent(session, kind: "attention", detail: message)
             // A question already announced from the screen is not announced again by its bell.
             let isNew = attentionLedger.announce(session.id, at: Date())
-            guard !isVisible, isNew || !approvals.contains(where: { $0.sessionID == session.id }) else { return }
             let agent = session.summary.agentInfos.first?.label ?? session.summary.activity ?? "A process"
+            let display = label(for: session)
+            let title = InterfaceLanguage.current.text("\(display.detail == nil ? "\(agent) in “\(session.displayName)”" : display.title) is waiting for you")
+            if isNew { recordRemoteAttention(title: title) }
+            guard !isVisible, isNew || !approvals.contains(where: { $0.sessionID == session.id }) else { return }
             Notifier.shared.post(
                 .attention,
-                title: InterfaceLanguage.current.text("\(label(for: session).detail == nil ? "\(agent) in “\(session.displayName)”" : label(for: session).title) is waiting for you"),
+                title: title,
                 body: message ?? InterfaceLanguage.current.text("Your answer or confirmation is needed."),
                 target: session.id
             )
@@ -635,6 +639,10 @@ final class SessionStore {
                 target: session.id
             )
         }
+    }
+
+    func recordRemoteAttention(title: String) {
+        remoteNotifications.append(title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."))
     }
 
     /// An agent that exits with an error, not because somebody stopped it.

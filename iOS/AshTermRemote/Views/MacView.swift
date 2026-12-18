@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 
 /// The paired Mac: its name, address and connection, and a way to unpair.
 struct MacView: View {
@@ -21,6 +23,20 @@ struct MacView: View {
                         }
                     }
                     LabeledContent("Typing into sessions", value: model.state?.allowsTyping == true ? "Allowed" : "Off")
+                }
+                Section {
+                    switch model.notificationPermission {
+                    case .authorized:
+                        LabeledContent("Notifications", value: "Allowed")
+                    case .denied:
+                        if let settings = URL(string: UIApplication.openSettingsURLString) {
+                            Link("Open Notification Settings", destination: settings)
+                        }
+                    default:
+                        Button("Enable Notifications") { Task { await model.requestNotifications() } }
+                    }
+                } footer: {
+                    Text("Receive task updates and requests for your input while ashTerm Remote is open.")
                 }
                 limitsSection
                 if case let .offline(reason) = model.connection {

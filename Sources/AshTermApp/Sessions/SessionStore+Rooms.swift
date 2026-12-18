@@ -402,7 +402,7 @@ extension SessionStore {
             for agent in roster.agents where agent.sessionID != nil {
                 recorder.refreshRoomContext(agent: agent, tasks: tasks)
             }
-            notifyTransitions(taskTransitions[project, default: TaskTransitions()].update(tasks), project: project)
+            notifyTransitions(taskTransitions[project, default: TaskTransitions()].updateChanges(tasks), project: project)
         } catch {
             taskDeliveries[project] = nil
             taskBudgetTrees[project] = nil
@@ -412,14 +412,23 @@ extension SessionStore {
         taskRevision += 1
     }
 
-    private func notifyTransitions(_ tasks: [ProjectTask], project: String) {
+    private func notifyTransitions(_ changes: [TaskTransitions.Change], project: String) {
         let name = URL(fileURLWithPath: project).lastPathComponent
-        for task in tasks {
-            let blocked = task.status == .blocked
-            Notifier.shared.post(blocked ? .critical : .taskCompleted,
-                                 title: blocked ? InterfaceLanguage.current.text("Task blocked · \(name)")
-                                     : InterfaceLanguage.current.text("Task completed · \(name)"),
-                                 body: String(task.title.prefix(200)), target: project)
+        let language = InterfaceLanguage.current
+        for change in changes where change.notifiesOnRemote {
+            let task = change.task
+            let title: String
+            switch task.status {
+            case .blocked: title = language.text("Task blocked · \(name)")
+            case .done: title = language.text("Task completed · \(name)")
+            case .todo, .inProgress: title = "\(task.status.localizedLabel) · \(name)"
+            }
+            let body = String(task.title.prefix(200))
+            remoteNotifications.append(title: title, body: body)
+            if change.notifiesOnMac {
+                Notifier.shared.post(task.status == .blocked ? .critical : .taskCompleted,
+                                     title: title, body: body, target: project)
+            }
         }
     }
 
@@ -687,9 +696,11 @@ extension SessionStore {
         let waiting = Set(found.map(\.sessionID))
         attentionLedger.keep(waiting, at: now)
         for approval in found where attentionLedger.announce(approval.sessionID, at: now) {
+            let title = InterfaceLanguage.current.text("\(approval.title) is waiting for you")
+            recordRemoteAttention(title: title)
             // Already on screen: the user sees the session or its project.
             if NSApp.isActive, selectedID == approval.sessionID || (approval.project != nil && selectedID == approval.project) { continue }
-            Notifier.shared.post(.attention, title: InterfaceLanguage.current.text("\(approval.title) is waiting for you"),
+            Notifier.shared.post(.attention, title: title,
                                  // A menu read off the screen may hold code or secrets: keep it off the lock screen.
                                  body: (approval.keys == nil ? approval.question : nil) ?? InterfaceLanguage.current.text("Your answer or confirmation is needed."),
                                  target: approval.sessionID)

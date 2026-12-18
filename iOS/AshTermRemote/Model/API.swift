@@ -2,6 +2,17 @@ import Foundation
 
 /// The JSON ashTerm's remote API answers with (Sources/AshTermApp/Remote/RemoteAccess.swift).
 enum API {
+    struct NotificationPage: Decodable, Sendable, Equatable {
+        let cursor: String
+        let events: [NotificationEvent]
+    }
+
+    struct NotificationEvent: Decodable, Sendable, Equatable {
+        let id: String
+        let title: String
+        let body: String
+    }
+
     struct State: Decodable, Sendable, Equatable {
         let mac: String
         let allowsTyping: Bool
@@ -171,6 +182,18 @@ enum API {
     ]
 }
 
+/// Advances a paired Mac's feed once, even if another polling task requested the same page.
+struct NotificationCursor {
+    private(set) var value: String?
+
+    mutating func accept(_ page: API.NotificationPage, requestedAfter cursor: String?) -> [API.NotificationEvent] {
+        guard value == cursor, page.cursor != value else { return [] }
+        value = page.cursor
+        guard cursor != nil else { return [] }
+        return page.events
+    }
+}
+
 enum APIError: LocalizedError, Equatable {
     /// The Mac no longer accepts the token: its token was regenerated.
     case notPaired
@@ -214,6 +237,10 @@ struct APIClient: Sendable {
 
     func state() async throws -> API.State {
         try await get("/api/state")
+    }
+
+    func notifications(after cursor: String?) async throws -> API.NotificationPage {
+        try await get("/api/notifications", query: cursor.map { ["cursor": $0] } ?? [:])
     }
 
     func limits() async throws -> API.Limits {

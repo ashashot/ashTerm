@@ -15,6 +15,12 @@ The list refreshes every three seconds while open. Expand a task to read its des
 latest change request and result. Tap **+** to create a task, optionally choosing a room
 and an agent. Automatic assignment follows the project settings on the Mac.
 
+## Notifications
+
+Update both apps. In ashTerm Remote, open **Mac**, tap **Enable Notifications**, and allow
+alerts in the iOS prompt. While ashTerm Remote is open, it can show task status changes,
+completions, and requests for your input from the paired Mac.
+
 ## Usage limits
 
 The **Mac** tab shows the remaining Claude, Codex and Gemini limits, as in the sidebar on the Mac

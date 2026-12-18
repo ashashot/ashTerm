@@ -127,6 +127,7 @@ final class RemoteAccess {
         switch (request.method, request.path) {
         case ("GET", "/api/state"): return api.state()
         case ("GET", "/api/limits"): return await api.limits()
+        case ("GET", "/api/notifications"): return .json(store.remoteNotifications.page(after: request.query["cursor"]))
         case ("GET", "/api/tasks"): return api.tasks(project: request.query["project"] ?? "")
         case ("POST", "/api/tasks"): return api.createTask(request.decode(RemoteAPI.NewTask.self))
         case ("GET", "/api/chat"): return api.chat(project: request.query["project"] ?? "")

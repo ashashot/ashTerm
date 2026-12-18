@@ -1624,7 +1624,7 @@ private struct TaskRow<Menu: View>: View {
                 if showsDetails {
                     Text("Task details")
                 } else {
-                    Text(LongTextWrap.breakable(summary)).lineLimit(2)
+                    Text(summary).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1635,7 +1635,7 @@ private struct TaskRow<Menu: View>: View {
     private func detail(_ label: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
             Text(label).fontWeight(.medium)
-            Text(LongTextWrap.breakable(value))
+            Text(value)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
@@ -1785,33 +1785,6 @@ private enum TaskAssignee: Hashable {
     case agent(String)
 }
 
-/// Lets long words, paths and URLs without spaces wrap: display-only zero-width spaces are
-/// added after separators and inside very long runs. The stored text is never changed.
-enum LongTextWrap {
-    static let runLength = 24
-    private static let separators: Set<Character> = ["/", "\\", "-", "_", ".", ",", ";", ":", "?", "&", "=", "#"]
-    private static let zeroWidthSpace: Character = "\u{200B}"
-
-    static func breakable(_ text: String) -> String {
-        var result = ""
-        result.reserveCapacity(text.count)
-        var run = 0
-        for character in text {
-            result.append(character)
-            if character.isWhitespace {
-                run = 0
-            } else {
-                run += 1
-                if separators.contains(character) || run >= runLength {
-                    result.append(zeroWidthSpace)
-                    run = 0
-                }
-            }
-        }
-        return result
-    }
-}
-
 /// A multi-line field with left-aligned text where Return inserts a new line instead of
 /// triggering the sheet's default button. It grows with its text up to `maxHeight`, then
 /// scrolls inside, so the sheet's buttons stay on screen.
@@ -1830,11 +1803,11 @@ private struct LeadingTextEditor: View {
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(4)
-                .frame(height: min(max(textHeight + 16, minHeight), maxHeight))
+                .frame(height: min(max(textHeight, minHeight), maxHeight))
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
                 .background(alignment: .topLeading) {
-                    Text(text.isEmpty ? " " : LongTextWrap.breakable(text) + "\n")
+                    Text(text.isEmpty ? " " : text + "\n")
                         .font(.body)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 8)
@@ -2032,7 +2005,9 @@ private struct TaskEditor: View {
             .controlSize(.large)
             .padding(20)
         }
+        // Long text must not push Save and Cancel off a small screen: the form scrolls instead.
         .frame(width: 480)
+        .frame(maxHeight: 780)
         .onAppear { titleFocused = !requestingChanges }
     }
 

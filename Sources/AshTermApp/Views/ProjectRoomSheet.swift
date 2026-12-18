@@ -104,12 +104,11 @@ struct AddAgentSheet: View {
             AgentPresetOptions(preset: preset)
             Divider()
             SheetToggle("Use a separate Git worktree", isOn: $useWorktree,
-                        help: "A new branch and folder next to the repository: agents do not get in your way or each other's.")
+                        help: "A new branch and a folder inside the project (.worktrees): agents do not get in your way or each other's.")
                 .disabled(linkedTask != nil)
             if useWorktree {
                 SheetRow("Branch") { TextField("Branch", text: $branch).labelsHidden() }
-                SheetNote(Format.abbreviatePath(projectPath) + "-"
-                          + GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))
+                SheetNote(Format.abbreviatePath(GitInspector.worktreePath(repositoryRoot: projectPath, branch: branch)))
             }
             if roomIsPaused {
                 Label("The room is paused: resume it to add an agent.", systemImage: "pause.circle")

@@ -53,14 +53,13 @@ struct AgentLaunchSheet: View {
                             : "Something is running in the active session: the agent will open in a new one")
                 .disabled(!store.canRunInActiveSession || useWorktree)
             SheetToggle("Use a separate Git worktree", isOn: $useWorktree,
-                        help: "A new branch and folder next to the repository: agents do not get in your way or each other's.")
+                        help: "A new branch and a folder inside the project (.worktrees): agents do not get in your way or each other's.")
                 .disabled(inCurrentSession)
             if useWorktree {
                 SheetRow("Branch") {
                     TextField("Branch", text: $branch).labelsHidden()
                 }
-                SheetNote(Format.abbreviatePath(directory) + "-"
-                          + GitInspector.branchName(branch).replacingOccurrences(of: "/", with: "-"))
+                SheetNote(Format.abbreviatePath(GitInspector.worktreePath(repositoryRoot: directory, branch: branch)))
             }
             if let error { SheetError(error) }
         }

@@ -117,29 +117,54 @@ public enum GitInspector {
         public let description: String
     }
 
-    /// Creates a linked worktree next to the repository on a new branch from HEAD, so an agent
-    /// can work there without touching the main checkout: `~/code/app` → `~/code/app-<branch>`.
+    /// Folder inside a project that holds its linked worktrees.
+    public static let worktreesFolder = ".worktrees"
+
+    /// Where the worktree for `branch` goes: `<repo>/.worktrees/<branch>`, so it stays inside the project.
+    public static func worktreePath(repositoryRoot: String, branch: String) -> String {
+        let suffix = String(branchName(branch).map { $0 == "/" ? "-" : $0 })
+        return URL(fileURLWithPath: repositoryRoot).appendingPathComponent(worktreesFolder)
+            .appendingPathComponent(suffix).path
+    }
+
+    /// Creates a linked worktree inside the repository on a new branch from HEAD, so an agent
+    /// can work there without touching the main checkout: `~/code/app` → `~/code/app/.worktrees/<branch>`.
     /// - Returns: the new worktree's path.
     public static func addWorktree(repository directory: String, branch requested: String) throws -> String {
         let branch = branchName(requested)
         guard !branch.isEmpty else { throw WorktreeError(description: "Empty branch name") }
-        guard let root = run(["rev-parse", "--show-toplevel"], in: directory)?
+        guard var root = run(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty
         else { throw WorktreeError(description: "\(directory) is not a git repository") }
-        let suffix = branch.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "-" }
-        let rootURL = URL(fileURLWithPath: root)
-        var path = rootURL.deletingLastPathComponent().appendingPathComponent(rootURL.lastPathComponent + "-" + String(suffix)).path
+        // Called from a linked worktree: nest the new one under the main checkout, not under itself.
+        if isLinkedWorktree(root: root), let common = run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), common.hasSuffix("/.git") {
+            root = String(common.dropLast("/.git".count))
+        }
+        var path = worktreePath(repositoryRoot: root, branch: branch)
+        let base = path
         var attempt = 2
         while FileManager.default.fileExists(atPath: path) {
-            path = rootURL.deletingLastPathComponent()
-                .appendingPathComponent(rootURL.lastPathComponent + "-" + String(suffix) + "-\(attempt)").path
+            path = base + "-\(attempt)"
             attempt += 1
         }
+        excludeWorktreesFolder(repositoryRoot: root)
         var error = ""
         guard run(["worktree", "add", "-b", branch, path, "HEAD"], in: root, errorOutput: &error) != nil else {
             throw WorktreeError(description: error.isEmpty ? "git worktree add failed" : error.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return path
+    }
+
+    /// Keeps `.worktrees/` out of `git status` through the local `.git/info/exclude`, leaving tracked files alone.
+    private static func excludeWorktreesFolder(repositoryRoot root: String) {
+        let file = URL(fileURLWithPath: root).appendingPathComponent(".git/info/exclude")
+        let entry = "/" + worktreesFolder + "/"
+        let current = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        guard !current.split(separator: "\n").contains(Substring(entry)) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let separator = current.isEmpty || current.hasSuffix("\n") ? "" : "\n"
+        try? (current + separator + entry + "\n").write(to: file, atomically: true, encoding: .utf8)
     }
 
     /// Makes a user-typed name a valid branch: "fix tests!" → "fix-tests".

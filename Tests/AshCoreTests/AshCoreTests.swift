@@ -66,7 +66,7 @@ private func process(
         #expect(status.changes.map(\.staged) == [true, false, true, true, false, false])
     }
 
-    @Test func createsWorktreeNextToRepository() throws {
+    @Test func createsWorktreeInsideRepository() throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("ashterm-wt-\(UUID())")
         let repo = base.appendingPathComponent("app")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
@@ -86,7 +86,9 @@ private func process(
         try git("commit", "-qm", "init")
 
         let path = try GitInspector.addWorktree(repository: repo.path, branch: "agent/fix tests")
-        #expect(URL(fileURLWithPath: path).lastPathComponent == "app-agent-fix-tests")
+        #expect(URL(fileURLWithPath: path).standardizedFileURL.path
+                == repo.appendingPathComponent(".worktrees/agent-fix-tests").standardizedFileURL.path)
+        #expect(GitInspector.status(at: repo.path)?.changes.isEmpty == true)
         let status = try #require(GitInspector.status(at: path))
         #expect(status.isLinkedWorktree)
         #expect(throws: GitInspector.WorktreeError.self) {

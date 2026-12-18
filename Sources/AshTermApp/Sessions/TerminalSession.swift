@@ -66,8 +66,10 @@ final class TerminalSession: Identifiable {
     /// Called when `attention` is raised or an agent changes activity, for notifications.
     @ObservationIgnored var onEvent: ((TerminalSession, SessionEvent) -> Void)?
     @ObservationIgnored var onFocus: ((TerminalSession) -> Void)?
-    /// Typed into the shell once it starts, e.g. `claude` for a quick-launched agent.
+    /// Queued for the shell's first prompt, e.g. `claude` for a quick-launched agent.
     @ObservationIgnored private var initialCommand: String?
+    @ObservationIgnored private var startupInput: String?
+    private static let startupCommandKey = "ASHTERM_STARTUP_COMMAND"
     @ObservationIgnored private var delegateProxy: DelegateProxy?
 
     init(workingDirectory: String, initialCommand: String? = nil) {
@@ -151,6 +153,14 @@ final class TerminalSession: Identifiable {
             return
         }
         if case .directoryChanged(let path) = event { workingDirectory = path }
+        if case .commandStarted(let command) = event, let startupInput, let initialCommand {
+            self.startupInput = nil
+            self.initialCommand = nil
+            if command == startupInput {
+                onEvent?(self, .shell(.commandStarted(initialCommand)))
+                return
+            }
+        }
         onEvent?(self, .shell(event))
     }
 
@@ -186,21 +196,35 @@ final class TerminalSession: Identifiable {
 
     func start() {
         let shell = Self.loginShell()
+        let shellName = URL(fileURLWithPath: shell).lastPathComponent
+        var environment = environment()
+        if let initialCommand, initialCommand.utf8.count >= 1024 {
+            // macOS can discard bytes beyond 1023 before the shell starts editing its
+            // first line. Send a short command that expands the full text inside the shell.
+            let key = Self.startupCommandKey
+            environment[key] = initialCommand
+            let unset: String
+            switch shellName {
+            case "fish": unset = "set -e"
+            case "csh", "tcsh": unset = "unsetenv"
+            default: unset = "unset"
+            }
+            startupInput = "eval '\(unset) \(key);' \"$\(key)\""
+        }
         terminalView.startProcess(
             executable: shell,
             args: [],
-            environment: environment().map { "\($0.key)=\($0.value)" },
+            environment: environment.map { "\($0.key)=\($0.value)" },
             // A leading dash makes it a login shell, like Terminal.app does.
-            execName: "-" + URL(fileURLWithPath: shell).lastPathComponent,
+            execName: "-" + shellName,
             currentDirectory: workingDirectory
         )
         let pid = terminalView.process.shellPid
         shellPID = pid > 0 ? pid : nil
         isRunning = shellPID != nil
-        if let initialCommand, isRunning {
-            // The pty buffers this until the shell reads its first line.
-            runCommand(initialCommand)
-            self.initialCommand = nil
+        if let input = startupInput ?? initialCommand, isRunning {
+            runCommand(input)
+            if startupInput == nil { initialCommand = nil }
         }
     }
 
@@ -311,7 +335,7 @@ final class TerminalSession: Identifiable {
         // Variables that describe whoever launched ashTerm, not the new session.
         for key in ["TERM_SESSION_ID", "SHLVL", "PWD", "OLDPWD", "ITERM_SESSION_ID", "ITERM_PROFILE",
                     "TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ASHTERM_INITIAL_COMMAND",
-                    "ASHTERM_ZDOTDIR_ORIG", "ASHTERM_INTEGRATION"] {
+                    "ASHTERM_ZDOTDIR_ORIG", "ASHTERM_INTEGRATION", Self.startupCommandKey] {
             environment.removeValue(forKey: key)
         }
         environment["TERM"] = "xterm-256color"

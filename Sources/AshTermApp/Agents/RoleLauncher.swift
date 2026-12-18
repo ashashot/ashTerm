@@ -135,9 +135,10 @@ enum RoleLauncher {
     /// the global wishes) is measured and logged, confirming the economy with a measurement.
     @discardableResult
     static func prepare(project: String, role: AgentRole, agentName: String, roomName: String,
-                        roles: [AgentRole] = []) throws -> AgentInstructions.Content {
+                        workingDirectory: String? = nil, roles: [AgentRole] = []) throws -> AgentInstructions.Content {
         let protocolText = RoomStore.protocolText(projectDirectory: project, agentName: agentName,
-                                                  roleTitle: role.title, roomName: roomName)
+                                                  roleTitle: role.title, roomName: roomName,
+                                                  workingDirectory: workingDirectory)
         let core = [protocolText, AgentInstructions.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let context = LaunchContextBuilder.build(core: core, role: role.instructions, mode: role.executionMode)
         let text = context.text

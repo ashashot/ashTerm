@@ -393,7 +393,8 @@ public enum RoomStore {
 
     /// The room rules every agent receives together with its role: how agents write to each
     /// other and how they stay out of each other's way.
-    public static func protocolText(projectDirectory: String, agentName: String, roleTitle: String, roomName: String) -> String {
+    public static func protocolText(projectDirectory: String, agentName: String, roleTitle: String, roomName: String,
+                                   workingDirectory: String? = nil) -> String {
         let project = URL(fileURLWithPath: projectDirectory)
         let name = sanitize(agentName)
         return """
@@ -424,6 +425,8 @@ public enum RoomStore {
         - Look after your role and your files; do not edit others' files without agreeing by mail.
         - Before changing a shared file (dependencies, configs, CI), warn the team by mail.
         - Do not push or merge other people's branches without agreement.
+
+        \(ProjectWorkspaceInstructions.text(root: workingDirectory ?? projectDirectory))
         """
     }
 

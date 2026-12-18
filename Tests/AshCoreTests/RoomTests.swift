@@ -707,3 +707,12 @@ private func tempProject() throws -> String {
         #expect(targets.paused.map(\.name) == ["alone-paused", "in-paused-room"])
     }
 }
+
+@Test func protocolTextConfinesTheAgentToItsWorkingFolder() {
+    let text = RoomStore.protocolText(projectDirectory: "/p/app", agentName: "a", roleTitle: "Dev", roomName: "Main",
+                                      workingDirectory: "/p/app-wt")
+    #expect(text.contains("Your working folder is /p/app-wt."))
+    #expect(text.contains("symbolic links"))
+    #expect(RoomStore.protocolText(projectDirectory: "/p/app", agentName: "a", roleTitle: "Dev", roomName: "Main")
+        .contains("Your working folder is /p/app."))
+}

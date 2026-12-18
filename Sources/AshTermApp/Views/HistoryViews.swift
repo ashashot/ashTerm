@@ -197,7 +197,7 @@ private struct ResumeMenu: View {
             Menu("Resume Agent", systemImage: "sparkles") {
                 ForEach(resumable, id: \.agentSessionID) { agent in
                     Button(agent.name ?? agent.agentSessionID) {
-                        store.reopen(session, command: "claude --resume \(agent.agentSessionID)")
+                        store.reopen(session, resuming: agent.agentSessionID)
                     }
                 }
             }
@@ -541,7 +541,7 @@ struct HistoryInspector: View {
         // Only Claude Code conversations can be resumed from here.
         if agent.label == "Claude Code" {
             Button {
-                store.reopen(session, command: "claude --resume \(agent.agentSessionID)")
+                store.reopen(session, resuming: agent.agentSessionID)
             } label: {
                 Text("Resume conversation").frame(maxWidth: .infinity)
             }

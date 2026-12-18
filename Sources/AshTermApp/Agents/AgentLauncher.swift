@@ -1,4 +1,5 @@
 import AshCore
+import CryptoKit
 import Foundation
 
 /// Who makes the agent; groups presets in menus.
@@ -44,27 +45,46 @@ struct AgentPreset: Identifiable, Hashable {
     ///   - model: the model to run on ("sonnet", …); for local-model presets it wins over the
     ///     global local model for this one command when non-empty.
     ///   - instructions: what to append to the system prompt; the global wishes by default.
+    ///   - workingDirectory: the folder the agent must stay in. Without role instructions (which
+    ///     already carry the rule) a text-only instruction to that effect is added.
     func command(prompt: String?, model: String? = nil, instructions: AgentInstructions.Content? = nil,
-                 arguments: String? = nil) -> String {
+                 arguments: String? = nil, workingDirectory: String? = nil) -> String {
+        let isRole = instructions != nil
+        var instructions = instructions
+        // Without a role the rule is short enough to travel inline in the command line.
+        var inlineText: String?
+        if instructions == nil, let workingDirectory {
+            if executable == "claude" {
+                instructions = AgentInstructions.forWorkspace(workingDirectory)
+            } else {
+                inlineText = ProjectWorkspaceInstructions.text(root: workingDirectory)
+            }
+        }
         var base = AgentInstructions.apply(to: command, executable: executable,
                                            instructions: instructions ?? AgentInstructions.global)
         var prompt = prompt
         var promptPrefix = ""
-        // Codex, Gemini and Antigravity only get instructions written for them, i.e. a room role.
-        if let instructions, base.hasPrefix(executable) {
-            let file = "\"$(cat \(Shell.quote(instructions.fileURL.path)))\""
+        var resumeInstructions = ""
+        // Codex, Gemini and Antigravity only get instructions written for them: a room role or the folder rule.
+        if base.hasPrefix(executable), instructions != nil || inlineText != nil {
             if executable == "codex" {
-                base = executable + " -c \"developer_instructions=$(cat \(Shell.quote(instructions.fileURL.path)))\""
-                    + base.dropFirst(executable.count)
+                let value = inlineText.map { Shell.quote("developer_instructions=" + Self.tomlString($0)) }
+                    ?? instructions.map { "\"developer_instructions=$(cat \(Shell.quote($0.fileURL.path)))\"" } ?? ""
+                base = executable + " -c " + value + base.dropFirst(executable.count)
             } else if executable == "gemini" || executable == "agy" {
                 // Gemini and Antigravity have no way to add to their system prompt, so the role
                 // opens the conversation.
+                let word = inlineText.map(Shell.quote)
+                    ?? instructions.map { "\"$(cat \(Shell.quote($0.fileURL.path)))\"" } ?? ""
                 let task = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                promptPrefix = file
-                prompt = "\n\n" + (task.isEmpty ? "Take on this role, confirm briefly and wait for tasks." : "First task: " + task)
+                promptPrefix = word
+                let idle = isRole ? "Take on this role, confirm briefly and wait for tasks." : "Follow these rules and wait for tasks."
+                prompt = "\n\n" + (task.isEmpty ? idle : "First task: " + task)
+                // A resumed conversation takes no prompt, but still gets the text: `-i` keeps it interactive.
+                if !acceptsPrompt { resumeInstructions = " -i " + word }
             }
         }
-        let arguments = [arguments, executable == "claude" ? Self.limitsArgument : nil]
+        let arguments = [arguments, executable == "claude" ? Self.settingsArgument(workingDirectory: workingDirectory) : nil]
             .compactMap(\.self).joined(separator: " ")
         if !arguments.isEmpty, base.hasPrefix(executable) {
             base = executable + " " + arguments + base.dropFirst(executable.count)
@@ -84,17 +104,38 @@ struct AgentPreset: Identifiable, Hashable {
             base += " --model " + Shell.quote(model)
         }
         guard acceptsPrompt, let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return base
+            return base + resumeInstructions
         }
         return base + " " + (promptFlag.map { $0 + " " } ?? "") + promptPrefix + Shell.quote(prompt)
     }
 
-    /// Puts `ashterm statusline` in front of the user's status line, so the app learns the
-    /// subscription's rate limits.
-    private static var limitsArgument: String? {
-        guard let directory = TerminalSession.cliDirectory else { return nil }
-        let settings = ["statusLine": ["type": "command", "command": "\(Shell.quote(directory + "/ashterm")) statusline"]]
-        guard let data = try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys, .withoutEscapingSlashes])
+    /// A TOML basic string: the JSON escapes of plain text are valid TOML.
+    private static func tomlString(_ text: String) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return (try? String(decoding: encoder.encode(text), as: UTF8.self)) ?? "\"\""
+    }
+
+    /// One `--settings` value: `ashterm statusline` in front of the user's status line, so the app
+    /// learns the subscription's rate limits; and, for an agent bound to a folder, a SessionStart
+    /// hook on resume that hands the folder rule to the conversation again, since a resumed
+    /// conversation reuses its recorded system prompt and ignores a fresh appended one.
+    private static func settingsArgument(workingDirectory: String?) -> String? {
+        var settings: [String: Any] = [:]
+        if let directory = TerminalSession.cliDirectory {
+            settings["statusLine"] = ["type": "command", "command": "\(Shell.quote(directory + "/ashterm")) statusline"]
+        }
+        if let workingDirectory {
+            let output: [String: Any] = ["hookSpecificOutput": [
+                "hookEventName": "SessionStart",
+                "additionalContext": ProjectWorkspaceInstructions.text(root: workingDirectory)]]
+            if let json = try? JSONSerialization.data(withJSONObject: output, options: [.sortedKeys, .withoutEscapingSlashes]) {
+                settings["hooks"] = ["SessionStart": [["matcher": "resume", "hooks": [
+                    ["type": "command", "command": "printf %s " + Shell.quote(String(decoding: json, as: UTF8.self))]]]]]
+            }
+        }
+        guard !settings.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys, .withoutEscapingSlashes])
         else { return nil }
         return "--settings=" + Shell.quote(String(decoding: data, as: UTF8.self))
     }
@@ -227,11 +268,17 @@ enum AgentInstructions {
         return text.isEmpty ? nil : Content(text: text, fileURL: fileURL)
     }
 
-    /// Inserts the flag right after the executable: `claude --resume` → `claude --append-system-prompt "$(cat …)" --resume`.
-    static func apply(to command: String, executable: String) -> String {
-        apply(to: command, executable: executable, instructions: global)
+    /// The folder rule for one directory with the global wishes, as Claude Code takes them: system
+    /// prompt. The file is named after a hash of its content, so concurrent launches never clash.
+    static func forWorkspace(_ directory: String) -> Content {
+        let combined = [text, ProjectWorkspaceInstructions.text(root: directory)]
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let digest = SHA256.hash(data: Data(combined.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let url = fileURL.deletingLastPathComponent().appendingPathComponent("agent-instructions-\(digest).md")
+        return Content(text: combined, fileURL: url)
     }
 
+    /// Inserts the flag right after the executable: `claude --resume` → `claude --append-system-prompt "$(cat …)" --resume`.
     static func apply(to command: String, executable: String, instructions: Content?) -> String {
         guard let instructions, !instructions.text.isEmpty, executable == "claude", command.hasPrefix(executable) else {
             return command
@@ -241,7 +288,8 @@ enum AgentInstructions {
                                                     withIntermediateDirectories: true)
             try instructions.text.write(to: instructions.fileURL, atomically: true, encoding: .utf8)
         } catch {
-            return command
+            // The file cannot be written: the text travels inline instead of being dropped.
+            return executable + " --append-system-prompt " + Shell.quote(instructions.text) + command.dropFirst(executable.count)
         }
         let flag = " --append-system-prompt \"$(cat \(Shell.quote(instructions.fileURL.path)))\""
         return executable + flag + command.dropFirst(executable.count)
@@ -464,7 +512,7 @@ enum ProjectCreator {
 
         let commands = [
             request.template.setupCommand(projectName: name),
-            request.preset?.command(prompt: request.prompt),
+            request.preset?.command(prompt: request.prompt, workingDirectory: directory),
         ].compactMap(\.self)
         RecentProjects.add(directory)
         return (directory, commands.isEmpty ? nil : commands.joined(separator: " && "))

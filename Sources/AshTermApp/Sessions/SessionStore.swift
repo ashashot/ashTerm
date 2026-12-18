@@ -334,7 +334,7 @@ final class SessionStore {
     func launch(_ preset: AgentPreset, in directory: String? = nil, prompt: String? = nil, inCurrentSession: Bool = false) {
         let directory = directory ?? currentDirectory
         guard !refuseUnavailable(directory) else { return }
-        let command = preset.command(prompt: prompt)
+        let command = preset.command(prompt: prompt, workingDirectory: directory)
         RecentProjects.add(directory)
         if inCurrentSession, let selected, selected.isRunning {
             let current = selected.summary.workingDirectory ?? selected.workingDirectory
@@ -883,9 +883,15 @@ final class SessionStore {
     }
 
     /// Opens a new session where a past one worked, optionally running `command` there.
-    func reopen(_ session: HistorySession, command: String? = nil) {
+    func reopen(_ session: HistorySession, resuming agentSessionID: String? = nil) {
         let exists = FileManager.default.fileExists(atPath: session.directory)
-        newSession(in: exists ? session.directory : NSHomeDirectory(), command: command)
+        let directory = exists ? session.directory : NSHomeDirectory()
+        // Only Claude Code conversations are resumed from History. The command carries the folder
+        // rule, and a hook repeats it on resume, where the recorded system prompt would hide it.
+        let command = agentSessionID.map {
+            AgentCatalog.defaultPreset.command(prompt: nil, workingDirectory: directory) + " --resume " + Shell.quote($0)
+        }
+        newSession(in: directory, command: command)
     }
 
     func deleteHistory(_ session: HistorySession) {

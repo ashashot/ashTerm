@@ -176,17 +176,18 @@ struct AddAgentSheet: View {
                     return
                 }
             }
-            let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name,
-                                                          roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name,
-                                                          roles: store.roles)
             var target = projectPath
             if useWorktree {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)
             }
+            let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name,
+                                                          roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name,
+                                                          workingDirectory: target, roles: store.roles)
             let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role,
                                                 isInstalled: { store.canLaunch($0, project: projectPath) })
             let command = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
-                                                  arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role))
+                                                  arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role),
+                                                  workingDirectory: target)
             guard let session = store.launch(command: command, in: target) else {
                 error = store.roomError
                 return

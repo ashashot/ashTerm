@@ -34,5 +34,29 @@ enum AgentLaunchTests {
             precondition(preset.fullAccessWarning == nil)
             precondition(!preset.command(prompt: nil, arguments: arguments).contains(flag))
         }
+
+        var reviewer = RoleCatalog.builtin[0]
+        reviewer.executionMode = .readOnly
+        reviewer.reasoningEffort = .high
+        let claude = AgentCatalog.preset(id: "claude")!
+        let closed = try RoleLauncher.roomArguments(for: claude, role: reviewer)
+        precondition(closed.contains("Edit,Write,MultiEdit,NotebookEdit") && closed.contains("--effort high"))
+        var writer = RoleCatalog.builtin[0]
+        writer.executionMode = .write
+        writer.reasoningEffort = nil
+        let plain = try RoleLauncher.roomArguments(for: claude, role: writer)
+        let bare = try RoleLauncher.roomArguments(for: claude)
+        precondition(plain == bare)
+        let codexClosed = try RoleLauncher.roomArguments(for: AgentCatalog.preset(id: "codex")!, role: reviewer)
+        precondition(codexClosed.contains(":read-only"))
+
+        reviewer.suggestedModel = "gpt-5"
+        reviewer.fallbackModels = ["haiku"]
+        let moved = RoleLauncher.resolve(preset: claude, model: "", role: reviewer, isInstalled: { $0 == "claude" })
+        precondition(moved.model == "haiku" && moved.selection?.isFallback == true)
+        let kept = RoleLauncher.resolve(preset: claude, model: "opus", role: reviewer, isInstalled: { _ in true })
+        precondition(kept.model == "opus" && kept.selection == nil)
+        let codex = RoleLauncher.resolve(preset: claude, model: "", role: reviewer, isInstalled: { _ in true })
+        precondition(codex.preset.id == "codex" && codex.model == "gpt-5")
     }
 }

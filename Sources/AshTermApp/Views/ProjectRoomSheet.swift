@@ -182,14 +182,15 @@ struct AddAgentSheet: View {
             if useWorktree {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)
             }
-            let command = preset.command(prompt: prompt, model: model, instructions: instructions,
-                                         arguments: try RoleLauncher.roomArguments(for: preset))
+            let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role)
+            let command = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
+                                                  arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role))
             guard let session = store.launch(command: command, in: target) else {
                 error = store.roomError
                 return
             }
-            let added = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: preset.id,
-                                       model: preset.usesLocalModel ? LocalModels.model : (model.isEmpty ? nil : model),
+            let added = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: resolved.preset.id,
+                                       model: resolved.preset.usesLocalModel ? LocalModels.model : (resolved.model.isEmpty ? nil : resolved.model),
                                        worktree: useWorktree, directory: target,
                                        sessionID: session.id,
                                        task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,

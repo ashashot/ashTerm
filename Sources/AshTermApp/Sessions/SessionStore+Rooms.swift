@@ -191,10 +191,11 @@ extension SessionStore {
                                                           roomName: roster?.room(of: agent)?.name ?? Room.main.name)
             // The model the agent was stopped on, local presets included: the command line
             // honours it for local models too, falling back to the global one when empty.
-            var command = preset.command(prompt: conversation == nil ? task : nil,
-                                         model: agent.model,
-                                         instructions: instructions,
-                                         arguments: try RoleLauncher.roomArguments(for: preset))
+            let resolved = RoleLauncher.resolve(preset: preset, model: agent.model ?? "", role: role)
+            var command = resolved.preset.command(prompt: conversation == nil ? task : nil,
+                                                  model: resolved.model,
+                                                  instructions: instructions,
+                                                  arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role))
             if let conversation {
                 command += " --resume " + Shell.quote(conversation)
                 if let task { command += " " + Shell.quote(task) }

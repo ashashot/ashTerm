@@ -131,6 +131,25 @@ import Testing
         #expect(released.agentID != nil)
     }
 
+    @Test func aWorkerClosingADependencyReleasesTheNextTaskToTheBestAgent() throws {
+        let project = try Project(assign: true)
+        let first = try create(ProjectTask(title: "Build the base", roomID: "a"), project)
+        // Design work never suits the developer who closes the first task. The missing id holds nothing.
+        var second = ProjectTask(title: "Design the mockup", roomID: "a", dependencies: [first.id, "nonexistent"])
+        second = try create(second, project)
+        #expect(second.agentID == nil)
+        let worker = RoomAgent(id: "worker", name: "worker", roleID: "backend", presetID: "claude", directory: "/p", roomID: "a")
+        let designer = RoomAgent(id: "artist", name: "artist", roleID: "designer", presetID: "claude", directory: "/p", roomID: "a")
+        let team = Roster(rooms: [Room(id: "a", name: "A")], agents: [worker, designer])
+        var done = try #require(ProjectTaskStore.load(project: project.path).first { $0.id == first.id })
+        done.agentID = worker.id
+        try ProjectTaskStore.save(done, project: project.path, roster: team, caller: nil, creating: false)
+        done.status = .done
+        try ProjectTaskStore.save(done, project: project.path, roster: team, caller: worker, creating: false)
+        let released = try #require(ProjectTaskStore.load(project: project.path).first { $0.id == second.id })
+        #expect(released.agentID == designer.id)
+    }
+
     @Test func amissingDependencyDoesNotHoldTheTask() throws {
         let project = try Project(assign: true)
         // A dependency that is gone does not stall the task.

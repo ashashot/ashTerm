@@ -259,8 +259,9 @@ public enum ProjectTaskStore {
                 if old.status != .done, task.status == .done, isEnabled(autoAssignKey, project: project) {
                     for waiting in tasks.indices where tasks[waiting].agentID == nil && tasks[waiting].status == .todo {
                         guard let deps = tasks[waiting].dependencies, deps.contains(task.id),
-                              deps.allSatisfy({ dep in tasks.contains { $0.id == dep && $0.status == .done } }),
-                              let agent = autoAssignee(for: tasks[waiting], roster: roster, caller: caller,
+                              // The app releases it, whoever closed the dependency: a worker could
+                              // only pass it to itself.
+                              let agent = autoAssignee(for: tasks[waiting], roster: roster, caller: nil,
                                                        tasks: tasks, capacity: capacity) else { continue }
                         tasks[waiting].agentID = agent.id
                         tasks[waiting].updatedAt = Date()
@@ -391,10 +392,7 @@ public enum ProjectTaskStore {
                                      capacity: [String: ProjectTaskCommand.ProviderCapacity]) -> RoomAgent? {
         // A task waits for its dependencies before it is assigned. A dependency that is gone
         // (deleted or never made) does not hold, so the task is never stuck on a missing one.
-        let waiting = (task.dependencies ?? []).contains { dep in
-            tasks.contains { $0.id == dep && $0.status != .done }
-        }
-        guard !waiting else { return nil }
+        guard unfinishedDependencies(of: task, in: tasks).isEmpty else { return nil }
         let scope = task.roomID ?? caller.flatMap { isManager($0) ? nil : roster.roomID(of: $0) }
         let candidates = roster.agents.filter { agent in
             guard scope.map({ roster.roomID(of: agent) == $0 }) ?? true else { return false }

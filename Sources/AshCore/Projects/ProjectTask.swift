@@ -48,6 +48,9 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     // Optional so tasks created before revision history still decode.
     public private(set) var revisions: [Revision]?
 
+    /// How many attempts the task took: the first one, plus every requested change since.
+    public var attempts: Int { (revisions?.count ?? 0) + 1 }
+
     public func requestingChanges(_ text: String) throws -> Self {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard status == .done, !request.isEmpty else { throw ProjectTaskError.invalidRevision }

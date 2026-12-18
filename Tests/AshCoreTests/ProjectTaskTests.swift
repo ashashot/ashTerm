@@ -57,6 +57,17 @@ struct ProjectTaskTeam {
         #expect(ProjectTask(title: "t").status == .todo)
     }
 
+    @Test func attemptsCountTheFirstTryAndEveryRework() throws {
+        // A task without revisions has taken its first attempt, never zero.
+        var task = ProjectTask(title: "t", status: .done)
+        #expect(task.attempts == 1)
+        task = try task.requestingChanges("Round 1")
+        #expect(task.attempts == 2)
+        task.status = .done
+        task = try task.requestingChanges("Round 2")
+        #expect(task.attempts == 3)
+    }
+
     @Test func normalizedDropsBindingsThatAreGone() {
         let team = ProjectTaskTeam()
         var roster = team.roster
@@ -111,6 +122,18 @@ struct ProjectTaskTeam {
         try ProjectTaskStore.save(changed, project: project, roster: roster, caller: nil, creating: false)
         #expect(try ProjectTaskStore.load(project: project).first?.status == .inProgress)
         #expect(FileManager.default.fileExists(atPath: ProjectTaskStore.url(for: project).path))
+    }
+
+    @Test func attemptsSurviveTheStoreRoundTrip() throws {
+        let project = try tempProject()
+        defer { try? FileManager.default.removeItem(atPath: project) }
+        let roster = ProjectTaskTeam().roster
+        var task = ProjectTask(title: "t", roomID: "room-a", agentID: "worker-a", status: .done)
+        task = try task.requestingChanges("Round 1")
+        try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: true)
+        // The store rebuilds the task, so the revisions the attempts count reads must survive.
+        let loaded = try #require(ProjectTaskStore.load(project: project).first)
+        #expect(loaded.attempts == 2)
     }
 
     @Test func orchestrationFieldsRoundTripAndClean() throws {

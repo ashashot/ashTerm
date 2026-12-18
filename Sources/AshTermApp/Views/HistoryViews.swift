@@ -473,6 +473,19 @@ struct HistoryInspector: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    /// The task the agent worked on, read from the task store of the project its room belongs
+    /// to. Nil when the agent or the task is gone: a missing task never reads as zero attempts.
+    private func boundTask(_ agent: HistoryAgent) -> ProjectTask? {
+        guard let roomAgentID = agent.roomAgentID, let taskID = agent.taskID else { return nil }
+        for (project, roster) in store.rooms
+        where roster.agents.contains(where: { $0.id == roomAgentID }) {
+            if let task = (try? store.projectTasks(project))?.first(where: { $0.id == taskID }) {
+                return task
+            }
+        }
+        return nil
+    }
+
     @ViewBuilder private func agentSection(_ agent: HistoryAgent) -> some View {
         section(agent.label)
         if let name = agent.name {
@@ -492,7 +505,10 @@ struct HistoryInspector: View {
         }
         if agent.roomAgentID != nil {
             // A room agent: what it worked on. Missing values say so instead of pretending they
-            // are zero; the instructions size and an ambiguous task binding are estimates.
+            // are zero; the instructions size and an ambiguous task binding are estimates. The
+            // task's status, attempts and result come from the task store, and a task that is
+            // gone reads as not available, never as zero attempts.
+            let task = boundTask(agent)
             DetailRow("Agent ID") { Text(agent.roomAgentID ?? "not available") }
             DetailRow("Role ID") { Text(agent.roleID ?? "not available") }
             DetailRow("Task") {
@@ -503,6 +519,20 @@ struct HistoryInspector: View {
                 }
             }
             DetailRow("Parent task") { Text(agent.parentTaskID ?? "not available") }
+            DetailRow("Task status") { Text(task?.status.label ?? "not available") }
+            DetailRow("Attempts") { Text(task.map { String($0.attempts) } ?? "not available") }
+            DetailRow("Result") {
+                if let result = task?.result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty {
+                    Text(result)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
+                        .help(result)
+                } else {
+                    Text("not available")
+                }
+            }
             DetailRow("Instructions") {
                 Text(agent.instructionsTokens.map { "≈ " + $0.formatted() + " tokens (estimate)" } ?? "not available")
             }

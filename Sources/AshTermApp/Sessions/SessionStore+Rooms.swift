@@ -163,10 +163,12 @@ extension SessionStore {
     /// Starts a closed agent again in a new session, with the same role, model and room rules.
     /// The agent keeps its name and mailbox; `resume` carries on with its last conversation.
     @discardableResult
-    func relaunch(_ agent: RoomAgent, project: String, resume: Bool = false, task: String? = nil) -> TerminalSession? {
+    func relaunch(_ agent: RoomAgent, project: String, resume: Bool = false, task: String? = nil,
+                  onFallback: Bool = false) -> TerminalSession? {
         if let running = session(for: agent) { return running }
         // Refused here, so the agent is not attached to the fallback shell of a disconnected project.
         guard !refuseUnavailable(project) else { return nil }
+        let agent = onFallback ? agent : returnedFromFallback(agent, project: project)
         if let problem = relaunchProblem(agent, project: project) {
             roomError = problem
             return nil
@@ -193,7 +195,8 @@ extension SessionStore {
             // The model the agent was stopped on, local presets included: the command line
             // honours it for local models too, falling back to the global one when empty.
             let resolved = RoleLauncher.resolve(preset: preset, model: agent.model ?? "", role: role,
-                                                isInstalled: { canLaunch($0, project: project) })
+                                                // The agent keeps its program: a Codex agent never turns into Claude.
+                                                isInstalled: { $0 == preset.executable && canLaunch($0, project: project) })
             var command = resolved.preset.command(prompt: conversation == nil ? task : nil,
                                                   model: resolved.model,
                                                   instructions: instructions,
@@ -563,7 +566,7 @@ extension SessionStore {
         }
         guard let moved = rooms[project]?.agents.first(where: { $0.id == agent.id }) else { return }
         let shown = selectedID
-        guard let session = relaunch(moved, project: project, resume: resumes) else {
+        guard let session = relaunch(moved, project: project, resume: resumes, onFallback: true) else {
             notifyFailure(of: moved, project: project, reason: roomError ?? "The local model session did not start.")
             return
         }
@@ -592,6 +595,33 @@ extension SessionStore {
             let model = origin.model ?? AgentCatalog.preset(id: origin.presetID)?.toolName ?? origin.presetID
             tell(restored, "You are back on \(model)." + (resumes ? " Carry on." : ""))
             relaunchNotice = "\(role(id: agent.roleID)?.title ?? agent.name) is back on \(model)."
+        }
+    }
+
+    /// A fallback lasts until the agent is started again: by then its account may have quota,
+    /// and if not, the next quota error moves it back to the local model.
+    private func returnedFromFallback(_ agent: RoomAgent, project: String) -> RoomAgent {
+        guard let origin = agent.fallback, let preset = AgentCatalog.preset(id: origin.presetID),
+              canLaunch(preset.executable, project: project),
+              preset.executable != "claude" || UsageLimits.load()?.isExhausted() != true
+        else { return agent }
+        changeRoster(project) { try RoomStore.update(project: project) { $0.switchBack(agent.id) } }
+        return rooms[project]?.agents.first { $0.id == agent.id } ?? agent
+    }
+
+    /// Restarts an agent recorded on a local model on its program's own models. For one that
+    /// was moved there by a limit, `switchBack` restores the exact model instead.
+    func runOnCloud(_ agent: RoomAgent, project: String) {
+        guard agent.fallback == nil, let cloud = AgentCatalog.cloudCounterpart(of: agent.presetID),
+              !refuseUnavailable(project) else { return }
+        endSession(of: agent)
+        changeRoster(project) { try RoomStore.update(project: project) { $0.move(agent.id, toPreset: cloud.id) } }
+        guard let moved = rooms[project]?.agents.first(where: { $0.id == agent.id }), !(rooms[project]?.isPaused(moved) ?? false)
+        else { return }
+        let shown = selectedID
+        if relaunch(moved, project: project) != nil {
+            selectedID = shown
+            relaunchNotice = "\(agent.name) now runs on \(cloud.toolName)."
         }
     }
 

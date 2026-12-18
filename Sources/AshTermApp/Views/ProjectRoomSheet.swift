@@ -326,6 +326,11 @@ struct RoomAgentRow: View {
                     store.switchBack(agent, project: projectPath)
                 }
             }
+            if agent.fallback == nil, let cloud = AgentCatalog.cloudCounterpart(of: agent.presetID) {
+                Button("Run on \(cloud.toolName) Models", systemImage: "cloud") {
+                    store.runOnCloud(agent, project: projectPath)
+                }
+            }
             Button(pausedAlone ? "Resume" : "Pause", systemImage: pausedAlone ? "play.fill" : "pause.fill") {
                 store.setPaused(!pausedAlone, agent: agent, project: projectPath)
             }

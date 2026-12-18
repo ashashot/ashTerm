@@ -294,6 +294,12 @@ enum AgentCatalog {
         return preset(id: current.executable == "codex" ? "codex-local" : "claude-local")
     }
 
+    /// The same program on its maker's own models, for an agent recorded on a local one.
+    static func cloudCounterpart(of presetID: String) -> AgentPreset? {
+        guard let current = preset(id: presetID), current.usesLocalModel else { return nil }
+        return presets.first { $0.executable == current.executable && !$0.usesLocalModel }
+    }
+
     static func preset(id: String) -> AgentPreset? {
         presets.first { $0.id == id }
     }

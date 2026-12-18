@@ -39,6 +39,15 @@ import Testing
         #expect(!twice)
     }
 
+    @Test func movingForGoodDropsTheLocalModel() {
+        var roster = roster()
+        roster.agents[0].presetID = "codex-local"
+        roster.agents[0].model = "qwen3"
+        roster.move("a", toPreset: "codex")
+        #expect(roster.agents[0].presetID == "codex")
+        #expect(roster.agents[0].model == nil && roster.agents[0].fallback == nil && roster.agents[0].sessionID == nil)
+    }
+
     @Test func fallbackSurvivesEncoding() throws {
         var roster = roster()
         roster.fallBack("a", toPreset: "claude-local", model: nil, reason: "quota")

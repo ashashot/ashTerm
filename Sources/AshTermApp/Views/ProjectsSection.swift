@@ -373,6 +373,11 @@ private struct RoomAgentSidebarRow: View {
         if agent.fallback != nil {
             Button("Switch Back from Local Model") { store.switchBack(agent, project: projectPath) }
         }
+        if agent.fallback == nil, let cloud = AgentCatalog.cloudCounterpart(of: agent.presetID) {
+            Button("Run on \(cloud.toolName) Models") {
+                store.runOnCloud(agent, project: projectPath)
+            }
+        }
         Divider()
         Button("Room Folder in Finder") {
             NSWorkspace.shared.activateFileViewerSelecting([RoomStore.directory(for: projectPath)])

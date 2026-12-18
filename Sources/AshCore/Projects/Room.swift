@@ -150,6 +150,16 @@ public struct Roster: Codable, Sendable, Equatable {
         return true
     }
 
+    /// Moves an agent to another preset for good, on that preset's own model, and detaches it
+    /// from its session, which the caller closes.
+    public mutating func move(_ agentID: String, toPreset preset: String) {
+        guard let index = agents.firstIndex(where: { $0.id == agentID }) else { return }
+        agents[index].presetID = preset
+        agents[index].model = nil
+        agents[index].fallback = nil
+        agents[index].sessionID = nil
+    }
+
     /// Remembers the conversation the agent is in; `false` when it was already known.
     public mutating func remember(conversation: String, of agentID: String) -> Bool {
         guard let index = agents.firstIndex(where: { $0.id == agentID }),

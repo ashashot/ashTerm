@@ -19,6 +19,14 @@ enum AgentLaunchTests {
         precondition(full.fullAccessWarning != nil)
         precondition(full.command(prompt: nil) == "codex " + flag)
         precondition(AgentCatalog.localFallback(for: full.id)?.id == "codex-local")
+        precondition(AgentCatalog.cloudCounterpart(of: "codex-local")?.id == "codex")
+        precondition(AgentCatalog.cloudCounterpart(of: "claude-local")?.id == "claude")
+        precondition(AgentCatalog.cloudCounterpart(of: "codex") == nil)
+        // A started Codex agent stays Codex, whatever model its role suggests, and never runs locally.
+        let codexOnly = AgentCatalog.preset(id: "codex")!
+        let stays = RoleLauncher.resolve(preset: codexOnly, model: "", role: RoleCatalog.role(id: "qa")!,
+                                        isInstalled: { $0 == codexOnly.executable })
+        precondition(stays.preset.id == "codex" && !stays.preset.command(prompt: nil, model: stays.model).contains("--oss"))
 
         let args = try RoleLauncher.roomArguments(for: full)
         precondition(args == "--no-daemon")

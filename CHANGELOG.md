@@ -70,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Changing a task no longer drops the files attached to it.
+- A task's row no longer shifts or squeezes its action buttons when the task changes status.
 - ashTerm Remote no longer closes right after you tap a notification.
 - ashTerm Remote registers for push notifications again within a minute when the Mac is updated or its
   push key changes, without reopening the app.

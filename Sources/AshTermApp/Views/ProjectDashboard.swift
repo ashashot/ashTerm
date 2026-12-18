@@ -1530,15 +1530,15 @@ private struct TaskRow<Menu: View>: View {
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
-                        heading.frame(minWidth: 240)
-                        actionButton
-                    }
-                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
-                        heading
-                        actionButton
-                    }
+                // One layout for every status: the heading takes the free width and the action keeps
+                // its place at the trailing edge, so changing the status never switches the row between
+                // a side-by-side and a stacked layout.
+                HStack(alignment: .top, spacing: DesignTokens.Spacing.sm) {
+                    heading
+                        .frame(minWidth: 160, maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(0)
+                    actionButton
+                        .layoutPriority(1)
                 }
                 details
             }

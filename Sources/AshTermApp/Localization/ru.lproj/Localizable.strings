@@ -155,6 +155,7 @@
 "Copy Path" = "Копировать путь";
 "Copy PID" = "Копировать PID";
 "Copy Resume Command" = "Копировать команду возобновления";
+"Copy Task ID" = "Копировать ID задачи";
 "Copy the latest status and up to five tasks per status, including owners and task IDs." = "Скопировать последнее обновление и до пяти задач на статус с исполнителями и идентификаторами.";
 "Copy" = "Копировать";
 "Cost at Claude API prices" = "Стоимость по тарифам Claude API";

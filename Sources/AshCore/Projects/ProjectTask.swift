@@ -34,6 +34,16 @@ public struct ProjectTask: Identifiable, Codable, Equatable, Sendable {
     public static func archiveDaysKey(_ project: String) -> String { "taskArchiveDays:" + project }
 
     /// Whether the task has been done for `days` or longer. Computed only: nothing is moved or removed.
+    /// Order of task lists: the open tasks first, the newest on top, then the done ones, the last
+    /// closed on top. Editing a task does not move it.
+    public static func precedes(_ a: ProjectTask, _ b: ProjectTask) -> Bool {
+        if (a.status == .done) != (b.status == .done) { return b.status == .done }
+        func date(_ task: ProjectTask) -> Date {
+            task.status == .done ? task.completedAt ?? task.updatedAt : task.createdAt
+        }
+        return date(a) == date(b) ? a.id < b.id : date(a) > date(b)
+    }
+
     public func isArchived(afterDays days: Int, at now: Date) -> Bool {
         guard status == .done, days > 0 else { return false }
         let days = min(days, Self.archiveDaysRange.upperBound)
@@ -195,9 +205,11 @@ public enum ProjectTaskStore {
 
     /// Creates (`creating`) or replaces a task after checking it and the caller's rights.
     /// Reading and writing happen under a file lock, and the file is replaced atomically.
+    /// - Parameter active: IDs of the agents running now; only they get work automatically.
+    ///   Nil when that is not known, and then any agent may.
     public static func save(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent?,
                             creating: Bool, capacity: [String: ProjectTaskCommand.ProviderCapacity] = [:],
-                            roles: [AgentRole] = RoleCatalog.builtin) throws {
+                            active: Set<String>? = nil, roles: [AgentRole] = RoleCatalog.builtin) throws {
         var task = task
         let caller = try resolve(caller, in: roster)
         // Rights come first, so a refused caller learns nothing about rooms and agents.
@@ -217,7 +229,8 @@ public enum ProjectTaskStore {
                 }
                 try validate(&task, roster: roster)
                 if task.agentID == nil, task.staysUnassigned != true, isEnabled(autoAssignKey, project: project),
-                   let agent = autoAssignee(for: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity) {
+                   let agent = autoAssignee(for: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity,
+                                               active: active) {
                     task.agentID = agent.id
                     try validate(&task, roster: roster)
                 }
@@ -253,7 +266,7 @@ public enum ProjectTaskStore {
                 }
                 if (task.revisions?.count ?? 0) > (old.revisions?.count ?? 0), task.agentID == current.agentID,
                    DelegationPolicy(project: project).mode != .single,
-                   let stronger = escalation(of: task, roster: roster, tasks: tasks, capacity: capacity, roles: roles) {
+                   let stronger = escalation(of: task, roster: roster, tasks: tasks, capacity: capacity, active: active, roles: roles) {
                     task.agentID = stronger.id
                 }
                 task = ProjectTask(keeping: task, createdAt: old.createdAt)
@@ -264,7 +277,7 @@ public enum ProjectTaskStore {
                     : old.status == .done ? old.completedAt ?? old.updatedAt : task.updatedAt
                 tasks[index] = task
                 if old.status != .done, task.status == .done, isEnabled(autoReviewKey, project: project),
-                   let review = review(of: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity) {
+                   let review = review(of: task, roster: roster, caller: caller, tasks: tasks, capacity: capacity, active: active) {
                     tasks.append(review)
                 }
                 // Release the tasks that were waiting for this one: a dependency that is now
@@ -277,7 +290,7 @@ public enum ProjectTaskStore {
                               // The app releases it, whoever closed the dependency: a worker could
                               // only pass it to itself.
                               let agent = autoAssignee(for: tasks[waiting], roster: roster, caller: nil,
-                                                       tasks: tasks, capacity: capacity) else { continue }
+                                                       tasks: tasks, capacity: capacity, active: active) else { continue }
                         tasks[waiting].agentID = agent.id
                         tasks[waiting].updatedAt = Date()
                     }
@@ -380,14 +393,14 @@ public enum ProjectTaskStore {
     /// work on a stronger model. Nil while the assignee has attempts left or nobody is stronger.
     private static func escalation(of task: ProjectTask, roster: Roster, tasks: [ProjectTask],
                                    capacity: [String: ProjectTaskCommand.ProviderCapacity],
-                                   roles: [AgentRole]) -> RoomAgent? {
+                                   active: Set<String>?, roles: [AgentRole]) -> RoomAgent? {
         guard let agent = task.agentID.flatMap({ id in roster.agents.first { $0.id == id } }) else { return nil }
         let role = roles.first { $0.id == agent.roleID }
         guard (task.revisions?.count ?? 0) >= role?.effectiveMaxAttempts ?? AgentRole.defaultMaxAttempts else { return nil }
         let scope = task.roomID ?? roster.roomID(of: agent)
         return ProjectTaskCommand.strongerCandidate(than: agent, for: task,
                                                     among: roster.agents.filter { roster.roomID(of: $0) == scope },
-                                                    roster: roster, tasks: tasks, capacity: capacity)
+                                                    roster: roster, tasks: tasks, capacity: capacity, active: active)
     }
 
     // MARK: - Automation
@@ -403,9 +416,10 @@ public enum ProjectTaskStore {
 
     /// Whom a new task goes to on its own: the best suited agent of its room (of the caller's
     /// room for a lead's task without one), and only one the caller could have assigned by
-    /// hand. Nil leaves the task for a manager or lead to assign.
+    /// hand and that runs now. Nil leaves the task for a manager or lead to assign.
     private static func autoAssignee(for task: ProjectTask, roster: Roster, caller: RoomAgent?, tasks: [ProjectTask],
-                                     capacity: [String: ProjectTaskCommand.ProviderCapacity]) -> RoomAgent? {
+                                     capacity: [String: ProjectTaskCommand.ProviderCapacity],
+                                     active: Set<String>?) -> RoomAgent? {
         // A task waits for its dependencies before it is assigned. A dependency that is gone
         // (deleted or never made) does not hold, so the task is never stuck on a missing one.
         guard unfinishedDependencies(of: task, in: tasks).isEmpty else { return nil }
@@ -420,14 +434,14 @@ public enum ProjectTaskStore {
         // in reach it still goes to the best other fit, so auto-assignment never stalls a task
         // for a role that does not exist yet.
         let suited = task.roleID.flatMap { roleID in
-            let matching = candidates.filter { $0.roleID == roleID }
+            let matching = candidates.filter { $0.roleID == roleID && active?.contains($0.id) ?? true }
             return matching.isEmpty ? nil : matching
         } ?? candidates
         let visible = tasks.map { $0.normalized(in: roster) }
         let reviewed = ProjectTaskCommand.reviewedTaskID(of: task).flatMap { id in visible.first { $0.id == id } }
         return ProjectTaskCommand.bestCandidate(for: task, among: suited, roster: roster, tasks: visible,
                                                 excluding: Set([reviewed?.agentID].compactMap { $0 }),
-                                                workOf: reviewed, capacity: capacity)?.agent
+                                                workOf: reviewed, capacity: capacity, active: active)?.agent
     }
 
     /// A review task for `task`, which has just been done: in its room, for another agent than
@@ -436,7 +450,8 @@ public enum ProjectTaskStore {
     /// cannot. Nil for a review itself (so reviews never chain) and when this round of the
     /// task already has a review, even a finished one.
     private static func review(of task: ProjectTask, roster: Roster, caller: RoomAgent?,
-                               tasks: [ProjectTask], capacity: [String: ProjectTaskCommand.ProviderCapacity]) -> ProjectTask? {
+                               tasks: [ProjectTask], capacity: [String: ProjectTaskCommand.ProviderCapacity],
+                               active: Set<String>?) -> ProjectTask? {
         let round = task.revisions?.count ?? 0
         let marker = ProjectTaskCommand.reviewMarker + "\(task.id) (revision \(round))."
         guard ProjectTaskCommand.reviewedTaskID(of: task) == nil,
@@ -454,7 +469,7 @@ public enum ProjectTaskStore {
         let best = ProjectTaskCommand.bestCandidate(for: review, among: candidates, roster: roster,
                                                          tasks: tasks.map { $0.normalized(in: roster) },
                                                          excluding: Set([task.agentID].compactMap { $0 }),
-                                                         workOf: task, capacity: capacity)
+                                                         workOf: task, capacity: capacity, active: active)
         review.agentID = best?.agent.id
         return (try? validate(&review, roster: roster)).map { review }
     }

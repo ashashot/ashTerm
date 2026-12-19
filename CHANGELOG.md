@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Automatic assignment, reviews and handovers to a stronger model choose only agents that are running.
+  When none fits, the task stays unassigned for the project manager or room lead.
+- The task list shows each task's ID, with Copy Task ID in its menu. The newest open tasks and the last
+  closed ones come first, on the Mac and in ashTerm Remote; editing a task no longer moves it.
 - The project's Monthly budget card shows subscription and API usage of the month side by side, the
   API budget with a warning from 80%, and each agent's share of this month's tokens.
 - The project's Resources card shows CPU and memory as colored bars, with each app's share and a

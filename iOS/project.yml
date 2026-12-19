@@ -19,8 +19,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: ashTerm Remote
-        MARKETING_VERSION: "1.6.0"
-        CURRENT_PROJECT_VERSION: "18"
+        MARKETING_VERSION: "1.6.1"
+        CURRENT_PROJECT_VERSION: "19"
         PRODUCT_BUNDLE_IDENTIFIER: com.mbx.ashterm.remote
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES

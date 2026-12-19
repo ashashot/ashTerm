@@ -54,6 +54,66 @@ import Testing
         return try ProjectTaskStore.load(project: project.path)
     }
 
+    // MARK: - Running agents
+
+    @Test func onlyRunningAgentsGetTasks() throws {
+        let project = try Project(assign: true, review: true)
+        func save(_ task: ProjectTask, active: Set<String>, creating: Bool = true) throws -> [ProjectTask] {
+            try ProjectTaskStore.save(task, project: project.path, roster: roster, caller: nil, creating: creating, active: active)
+            return try ProjectTaskStore.load(project: project.path)
+        }
+        let first = ProjectTask(title: "Add an endpoint", roomID: "a")
+        #expect(try save(first, active: ["lead"]).last?.agentID == "lead")
+        // Nobody suitable runs: the task waits for the manager or lead.
+        #expect(try save(ProjectTask(title: "Add an endpoint", roomID: "a"), active: ["art"]).last?.agentID == nil)
+        #expect(try save(ProjectTask(title: "Add an endpoint", roomID: "a"), active: []).last?.agentID == nil)
+        // The asked role is not running: another fit that runs takes it.
+        #expect(try save(ProjectTask(title: "Add an endpoint", roomID: "a", roleID: "backend"), active: ["lead"]).last?.agentID == "lead")
+        // A review goes to a running reviewer, or to nobody.
+        var done = try #require(ProjectTaskStore.load(project: project.path).first)
+        done.status = .done
+        let review = try #require(save(done, active: ["lead"], creating: false).last)
+        #expect(review.title.hasPrefix("Review:") && review.agentID == nil)
+    }
+
+    @Test func recommendationsNameRunningAgents() throws {
+        let project = try Project()
+        let task = try create(ProjectTask(title: "Fix typo", roomID: "a"), project)
+        func details(_ active: Set<String>) throws -> String {
+            try ProjectTaskCommand.run(text: "[\"\(task.id)\"]", project: project.path, roster: roster,
+                                       caller: roster.agents[0], active: active).message
+        }
+        #expect(try details(["lead"]).contains("Recommended: lead"))
+        #expect(try !details([]).contains("Recommended:"))
+    }
+
+    @Test func aReleasedTaskWaitsForARunningAgent() throws {
+        let project = try Project(assign: true)
+        var first = try create(ProjectTask(title: "Add an endpoint", roomID: "a"), project)
+        let second = try create(ProjectTask(title: "Add a client", roomID: "a", dependencies: [first.id]), project)
+        first.status = .done
+        try ProjectTaskStore.save(first, project: project.path, roster: roster, caller: nil, creating: false, active: [])
+        #expect(try ProjectTaskStore.load(project: project.path).first { $0.id == second.id }?.agentID == nil)
+    }
+
+    @Test func listsPutTheLatestFirst() throws {
+        // The edits are later than everything else: a change does not move a task up.
+        let json = """
+            [{"id":"00000001","title":"first closed","description":"","status":"done",
+              "createdAt":"2026-01-05T00:00:00Z","completedAt":"2026-01-06T00:00:00Z","updatedAt":"2026-01-20T00:00:00Z"},
+             {"id":"00000002","title":"old","description":"","status":"inProgress",
+              "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-21T00:00:00Z"},
+             {"id":"00000003","title":"last closed","description":"","status":"done",
+              "createdAt":"2026-01-02T00:00:00Z","completedAt":"2026-01-07T00:00:00Z","updatedAt":"2026-01-07T00:00:00Z"},
+             {"id":"00000004","title":"new","description":"","status":"todo",
+              "createdAt":"2026-01-03T00:00:00Z","updatedAt":"2026-01-03T00:00:00Z"}]
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let tasks = try decoder.decode([ProjectTask].self, from: Data(json.utf8))
+        #expect(tasks.sorted(by: ProjectTask.precedes).map(\.title) == ["new", "old", "last closed", "first closed"])
+    }
+
     // MARK: - Assignment
 
     @Test func offByDefault() throws {

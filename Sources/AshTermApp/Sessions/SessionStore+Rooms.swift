@@ -377,6 +377,16 @@ extension SessionStore {
         return preset.flatMap { taskProviderCapacity(project)[$0.id]?.weight }.map { $0 > 0 } ?? true
     }
 
+    /// Agents whose program runs now, busy or not: the ones automatic assignment may choose.
+    private func runningAgents(_ roster: Roster) -> Set<String> {
+        Set(roster.agents.filter {
+            switch activity(of: $0) {
+            case .working, .waitingForTask, .needsAttention: true
+            case .paused, .idle, .closed: false
+            }
+        }.map(\.id))
+    }
+
     func saveProjectTask(_ task: ProjectTask, project: String, creating: Bool) throws {
         let roster = rooms[project] ?? Roster()
         // Remember existing tasks before the first edit so it can be reported to the leads.
@@ -384,7 +394,7 @@ extension SessionStore {
             refreshTaskDelivery(project, roster: roster)
         }
         try ProjectTaskStore.save(task, project: project, roster: roster, caller: nil, creating: creating,
-                                  capacity: taskProviderCapacity(project), roles: roles)
+                                  capacity: taskProviderCapacity(project), active: runningAgents(roster), roles: roles)
         refreshTaskDelivery(project, roster: roster)
     }
 
@@ -755,7 +765,7 @@ extension SessionStore {
                 guard caller.sessionID == request.sessionID else { return refuse("session has changed") }
                 let result = try ProjectTaskCommand.run(text: request.text, project: project,
                                                         roster: roster, caller: caller,
-                                                        capacity: taskProviderCapacity(project), roles: roles)
+                                                        capacity: taskProviderCapacity(project), active: runningAgents(roster), roles: roles)
                 if result.changed { refreshTaskDelivery(project, roster: roster) }
                 return ControlResponse(ok: true, message: result.message)
             case .team:

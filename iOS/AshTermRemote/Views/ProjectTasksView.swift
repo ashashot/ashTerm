@@ -89,10 +89,7 @@ struct ProjectTasksView: View {
         do {
             let items = try await client.tasks(project: projectPath)
             guard ticket == generation, !Task.isCancelled else { return }
-            tasks = items.sorted {
-                if ($0.status == "done") != ($1.status == "done") { return $1.status == "done" }
-                return $0.updatedAt > $1.updatedAt
-            }
+            tasks = items.sorted(by: API.ProjectTask.precedes)
             error = nil
         } catch {
             guard ticket == generation, !Task.isCancelled else { return }
@@ -114,7 +111,6 @@ private struct MobileTaskRow: View {
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(task.id).font(.caption.monospaced()).foregroundStyle(.secondary)
                 if !task.description.isEmpty { Text(task.description) }
                 if let revision = task.revisions?.last {
                     if let previous = revision.previousResult {
@@ -137,6 +133,7 @@ private struct MobileTaskRow: View {
                 HStack {
                     Pill(text: task.statusLabel, kind: task.status == "blocked" ? .attention :
                          task.status == "inProgress" ? .working : .plain)
+                    Text(task.id).font(.caption.monospaced()).foregroundStyle(.secondary)
                     Text(task.updatedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {

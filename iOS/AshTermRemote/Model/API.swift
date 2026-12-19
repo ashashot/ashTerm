@@ -170,6 +170,17 @@ enum API {
         let updatedAt: Date
         let result: String?
         let revisions: [Revision]?
+        var createdAt: Date?
+        var completedAt: Date?
+
+        /// The same order as on the Mac: open tasks, the newest on top, then done ones, the last closed on top.
+        static func precedes(_ a: ProjectTask, _ b: ProjectTask) -> Bool {
+            if (a.status == "done") != (b.status == "done") { return b.status == "done" }
+            func date(_ task: ProjectTask) -> Date {
+                (task.status == "done" ? task.completedAt : task.createdAt) ?? task.updatedAt
+            }
+            return date(a) == date(b) ? a.id < b.id : date(a) > date(b)
+        }
 
         var statusLabel: String {
             switch status {

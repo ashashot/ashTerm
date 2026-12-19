@@ -1439,14 +1439,7 @@ private struct ProjectTasksView: View {
 
     private var roster: Roster { store.rooms[projectPath] ?? Roster() }
 
-    /// Open tasks first, unassigned ones above the assigned, finished ones last; newest first.
-    private var sorted: [ProjectTask] {
-        tasks.sorted { a, b in
-            let keyA = (a.status == .done ? 2 : 0) + (a.agentID == nil ? 0 : 1)
-            let keyB = (b.status == .done ? 2 : 0) + (b.agentID == nil ? 0 : 1)
-            return keyA == keyB ? a.updatedAt > b.updatedAt : keyA < keyB
-        }
-    }
+    private var sorted: [ProjectTask] { tasks.sorted(by: ProjectTask.precedes) }
 
     private func isArchived(_ task: ProjectTask) -> Bool {
         task.isArchived(afterDays: archiveDays, at: now)
@@ -1687,6 +1680,10 @@ private struct ProjectTasksView: View {
     /// The full list of a task's actions, for the overflow and the context menu.
     @ViewBuilder private func actions(for task: ProjectTask) -> some View {
         Button("Open…", systemImage: "square.and.pencil") { editing = TaskDraft(task: task, creating: false) }
+        Button("Copy Task ID", systemImage: "number") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(task.id, forType: .string)
+        }
         Divider()
         if ProjectHandoff.worktreeBranch(for: task) != nil {
             Button("Assign to New Worktree Agent…", systemImage: "arrow.triangle.branch") {
@@ -1905,7 +1902,7 @@ private struct TaskRow<Menu: View>: View {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
                 Text(task.title)
                     .font(.system(size: DesignTokens.TextSize.emphasizedRow, weight: .medium))
-                Text(subtitle)
+                (Text(verbatim: task.id).monospaced() + Text(verbatim: " · " + subtitle))
                     .font(.system(size: DesignTokens.TextSize.body))
                     .foregroundStyle(.secondary)
                 TaskSpendLabel(project: project, id: task.id, rows: usage, isStarted: task.status != .todo)

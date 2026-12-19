@@ -34,7 +34,7 @@ public enum ProjectTaskCommand {
 
     public static func run(text: String, project: String, roster: Roster,
                            caller: RoomAgent, capacity: [String: ProviderCapacity] = [:],
-                           roles: [AgentRole] = RoleCatalog.builtin) throws -> (message: String, changed: Bool) {
+                           active: Set<String>? = nil, roles: [AgentRole] = RoleCatalog.builtin) throws -> (message: String, changed: Bool) {
         guard let data = text.data(using: .utf8), let words = try? JSONDecoder().decode([String].self, from: data) else {
             throw ProjectTaskCommandError.badArguments("The arguments are not a list of words.")
         }
@@ -51,7 +51,8 @@ public enum ProjectTaskCommand {
         // The same answer for a task that does not exist and one the caller may not see.
         guard let task = tasks.first(where: { $0.id == id }) else { throw ProjectTaskError.notFound(id) }
         guard words.count > 1 else {
-            return (details(task, project: project, roster: roster, caller: caller, tasks: tasks, all: all, capacity: capacity), false)
+            return (details(task, project: project, roster: roster, caller: caller, tasks: tasks, all: all,
+                            capacity: capacity, active: active), false)
         }
 
         let value = words.dropFirst(2).joined(separator: " ")
@@ -70,7 +71,7 @@ public enum ProjectTaskCommand {
                                     roleID: brief.roleID, dependencies: brief.dependencyIDs)
             child.parentID = task.id
             try ProjectTaskStore.save(child, project: project, roster: roster, caller: caller, creating: true,
-                                      capacity: capacity, roles: roles)
+                                      capacity: capacity, active: active, roles: roles)
             return ("Created subtask \(child.id) of \(task.id).", true)
         case "report":
             let report: TaskReport = try decode(value)
@@ -104,7 +105,7 @@ public enum ProjectTaskCommand {
             throw ProjectTaskCommandError.badArguments("Unknown task command \(words[1]).")
         }
         try ProjectTaskStore.save(changed, project: project, roster: roster, caller: caller, creating: false,
-                                  capacity: capacity, roles: roles)
+                                  capacity: capacity, active: active, roles: roles)
         return ("Task \(id) updated.", true)
     }
 
@@ -155,7 +156,7 @@ public enum ProjectTaskCommand {
     }
 
     private static func details(_ task: ProjectTask, project: String, roster: Roster, caller: RoomAgent, tasks: [ProjectTask],
-                                all: [ProjectTask], capacity: [String: ProviderCapacity]) -> String {
+                                all: [ProjectTask], capacity: [String: ProviderCapacity], active: Set<String>?) -> String {
         var lines = ["Task \(task.id): \(oneLine(task.title))",
                      "Status: \(task.status.rawValue)",
                      "Room: " + (task.roomID.map { id in roster.rooms.first { $0.id == id }.map { "\($0.name) (\(id))" } ?? id } ?? "none"),
@@ -195,7 +196,7 @@ public enum ProjectTaskCommand {
             lines.append("Can be assigned to: " + (candidates.isEmpty ? "nobody" : candidates.map { describe($0, roster: roster) }.joined(separator: ", ")))
             let rooms = roster.rooms.filter { room in manager || room.id == roster.roomID(of: caller) }
             lines.append("Rooms: " + rooms.map { "\($0.name) (\($0.id))" }.joined(separator: ", "))
-            if let line = recommendation(for: task, among: candidates, roster: roster, tasks: tasks, capacity: capacity) { lines.append(line) }
+            if let line = recommendation(for: task, among: candidates, roster: roster, tasks: tasks, capacity: capacity, active: active) { lines.append(line) }
             if task.status != .done { lines.append(execution(of: task, project: project)) }
         }
         return lines.joined(separator: "\n")
@@ -330,11 +331,11 @@ public enum ProjectTaskCommand {
     /// same model fit in the same room, favor providers with more capacity per assigned task.
     static func bestCandidate(for task: ProjectTask, among candidates: [RoomAgent], roster: Roster,
                               tasks: [ProjectTask], excluding: Set<String> = [], workOf reviewed: ProjectTask? = nil,
-                              capacity: [String: ProviderCapacity] = [:]) -> (agent: RoomAgent, load: Int)? {
+                              capacity: [String: ProviderCapacity] = [:], active: Set<String>? = nil) -> (agent: RoomAgent, load: Int)? {
         let complexity = complexity(of: reviewed ?? task)
         let work = work(of: reviewed ?? task)
         let available = candidates.filter {
-            !roster.isPaused($0) && !excluding.contains($0.id) && (capacity[$0.presetID]?.weight ?? 1) > 0
+            !roster.isPaused($0) && active?.contains($0.id) ?? true && !excluding.contains($0.id) && (capacity[$0.presetID]?.weight ?? 1) > 0
         }
         let otherTasks = tasks.filter { $0.id != task.id }
         let open = otherTasks.filter { $0.status != .done }
@@ -385,7 +386,7 @@ public enum ProjectTaskCommand {
     /// strongest first, then the least busy. An unknown model counts as balanced.
     static func strongerCandidate(than agent: RoomAgent, for task: ProjectTask, among candidates: [RoomAgent],
                                   roster: Roster, tasks: [ProjectTask],
-                                  capacity: [String: ProviderCapacity] = [:]) -> RoomAgent? {
+                                  capacity: [String: ProviderCapacity] = [:], active: Set<String>? = nil) -> RoomAgent? {
         func rank(_ agent: RoomAgent) -> Int {
             switch tier(of: agent) {
             case .light: 0
@@ -397,7 +398,7 @@ public enum ProjectTaskCommand {
         let current = skill(of: agent)
         return candidates.filter {
             $0.id != agent.id && rank($0) > rank(agent) && skill(of: $0) == current
-                && !roster.isPaused($0) && (capacity[$0.presetID]?.weight ?? 1) > 0
+                && !roster.isPaused($0) && active?.contains($0.id) ?? true && (capacity[$0.presetID]?.weight ?? 1) > 0
         }.min { (-rank($0), load($0), $0.name) < (-rank($1), load($1), $1.name) }
     }
 
@@ -405,12 +406,13 @@ public enum ProjectTaskCommand {
     /// assigned until a manager or lead runs `assign` themselves. The load counts only open
     /// tasks the caller can see.
     static func recommendation(for task: ProjectTask, among candidates: [RoomAgent],
-                               roster: Roster, tasks: [ProjectTask], capacity: [String: ProviderCapacity] = [:]) -> String? {
+                               roster: Roster, tasks: [ProjectTask], capacity: [String: ProviderCapacity] = [:],
+                               active: Set<String>? = nil) -> String? {
         guard task.status != .done else { return nil }
         let reviewed = reviewedTaskID(of: task).flatMap { id in tasks.first { $0.id == id } }
         let author = reviewed?.agentID.map { Set([$0]) } ?? []
         guard let best = bestCandidate(for: task, among: candidates, roster: roster, tasks: tasks,
-                                       excluding: author, workOf: reviewed, capacity: capacity) else { return nil }
+                                       excluding: author, workOf: reviewed, capacity: capacity, active: active) else { return nil }
         let complexity = complexity(of: reviewed ?? task)
         let reasons = ["\(complexity.rawValue) task", tierName(tier(of: best.agent)),
                        best.load == 1 ? "1 open task" : "\(best.load) open tasks"].compactMap { $0 }

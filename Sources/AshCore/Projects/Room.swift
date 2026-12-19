@@ -415,7 +415,15 @@ public enum RoomStore {
         - Before marking a task done, record the outcome with `ashterm tasks ID result "TEXT"`.
         - Update progress with `ashterm tasks ID status todo|inProgress|blocked|done`.
         - `ashterm vote <name>`: vote for the room lead while an election runs;
-        - `ashterm status "<one or two sentences>"`: the lead updates the project status after notable milestones.
+        - `ashterm status "<one or two sentences>"`: the lead updates the project status after notable milestones;
+        - `ashterm memory`: show the project memory, the decisions, requirements, problems and results the user chose to share with agents; `ashterm team` ends with the same "Project memory" block;
+        - `ashterm memory add decision|requirement|problem|result "<text>"`: suggest an entry.
+
+        Read the project memory at the start of a task. Follow its decisions and requirements, and take its
+        problems and results into account; if your task contradicts them, ask before you go on.
+        Suggest an entry when something will matter beyond the current task: a choice and its reason, a lasting
+        requirement, a known problem, an outcome others build on. Keep it to one or two sentences, without secrets.
+        Other agents see it only after the user shares it, so tell those who need it now by mail.
 
         You talk only to the agents of your room. Only the lead talks to other rooms,
         and only to their leads: if you need another room, pass the question to your lead.

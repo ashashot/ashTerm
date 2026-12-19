@@ -69,6 +69,18 @@ func tempProject() -> String {
         let mixed = [huge[0], ProjectMemory.Entry(id: "s", kind: .result, text: "short", createdAt: Date(),
                                                   updatedAt: Date(timeIntervalSince1970: 0), isShared: true)]
         expect(ProjectMemory.context(of: mixed, limit: 100).contains("short"), "a long entry does not push out a short one")
+        expect(ProjectMemory.contextSize(of: huge) > 2000 && ProjectMemory.contextSize(of: many) > 2000, "the size tells when entries are left out")
+        expect(ProjectMemory.contextSize(of: [mixed[1]]) == ProjectMemory.context(of: [mixed[1]]).count, "and matches the context while all fit")
+        expect(ProjectMemory.contextSize(of: []) == 0, "nothing shared needs nothing")
+
+        // Suggestions from agents.
+        let suggested = tempProject()
+        try ProjectMemory.add(project: suggested, root: root, kind: .decision, text: "From an agent", author: "dev")
+        expect((try ProjectMemory.load(project: suggested, root: root)).map(\.author) == ["dev"], "a suggestion keeps its author")
+        expect(ProjectMemory.context(project: suggested, root: root) == "", "and stays private until the user shares it")
+        let old = #"[{"id":"o","kind":"result","text":"old","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","isShared":true}]"#
+        try Data(old.utf8).write(to: ProjectMemory.url(for: suggested, root: root))
+        expect((try ProjectMemory.load(project: suggested, root: root)).map(\.text) == ["old"], "files without authors still load")
         expect(ProjectMemory.context(of: [ProjectMemory.Entry(id: "t", kind: .decision, text: "x", createdAt: Date(),
                                                               updatedAt: Date(), isShared: false)]) == "", "private entries give an empty context")
 

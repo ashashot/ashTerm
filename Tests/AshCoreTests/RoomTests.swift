@@ -156,6 +156,7 @@ private func tempProject() throws -> String {
         #expect(text.contains("reviewer"))
         #expect(text.contains("Код-ревьюер"))
         #expect(text.contains("ashterm inbox"))
+        #expect(text.contains("ashterm memory add decision|requirement|problem|result"))
         #expect(text.contains("Основная"))
         #expect(text.contains("out of each other"))
     }

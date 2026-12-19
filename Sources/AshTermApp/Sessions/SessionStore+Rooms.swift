@@ -807,6 +807,19 @@ extension SessionStore {
                 state.note = .init(text: String(request.text.prefix(500)), author: caller.name)
                 try state.save(project: project)
                 return ControlResponse(ok: true, message: "Project status updated.")
+            case .memory:
+                guard let target = request.target else {
+                    let memory = ProjectMemory.context(project: project)
+                    return ControlResponse(ok: true, message: memory.isEmpty ? "The user has not shared any project memory yet." : memory)
+                }
+                guard let kind = ProjectMemory.Kind(rawValue: target.lowercased()) else {
+                    return refuse("unknown kind “\(target)”: use decision, requirement, problem or result")
+                }
+                guard request.text.count <= ProjectMemory.maxEntryLength else {
+                    return refuse("the entry is longer than \(ProjectMemory.maxEntryLength) characters")
+                }
+                try ProjectMemory.add(project: project, kind: kind, text: request.text, author: caller.name)
+                return ControlResponse(ok: true, message: "Suggested. Agents see it once the user shares it in the project's Memory.")
             case .notify, .name, .run:
                 return refuse("unknown command")
             }

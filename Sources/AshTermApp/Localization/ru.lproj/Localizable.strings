@@ -16,6 +16,7 @@
 "%@: %@. Choose…" = "%@: %@. Выбрать…";
 "%@\n\nFolder: %@" = "%@\n\nПапка: %@";
 "%lld of %lld done" = "Выполнено %lld из %lld";
+"%lld of %lld shared with agents · %lld of %lld characters of context" = "Доступно агентам: %lld из %lld · контекст: %lld из %lld символов";
 "%lld of %lld working" = "В работе %lld из %lld";
 "%lld pt" = "%lld пт";
 "%lld waiting" = "Ожидают: %lld";
@@ -34,6 +35,7 @@
 "A task is completed" = "Задача выполнена";
 "A year" = "Год";
 "About ashTerm" = "Об ashTerm";
+"About project memory" = "О памяти проекта";
 "Access" = "Доступ";
 "Add a service" = "Добавить сервис";
 "Add agent to %@" = "Добавить агента в %@";
@@ -59,6 +61,7 @@
 "Agent not running" = "Агент не запущен";
 "Agent runs" = "Запуски агентов";
 "Agent" = "Агент";
+"Agents get up to %lld characters, the most recently changed entries first. Entries that do not fit are left out." = "Агенты получают до %lld символов, начиная с недавно изменённых записей. Записи, которые не поместились, не передаются.";
 "Agents have not left a status yet." = "Агенты пока не оставили обновлений.";
 "Agents launched in ashTerm appear here once they answer. Try a longer period." = "Агенты, запущенные в ashTerm, появятся здесь после первого ответа. Попробуйте выбрать более длинный период.";
 "Agents" = "Агенты";
@@ -70,6 +73,7 @@
 "Allow control from a phone" = "Разрешить управление с телефона";
 "Allow once: the agent's first choice" = "Разрешить один раз (первый вариант агента)";
 "Allow typing into sessions" = "Разрешить ввод в сессиях";
+"Almost at the limit: entries that do not fit will not reach the agents." = "Лимит почти исчерпан: записи, которые не поместятся, агенты не получат.";
 "An agent has finished and waits for a task" = "Агент закончил работу и ждёт задачу";
 "Any" = "Любой";
 "API cost and tokens observed while In Progress. Concurrent tasks share usage equally." = "Стоимость вызовов API и токены учитываются, пока задача в работе. Расход делится поровну между параллельными задачами.";
@@ -183,6 +187,8 @@
 "day" = "день";
 "days" = "дней";
 "Days" = "Дни";
+"Decision" = "Решение";
+"Decisions" = "Решения";
 "Decline: the agent backs out and waits for your words" = "Отклонить: агент отменит действие и будет ждать вашего ответа";
 "Default" = "По умолчанию";
 "Delegation depth" = "Глубина делегирования";
@@ -199,6 +205,7 @@
 "Development build" = "Сборка для разработки";
 "Development" = "Разработка";
 "Directory" = "Каталог";
+"Do not share passwords or keys: shared entries are sent to the agents' model providers." = "Не делитесь паролями и ключами: доступные агентам записи отправляются поставщикам их моделей.";
 "Don't launch" = "Не запускать";
 "Donate" = "Поддержать";
 "Done" = "Выполнено";
@@ -281,6 +288,14 @@
 "Launch Claude Code" = "Запустить Claude Code";
 "Launch Codex with full access?" = "Запустить Codex с полным доступом?";
 "Launch with Full Access" = "Запустить с полным доступом";
+"New entries are private, including those agents suggest. Click the circle next to an entry to share it with every agent of the project, and again to make it private." = "Новые записи личные, в том числе предложенные агентами. Нажмите кружок рядом с записью, чтобы открыть её всем агентам проекта, и ещё раз, чтобы снова сделать личной.";
+"Not everything fits: some shared entries do not reach the agents. Shorten them or make some private." = "Помещается не всё: часть доступных записей агенты не получают. Сократите их или сделайте некоторые личными.";
+"Problem" = "Проблема";
+"Problems" = "Проблемы";
+"Requirement" = "Требование";
+"Requirements" = "Требования";
+"Results" = "Результаты";
+"Search is four times faster after the new index." = "С новым индексом поиск работает в четыре раза быстрее.";
 "Start this agent manually to approve full access." = "Запустите агента вручную, чтобы подтвердить полный доступ.";
 "Full access launch cancelled." = "Запуск с полным доступом отменён.";
 "Launch" = "Запустить";
@@ -559,6 +574,7 @@
 "Subtask of %@" = "Подзадача: %@";
 "Suggested Models" = "Рекомендуемые модели";
 "Support ashTerm · opens Stripe in the browser" = "Поддержать ashTerm · Stripe откроется в браузере";
+"Support macOS 15 and later." = "Поддерживать macOS 15 и новее.";
 "Switch Back from Local Model" = "Вернуться с локальной модели";
 "Switch Back to %@" = "Вернуться к %@";
 "Switch Back" = "Переключиться обратно";
@@ -594,6 +610,7 @@
 "The agent's session is closed: a new one starts with the same role and gets this task." = "Сессия агента закрыта. Откроется новая с той же ролью и получит эту задачу.";
 "The cheapest model that can do the job comes first; fallbacks are used only when it is unavailable." = "Сначала используется самая дешёвая подходящая модель. Резервные модели используются, когда она недоступна.";
 "The command will be typed into the active session" = "Команда будет введена в активную сессию";
+"The export test fails now and then on slow machines." = "Тест экспорта иногда падает на медленных компьютерах.";
 "The first 30 are shown." = "Показаны первые 30.";
 "The Mac is not on a network." = "Mac не подключён к сети.";
 "The model runs on this computer: no per-token charge" = "Модель работает на этом компьютере без оплаты за токены";
@@ -636,6 +653,7 @@
 "Unpair All" = "Отключить все телефоны";
 "Use a separate Git worktree" = "Использовать отдельное рабочее дерево Git";
 "Use built-in Uzu server (Apple Silicon)" = "Использовать встроенный сервер Uzu (Apple Silicon)";
+"Use SQLite: the app has to work offline." = "Используем SQLite: приложение должно работать без сети.";
 "Value" = "Значение";
 "Version %@ (%@)" = "Версия %@ (%@)";
 "Vertical bar" = "Вертикальная черта";
@@ -657,6 +675,7 @@
 "Write down decisions, requirements, problems and results. Only entries you share reach the agents." = "Записывайте решения, требования, проблемы и результаты. Агенты получат только те записи, которыми вы поделитесь.";
 "You → %@" = "Вы → %@";
 "Your answer or confirmation is needed." = "Требуется ваш ответ или подтверждение.";
+"· suggested by %@" = "· предложено: %@";
 "≈%lld tokens" = "≈%lld токенов";
 "Apple push key" = "Push-ключ Apple";
 "Choose the file as Apple named it: AuthKey_XXXXXXXXXX.p8." = "Выберите файл с исходным именем Apple: AuthKey_XXXXXXXXXX.p8.";

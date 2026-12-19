@@ -34,6 +34,9 @@ For agents of a project room:
   ashterm inbox [--all]         read new mail, or all of it
   ashterm vote NAME             vote for the room lead during an election
   ashterm status TEXT           the lead sets the project status shown on the dashboard
+  ashterm memory                decisions, requirements, problems and results the user shared
+  ashterm memory add decision|requirement|problem|result TEXT
+                                suggest an entry; agents see it once the user shares it
   ashterm tasks                 your tasks of the project
   ashterm tasks ID              a task in detail (managers and leads also see whom it can go to)
   ashterm tasks ID assign NAME|-      assign an agent, or nobody (managers and leads)
@@ -317,19 +320,28 @@ func control(_ command: ControlRequest.Command, _ arguments: [String]) {
     }
 }
 
+/// `ashterm memory` and `ashterm memory add KIND TEXT`.
+func memoryCommand(_ arguments: [String]) {
+    if arguments.isEmpty { return room(.memory, []) }
+    guard arguments[0] == "add", arguments.count >= 2 else {
+        fail("usage: ashterm memory [add decision|requirement|problem|result TEXT]")
+    }
+    room(.memory, Array(arguments.dropFirst(2)), target: arguments[1])
+}
+
 /// Commands of a room agent; the app checks who is asking and answers with text.
-func room(_ command: ControlRequest.Command, _ arguments: [String]) {
+func room(_ command: ControlRequest.Command, _ arguments: [String], target: String? = nil) {
     guard let sid = ProcessInfo.processInfo.environment[SessionResolver.environmentKey], !sid.isEmpty else {
         fail("run this inside an ashTerm session")
     }
     var arguments = arguments
-    var target: String?
+    var target = target
     if command == .msg || command == .vote {
         guard !arguments.isEmpty else { fail("missing agent name\n\n\(help)") }
         target = arguments.removeFirst()
     }
     let text = arguments.joined(separator: " ")
-    if command == .msg || command == .status, text.isEmpty { fail("missing text\n\n\(help)") }
+    if command == .msg || command == .status || (command == .memory && target != nil), text.isEmpty { fail("missing text\n\n\(help)") }
     let request = ControlRequest(sessionID: sid, command: command, text: text, directory: nil, target: target)
     do {
         let response = try ControlSocket.send(request)
@@ -453,6 +465,7 @@ enum AshtermCLI {
         case "inbox": room(.inbox, Array(arguments.dropFirst()))
         case "vote": room(.vote, Array(arguments.dropFirst()))
         case "status": room(.status, Array(arguments.dropFirst()))
+        case "memory": memoryCommand(Array(arguments.dropFirst()))
         case "tasks": tasksCommand(Array(arguments.dropFirst()))
         case "ps": ps(Array(arguments.dropFirst()))
         case "tree": treeCommand(Array(arguments.dropFirst()))

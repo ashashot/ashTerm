@@ -591,6 +591,8 @@ struct ProjectMemory {
         var updatedAt: Date
         /// Whether the entry goes into the shared context. New entries stay private.
         var isShared: Bool
+        /// The agent that suggested the entry; nil for the user's own.
+        var author: String?
     }
 
     /// Longest text of one entry.
@@ -643,9 +645,10 @@ struct ProjectMemory {
 
     @discardableResult
     static func add(project: String, root: URL = defaultRoot, kind: Kind, text: String,
-                    shared: Bool = false, now: Date = Date()) throws -> Entry {
+                    author: String? = nil, shared: Bool = false, now: Date = Date()) throws -> Entry {
         let text = try clean(text)
-        let entry = Entry(id: UUID().uuidString, kind: kind, text: text, createdAt: now, updatedAt: now, isShared: shared)
+        let entry = Entry(id: UUID().uuidString, kind: kind, text: text, createdAt: now, updatedAt: now, isShared: shared,
+                          author: author)
         try change(project: project, root: root) { $0.append(entry) }
         return entry
     }
@@ -677,6 +680,9 @@ struct ProjectMemory {
         guard let entries = try? load(project: project, root: root) else { return "" }
         return context(of: entries)
     }
+
+    /// How much of the limit the shared entries need. Past the limit, some do not reach the agents.
+    static func contextSize(of entries: [Entry]) -> Int { context(of: entries, limit: .max).count }
 
     static func context(of entries: [Entry], limit: Int = contextLimit) -> String {
         let header = "Project memory:"
@@ -742,6 +748,7 @@ struct ProjectMemoryView: View {
     @State private var editingID: String?
     @State private var editText = ""
     @State private var error: String?
+    @State private var showsHelp = false
 
     private var shown: [ProjectMemory.Entry] {
         entries.filter { filter == nil || $0.kind == filter }.sorted { $0.updatedAt > $1.updatedAt }
@@ -754,10 +761,15 @@ struct ProjectMemoryView: View {
             HStack {
                 Picker("Show", selection: $filter) {
                     Text("All").tag(ProjectMemory.Kind?.none)
-                    ForEach(ProjectMemory.Kind.allCases) { Text($0.title + "s").tag(ProjectMemory.Kind?.some($0)) }
+                    ForEach(ProjectMemory.Kind.allCases) { Text(LocalizedStringKey($0.title + "s")).tag(ProjectMemory.Kind?.some($0)) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                Button("About project memory", systemImage: "questionmark.circle") { showsHelp = true }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("About project memory")
+                    .popover(isPresented: $showsHelp, arrowEdge: .bottom) { help }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
@@ -768,8 +780,13 @@ struct ProjectMemoryView: View {
                     .padding(.horizontal, 20).padding(.bottom, 6)
             }
             if shown.isEmpty {
-                ContentUnavailableView("No memory yet", systemImage: "brain",
-                                       description: Text("Write down decisions, requirements, problems and results. Only entries you share reach the agents."))
+                ContentUnavailableView {
+                    Label("No memory yet", systemImage: "brain")
+                } description: {
+                    Text("Write down decisions, requirements, problems and results. Only entries you share reach the agents.")
+                } actions: {
+                    examples
+                }
                     .frame(maxHeight: .infinity)
             } else {
                 List(shown) { row($0) }
@@ -777,7 +794,45 @@ struct ProjectMemoryView: View {
             Divider()
             composer
         }
-        .task { reload() }
+        .task {
+            // Agents add suggestions while the page is open.
+            while !Task.isCancelled {
+                reload()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private var examples: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+            example(.decision, "Use SQLite: the app has to work offline.")
+            example(.requirement, "Support macOS 15 and later.")
+            example(.problem, "The export test fails now and then on slow machines.")
+            example(.result, "Search is four times faster after the new index.")
+        }
+        .font(.callout)
+        .frame(maxWidth: 460)
+        .padding(.top, 12)
+    }
+
+    private func example(_ kind: ProjectMemory.Kind, _ text: LocalizedStringKey) -> some View {
+        GridRow {
+            Text(LocalizedStringKey(kind.title)).foregroundStyle(.secondary)
+            Text(text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var help: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("About project memory").font(.headline)
+            Text("New entries are private, including those agents suggest. Click the circle next to an entry to share it with every agent of the project, and again to make it private.")
+            Text("Agents get up to \(ProjectMemory.contextLimit) characters, the most recently changed entries first. Entries that do not fit are left out.")
+            Text("Do not share passwords or keys: shared entries are sent to the agents' model providers.")
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 320, alignment: .leading)
+        .padding()
     }
 
     private func row(_ entry: ProjectMemory.Entry) -> some View {
@@ -792,8 +847,12 @@ struct ProjectMemoryView: View {
             .help(entry.isShared ? "Shared with agents: click to keep private" : "Private: click to share with agents")
             .accessibilityLabel(entry.isShared ? "Shared with agents" : "Private")
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(entry.kind.title) · \(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(LocalizedStringKey(entry.kind.title))
+                    Text(verbatim: "· \(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                    if let author = entry.author { Text("· suggested by \(author)") }
+                }
+                .font(.caption).foregroundStyle(.secondary)
                 if editingID == entry.id {
                     TextField("Text", text: $editText, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
@@ -813,7 +872,7 @@ struct ProjectMemoryView: View {
             Button("Edit") { editingID = entry.id; editText = entry.text }
             Menu("Change Type") {
                 ForEach(ProjectMemory.Kind.allCases) { kind in
-                    Button(kind.title) { run { try ProjectMemory.edit(project: project, id: entry.id, kind: kind) } }
+                    Button(LocalizedStringKey(kind.title)) { run { try ProjectMemory.edit(project: project, id: entry.id, kind: kind) } }
                 }
             }
             Button("Delete", role: .destructive) { run { try ProjectMemory.remove(project: project, id: entry.id) } }
@@ -824,7 +883,7 @@ struct ProjectMemoryView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom, spacing: 8) {
                 Picker("Type", selection: $newKind) {
-                    ForEach(ProjectMemory.Kind.allCases) { Text($0.title).tag($0) }
+                    ForEach(ProjectMemory.Kind.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
                 }
                 .labelsHidden().fixedSize()
                 TextField("Add to the project memory…", text: $draft, axis: .vertical)
@@ -834,12 +893,28 @@ struct ProjectMemoryView: View {
                 Button("Add", systemImage: "plus", action: add)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            Text("\(sharedCount) of \(entries.count) shared with agents · "
-                 + "\(ProjectMemory.context(of: entries).count) of \(ProjectMemory.contextLimit) characters of context")
-                .font(.caption).foregroundStyle(.secondary)
+            usage
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+
+    /// Orange from 80% of the context, red once entries are left out.
+    @ViewBuilder private var usage: some View {
+        let size = ProjectMemory.contextSize(of: entries), limit = ProjectMemory.contextLimit
+        let nearLimit = size * 5 >= limit * 4
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(sharedCount) of \(entries.count) shared with agents · \(size) of \(limit) characters of context")
+            if size > limit {
+                Label("Not everything fits: some shared entries do not reach the agents. Shorten them or make some private.",
+                      systemImage: "exclamationmark.triangle.fill")
+            } else if nearLimit {
+                Label("Almost at the limit: entries that do not fit will not reach the agents.",
+                      systemImage: "exclamationmark.triangle")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(size > limit ? AnyShapeStyle(.red) : nearLimit ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
     }
 
     private func add() {

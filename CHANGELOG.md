@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Agents know about the project memory: they read it with `ashterm memory` and suggest entries with
+  `ashterm memory add`. A suggestion names its agent and stays private until you share it.
+- The project's Memory shows an example of each kind while empty, explains sharing under the ? button, and
+  warns when the shared entries come near or pass the 2,000 characters agents get.
 - Launch All in a room's header starts its closed agents, and each agent's row has Launch, Pause or
   Resume next to Task.
 - A task's assignee can be Nobody: the task waits, with no automatic assignment and no request to the

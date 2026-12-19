@@ -1,5 +1,4 @@
 import Foundation
-import Security
 import SystemConfiguration
 
 /// The secret a phone presents to control ashTerm, and the addresses it can reach the Mac at.
@@ -8,8 +7,8 @@ public enum RemoteAuth {
 
     /// 32 random bytes, URL-safe base64: long enough that guessing it is out of the question.
     public static func newToken() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        // The system generator is cryptographically secure and, unlike SecRandomCopyBytes, cannot fail.
+        let bytes = (0..<32).map { _ in UInt8.random(in: .min ... .max) }
         return Data(bytes).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
@@ -27,12 +26,10 @@ public enum RemoteAuth {
         return difference == 0
     }
 
-    /// The token of a request: `Authorization: Bearer …`, or `?token=` for links such as the icon.
+    /// The token of a request: `Authorization: Bearer …`. Never the query, which ends up in logs and history.
     public static func token(of request: HTTPRequest) -> String? {
-        if let header = request.headers["authorization"], header.lowercased().hasPrefix("bearer ") {
-            return String(header.dropFirst("bearer ".count)).trimmingCharacters(in: .whitespaces)
-        }
-        return request.query["token"]
+        guard let header = request.headers["authorization"], header.lowercased().hasPrefix("bearer ") else { return nil }
+        return String(header.dropFirst("bearer ".count)).trimmingCharacters(in: .whitespaces)
     }
 
     /// The Mac's Bonjour name, e.g. `mwork.local`; phones on the same network resolve it.

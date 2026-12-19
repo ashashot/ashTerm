@@ -7,6 +7,7 @@ extension Preferences {
     /// The phone remote: on/off, its port, the pairing token and whether the phone may type into terminals.
     static let remoteEnabled = "remoteEnabled"
     static let remotePort = "remotePort"
+    /// Where the token was before the Keychain; now only a fallback.
     static let remoteToken = "remoteToken"
     static let remoteAllowTyping = "remoteAllowTyping"
     static let remotePushDevices = "remotePushDevices"
@@ -44,12 +45,7 @@ final class RemoteAccess {
 
     private init() {
         let defaults = UserDefaults.standard
-        if let saved = defaults.string(forKey: Preferences.remoteToken), !saved.isEmpty {
-            token = saved
-        } else {
-            token = RemoteAuth.newToken()
-            defaults.set(token, forKey: Preferences.remoteToken)
-        }
+        token = RemoteTokenStore.load()
         pushDevices = defaults.data(forKey: Preferences.remotePushDevices)
             .flatMap { try? JSONDecoder().decode([PushDevice].self, from: $0) } ?? []
         pushKey = PushKeyStore.load()
@@ -110,7 +106,7 @@ final class RemoteAccess {
     /// A new token: every paired phone has to scan the code again.
     func regenerateToken() {
         token = RemoteAuth.newToken()
-        UserDefaults.standard.set(token, forKey: Preferences.remoteToken)
+        RemoteTokenStore.save(token)
         devices = []
         setPushDevices([])
         lockout.reset()
@@ -262,30 +258,80 @@ final class RemoteAccess {
 
 /// Keeps the APNs signing key in the Keychain: anyone who has it can push to the phone app.
 private enum PushKeyStore {
-    private static var item: [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.mbx.ashterm.push",
-            kSecAttrAccount as String: "apns-key",
-        ]
-    }
+    private static let item = KeychainItem(service: "com.mbx.ashterm.push", account: "apns-key")
 
     static func load() -> PushKey? {
-        var result: AnyObject?
-        let query = item.merging([kSecReturnData as String: true]) { $1 }
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data
-        else { return nil }
-        return try? JSONDecoder().decode(PushKey.self, from: data)
+        item.load().data.flatMap { try? JSONDecoder().decode(PushKey.self, from: $0) }
     }
 
     static func save(_ key: PushKey) -> OSStatus {
         guard let data = try? JSONEncoder().encode(key) else { return errSecParam }
-        let status = SecItemUpdate(item as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        guard status == errSecItemNotFound else { return status }
-        return SecItemAdd(item.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+        return item.save(data)
     }
 
-    static func clear() { SecItemDelete(item as CFDictionary) }
+    static func clear() { item.clear() }
+}
+
+/// Keeps the pairing token in the Keychain: anyone who has it can control ashTerm.
+private enum RemoteTokenStore {
+    private static let item = KeychainItem(service: "com.mbx.ashterm.remote", account: "pairing-token")
+
+    static func load() -> String {
+        let defaults = UserDefaults.standard
+        // Left by an older version, or by a save the Keychain refused: newer than the Keychain's.
+        if let saved = defaults.string(forKey: Preferences.remoteToken), !saved.isEmpty {
+            save(saved)
+            return saved
+        }
+        let (data, status) = item.load()
+        if let data, let token = String(data: data, encoding: .utf8), !token.isEmpty { return token }
+        let token = RemoteAuth.newToken()
+        if status == errSecSuccess || status == errSecItemNotFound {
+            save(token)
+        } else {
+            // The saved token is only out of reach now: keep it for the next launch.
+            NSLog("Could not read the remote token from the Keychain: %d", status)
+        }
+        return token
+    }
+
+    static func save(_ token: String) {
+        let status = item.save(Data(token.utf8))
+        if status == errSecSuccess {
+            UserDefaults.standard.removeObject(forKey: Preferences.remoteToken)
+        } else {
+            // Better than unpairing the phones at the next launch.
+            NSLog("Could not save the remote token in the Keychain: %d", status)
+            UserDefaults.standard.set(token, forKey: Preferences.remoteToken)
+        }
+    }
+}
+
+private struct KeychainItem {
+    let service: String
+    let account: String
+
+    private var query: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+    }
+
+    func load() -> (data: Data?, status: OSStatus) {
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &result)
+        return (result as? Data, status)
+    }
+
+    func save(_ data: Data) -> OSStatus {
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else { return status }
+        return SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+    }
+
+    func clear() { SecItemDelete(query as CFDictionary) }
 }
 
 /// The JSON API the phone app talks to. Built per request around the live store.

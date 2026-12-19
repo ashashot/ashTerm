@@ -41,6 +41,10 @@ import Testing
         #expect(!RemoteAuth.matches("", token: ""))
     }
 
+    @Test func tokenInTheQueryIsIgnored() {
+        #expect(RemoteAuth.token(of: HTTPRequest(method: "GET", path: "/api/state", query: ["token": "abc"])) == nil)
+    }
+
     @Test func locksOutAfterTooManyWrongTokens() {
         var lockout = RemoteLockout(limit: 3, window: 60)
         let start = Date()

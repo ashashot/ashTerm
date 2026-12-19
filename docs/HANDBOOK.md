@@ -6,6 +6,7 @@ This guide uses the English labels in the macOS app. Open a project from the sid
 - [Automation settings](#automation-settings)
 - [Voice tasks](#voice-tasks)
 - [Copy brief](#copy-brief)
+- [Project memory](#project-memory)
 - [Rooms](#rooms)
 - [Roles](#roles)
 - [CLI reference](#cli-reference)
@@ -66,6 +67,16 @@ Leave a budget field empty for no limit. Subscription usage is reported in token
 
 Click **Tasks → Copy brief** to copy a plain-text handoff to the clipboard. It contains the project name and latest status note, then up to five of the most recently updated tasks in each status. Each entry has the task ID, assignee, and title. The brief omits archived tasks and appends shared project memory when available. Paste it into a project update or a new agent conversation.
 
+## Project memory
+
+Open **Memory** on the project dashboard to keep a shared record of **Decisions**, **Requirements**, **Problems**, and **Results**. Click **About project memory** (`?`) next to the filter bar for a quick reminder of the sharing rules.
+
+- New entries start private, including suggestions added by agents with `ashterm memory add`. Agent suggestions show `suggested by NAME` in the list; ashTerm does not post a separate notification when an agent adds one.
+- Click the circle next to an entry to share it with all agents in the project, and click again to make it private.
+- Shared entries are included in `ashterm memory`, at the end of `ashterm team`, and in **Tasks → Copy brief**.
+- The shared context is capped at **2,000 characters**, ordered from the most recently changed entries. Entries that do not fit are omitted. The character counter turns orange at 80% of the limit and red when the shared entries exceed it.
+- Do not share passwords or keys: shared entries are sent to the agents' model providers.
+
 ## Rooms
 
 Create a room with **New room** in the project toolbar. From **Overview**, click **Add agent** on a room card, choose a role and an agent, and give the agent a name. The launch form can start an agent in a separate Git worktree under `.worktrees/` inside the project.
@@ -94,6 +105,8 @@ Use `ashterm help` for the command overview and `ashterm tasks help` for task sy
 | `ashterm msg user "TEXT"` | Reply to the user in the project chat. |
 | `ashterm vote NAME` | Vote for an agent in your room during a lead election. |
 | `ashterm status "TEXT"` | Set the project status shown on the dashboard. Only the room lead may set it when the room has a lead. |
+| `ashterm memory` | Show the project memory entries shared by the user. |
+| `ashterm memory add KIND "TEXT"` | Suggest a `decision`, `requirement`, `problem`, or `result` entry (up to 2,000 characters). Added as private until the user shares it in **Memory**. |
 
 ### Task commands
 

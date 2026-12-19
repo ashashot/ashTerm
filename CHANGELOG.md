@@ -98,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An empty task list shows No tasks yet and its New Task button in the middle, not at the left edge.
+- An agent that could not be saved to its room no longer leaves its session running.
 - About and Finder show the real version again: it had stayed at 0.25.0 (77) through three updates.
 - Changing a task no longer drops the files attached to it.
 - A task's row no longer shifts or squeezes its action buttons when the task changes status.

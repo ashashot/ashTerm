@@ -1519,7 +1519,9 @@ private struct ProjectTasksView: View {
                     } actions: {
                         Button("New Task") { editing = TaskDraft(task: ProjectTask(title: ""), creating: true) }
                     }
-                    .padding(.top, DesignTokens.Spacing.xl)
+                    // In a scroll view it takes only its own width, and the stack would put it on the left.
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, DesignTokens.Spacing.xl)
                 } else {
                     let ordered = sorted
                     let open = ordered.filter { $0.status != .done }

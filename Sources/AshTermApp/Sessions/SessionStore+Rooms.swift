@@ -268,12 +268,19 @@ extension SessionStore {
         guard let session = launch(command: command, in: directory) else {
             throw LaunchFailure(roomError ?? "The agent did not start")
         }
-        let added = try RoomStore.addAgent(project: project, name: name, roleID: role.id, presetID: resolved.preset.id,
+        let added: RoomAgent
+        do {
+            added = try RoomStore.addAgent(project: project, name: name, roleID: role.id, presetID: resolved.preset.id,
                                            model: resolved.preset.usesLocalModel ? LocalModels.model : (resolved.model.isEmpty ? nil : resolved.model),
                                            worktree: worktree, directory: directory,
                                            sessionID: session.id,
                                            task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
                                            roomID: roomID)
+        } catch {
+            // Without its place in the room the session would run uncounted and out of reach of the team.
+            perform(PendingTermination(session: session, kind: .closeSession))
+            throw error
+        }
         // The form already shows the warning next to the selected preset.
         if resolved.preset.usesCodexFullAccess {
             RoomAgentFullAccess(agentID: added.id, project: project, directory: directory).approve()

@@ -18,7 +18,7 @@ This guide uses the English labels in the macOS app. Open a project from the sid
 3. Use **To Do**, **In Progress**, **Blocked**, and **Done** to track progress. Record the outcome in **Result** before marking the task **Done**.
 4. Click the task title to edit it. Use the disclosure arrow in the task row to read the full description and result. For a completed task, **Request changes…** opens a new attempt and keeps the earlier result and the request in **Change history**.
 
-The Tasks tab groups work into **Open**, **Done**, and **Archive**. **Archive done tasks** folds completed tasks away after a configurable number of days. The default is **30 days**. Turn off that setting to show those tasks under **Done** again.
+The Tasks tab groups work into **Open**, **Done**, and **Archive**. Each task row shows its task ID and offers **Copy Task ID**. Open tasks are ordered with newest tasks at the top, and **Done** lists the most recently closed tasks first. **Archive done tasks** folds completed tasks away after a configurable number of days. The default is **30 days**. Turn off that setting to show those tasks under **Done** again.
 
 ### Assignment and notifications
 
@@ -35,12 +35,12 @@ Open **Tasks → Automation**. These settings apply to the current project.
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
-| **Execution mode** | **Auto** | **Auto** allows agents to split tasks ashTerm classifies as complex. **Single Agent** prevents agents from creating subtasks and disables escalation to a stronger model. **Team** allows agents to split any eligible task. In **Auto** or **Team**, repeated requests for changes can transfer the same task to an eligible agent on a stronger model in the same room. |
+| **Execution mode** | **Auto** | **Auto** allows agents to split tasks ashTerm classifies as complex. **Single Agent** prevents agents from creating subtasks and disables escalation to a stronger model. **Team** allows agents to split any eligible task. In **Auto** or **Team**, repeated requests for changes can transfer the same task to an eligible running agent on a stronger model in the same room. |
 | **Delegation depth** | **2** | Caps the number of subtask levels below a top-level task. The available values are **1–8**. A depth of 2 permits children and grandchildren. |
 | **Parallel subtasks per task** | **2** | Caps how many direct children of one parent agents can move into **In Progress** at once. The available values are **1–8**. |
-| **Auto-assign new tasks** | Off | Picks a suitable assignee for new unassigned tasks when their dependencies are done. ashTerm considers the task's scope, the role, model fit, open workload, and available provider capacity. A suitable team member must already be on the roster. If none qualifies, the task goes to a manager or lead for distribution. |
+| **Auto-assign new tasks** | Off | Picks a suitable running assignee for new unassigned tasks when their dependencies are done. ashTerm considers the task's scope, the role, model fit, open workload, and available provider capacity. A suitable team member must already be running on the roster. If none qualifies, the task goes to a manager or lead for distribution. |
 | **Provider capacity** | **1×** per provider | Sets relative weights for **Claude**, **Codex**, and **Gemini** when routing work among comparable candidates in the same room. Options are **1×, 2×, 3×, 4×, 5×, and 10×**. ashTerm adjusts weights using current quota readings when available. A provider with no remaining quota is excluded from automatic selection. |
-| **Request review on completion** | Off | When a task changes to **Done**, creates a separate review task for that attempt. ashTerm looks for a suitable reviewer other than the author and leaves the review unassigned if none is available. Review tasks do not trigger further automatic reviews. |
+| **Request review on completion** | Off | When a task changes to **Done**, creates a separate review task for that attempt. ashTerm looks for a suitable running reviewer other than the author and leaves the review unassigned if none is available. Review tasks do not trigger further automatic reviews. |
 | **Pause agents at budget limits** | Off | Pauses the affected agent at a task or role limit, or the whole project's agents at the monthly project limit, when reported usage reaches the configured limit. |
 | **Resume in-progress work at launch** | Off | On startup, tries to relaunch available agents with an assigned **In Progress** task and no current session. Paused agents and rooms stay paused. At startup, agents with a missing worktree or a pending full-access approval are skipped. ashTerm resumes saved Claude Code conversations when available. Other agents can start in a fresh session. |
 
@@ -83,6 +83,8 @@ Create a room with **New room** in the project toolbar. From **Overview**, click
 
 Use **Chat** on the dashboard to follow messages and write to agents. Agents can message peers in the same room. Between rooms or projects, messages go from lead to lead. A room with one eligible agent treats that agent as its lead. Use **Appoint as Lead** in an agent's menu or **Elect a Lead** in the room's menu. During an election, agents use `ashterm vote NAME`.
 
+By default, room leads cannot start agents. Open **Room Actions → Lead Can Launch Agents…** in a room's menu to allow the room lead to start closed agents or add new ones (`ashterm launch`), and configure the running-agent limit, allowed programs, and allowed roles.
+
 ## Roles
 
 Open **Settings → Roles**, or choose **Manage roles…** from the Add Agent form. The catalog includes **Architect**, **Backend Developer**, **Frontend Developer**, **QA Engineer**, **DevOps Engineer**, **Code Reviewer**, **Technical Writer**, **Security Specialist**, **Researcher**, **Analyst**, **Mobile Developer**, **Database Engineer**, **Debugger**, and **Project Manager**. Create a custom role with **New role**, or use **Duplicate** as a starting point.
@@ -107,6 +109,9 @@ Use `ashterm help` for the command overview and `ashterm tasks help` for task sy
 | `ashterm status "TEXT"` | Set the project status shown on the dashboard. Only the room lead may set it when the room has a lead. |
 | `ashterm memory` | Show the project memory entries shared by the user. |
 | `ashterm memory add KIND "TEXT"` | Suggest a `decision`, `requirement`, `problem`, or `result` entry (up to 2,000 characters). Added as private until the user shares it in **Memory**. |
+| `ashterm launch` | Show the room lead's running-agent limit, allowed programs, and allowed roles (when **Lead Can Launch Agents…** is enabled). |
+| `ashterm launch NAME` | Start a closed agent in your room (lead). |
+| `ashterm launch --new ROLE [PROGRAM]` | Add a new agent with the given role (and optional program) to your room and start it (lead). |
 
 ### Task commands
 

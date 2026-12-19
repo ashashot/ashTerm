@@ -33,7 +33,7 @@ public struct HTTPRequest: Sendable, Equatable {
     }
 
     /// Parses `buffer` once it holds a whole request.
-    public static func parse(_ buffer: Data) -> ParseResult {
+    public static func parse(_ buffer: Data, maxBodyBytes: Int = maxBodyBytes) -> ParseResult {
         let separator = Data("\r\n\r\n".utf8)
         guard let end = buffer.range(of: separator) else {
             return buffer.count > maxHeaderBytes ? .invalid : .incomplete

@@ -24,8 +24,10 @@ public actor LocalModelServer {
 
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
-        let nwPort = NWEndpoint.Port(rawValue: port) ?? .any
-        let newListener = try NWListener(using: parameters, on: nwPort)
+        // Without this the listener accepts connections from the whole network.
+        parameters.requiredLocalEndpoint = .hostPort(
+            host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port) ?? .any)
+        let newListener = try NWListener(using: parameters)
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let stateBox = StartupState()
@@ -73,10 +75,21 @@ public actor LocalModelServer {
         connection.start(queue: DispatchQueue(label: "com.mbx.ashterm.uzu-http-conn"))
         Task {
             defer { connection.cancel() }
-            guard let request = try? await Self.readHTTPRequest(from: connection) else {
-                return
+            do {
+                guard let request = try await Self.readHTTPRequest(from: connection) else {
+                    try await Self.sendJSON(["error": ["message": "Malformed or too large request"]],
+                                            status: "400 Bad Request", on: connection)
+                    return
+                }
+                guard Self.isLocal(request) else {
+                    try await Self.sendJSON(["error": ["message": "Requests from web pages are not allowed"]],
+                                            status: "403 Forbidden", on: connection)
+                    return
+                }
+                await self.route(request: request, on: connection)
+            } catch {
+                return // The client is gone.
             }
-            await self.route(request: request, on: connection)
         }
     }
 
@@ -396,61 +409,33 @@ public actor LocalModelServer {
 
     // MARK: - Minimal HTTP/1.1 & SSE transport
 
-    private struct HTTPRequest {
-        let method: String
-        let path: String
-        let body: Data
-    }
+    /// Conversations are resent whole with every request, so the limit is far above the phone remote's.
+    static let maxBodyBytes = 32 * 1024 * 1024
 
-    private static func readHTTPRequest(from connection: NWConnection) async throws -> HTTPRequest {
+    /// Reads one request; nil when it is malformed or too large.
+    private static func readHTTPRequest(from connection: NWConnection) async throws -> HTTPRequest? {
         var buffer = Data()
-        let separator = Data("\r\n\r\n".utf8)
-
-        while buffer.range(of: separator) == nil {
-            let chunk = try await receiveChunk(from: connection)
-            if chunk.isEmpty { break }
-            buffer.append(chunk)
-        }
-
-        guard let headerRange = buffer.range(of: separator) else {
-            throw URLError(.badServerResponse)
-        }
-
-        let headerData = buffer[..<headerRange.lowerBound]
-        let headerString = String(decoding: headerData, as: UTF8.self)
-        let lines = headerString.components(separatedBy: "\r\n")
-        guard let requestLine = lines.first else {
-            throw URLError(.badServerResponse)
-        }
-
-        let parts = requestLine.split(separator: " ", maxSplits: 2)
-        guard parts.count >= 2 else {
-            throw URLError(.badServerResponse)
-        }
-
-        let method = String(parts[0])
-        let rawTarget = String(parts[1])
-        let path = rawTarget.split(separator: "?").first.map(String.init) ?? rawTarget
-
-        var contentLength = 0
-        for line in lines.dropFirst() {
-            let kv = line.split(separator: ":", maxSplits: 1)
-            if kv.count == 2, kv[0].trimmingCharacters(in: .whitespaces).lowercased() == "content-length" {
-                contentLength = Int(kv[1].trimmingCharacters(in: .whitespaces)) ?? 0
+        while true {
+            switch HTTPRequest.parse(buffer, maxBodyBytes: maxBodyBytes) {
+            case .complete(let request): return request
+            case .invalid: return nil
+            case .incomplete:
+                let chunk = try await receiveChunk(from: connection)
+                if chunk.isEmpty { throw URLError(.networkConnectionLost) }
+                buffer.append(chunk)
             }
         }
+    }
 
-        var body = Data(buffer[headerRange.upperBound...])
-        while body.count < contentLength {
-            let chunk = try await receiveChunk(from: connection)
-            if chunk.isEmpty { break }
-            body.append(chunk)
+    /// The server has no login, so web pages must not reach it: a browser names the page's site in
+    /// `Origin`, and a site whose name was pointed at 127.0.0.1 (DNS rebinding) shows up in `Host`.
+    static func isLocal(_ request: HTTPRequest) -> Bool {
+        func isLoopback(_ url: String) -> Bool {
+            ["localhost", "127.0.0.1", "[::1]", "::1"].contains(URLComponents(string: url)?.host?.lowercased() ?? "")
         }
-        if body.count > contentLength {
-            body = body.prefix(contentLength)
-        }
-
-        return HTTPRequest(method: method, path: path, body: body)
+        if let origin = request.headers["origin"], !isLoopback(origin) { return false }
+        if let host = request.headers["host"], !isLoopback("http://" + host) { return false }
+        return true
     }
 
     private static func receiveChunk(from connection: NWConnection) async throws -> Data {

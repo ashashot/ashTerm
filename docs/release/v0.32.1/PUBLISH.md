@@ -1,14 +1,9 @@
 # Publishing checklist (owner)
 
-1. In Xcode → Organizer, select the notarized 0.32.1 (89) archive, click **Export Notarized App**
-   and save it to `build/export/`. Check that the archive was built from the commit you are tagging.
-2. Package it and check the signature:
-
-   ```sh
-   spctl -a -vv build/export/AshTerm.app   # expect: Notarized Developer ID
-   ditto -c -k --keepParent build/export/AshTerm.app build/ashTerm-0.32.1-macOS.zip
-   ```
-
+1. The archive to attach is `build/ashTerm-0.32.1-macOS.zip`. It is **not notarized**, and the texts say so.
+2. To ship a notarized build instead: Xcode → Organizer → **Export Notarized App**, zip it with
+   `ditto -c -k --keepParent <AshTerm.app> build/ashTerm-0.32.1-macOS.zip`, and change the install
+   step in `RELEASE_NOTES.md` and the three mentions in `SOCIAL.md`.
 3. Push `master`.
 4. In `CHANGELOG.md`, rename `[Unreleased]` to `[0.32.1]` with the date, if this is the version you publish.
 5. GitHub → Releases → Draft a new release: tag `v0.32.1`, body from `RELEASE_NOTES.md`,

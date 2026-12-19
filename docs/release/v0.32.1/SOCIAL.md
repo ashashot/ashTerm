@@ -19,7 +19,7 @@ Give the room tasks. Assign them yourself, or let a room lead hand them out.
 **4/** (image: 04-session.png)
 Under it all, a real terminal: splits, themes, processes, ports and git next to your shell.
 
-**5/** macOS 27+, MIT. Signed and notarized. What would you want your agents to do next? [LINK]
+**5/** macOS 27+, MIT. The build is not notarized yet; the release notes explain first launch. What would you want your agents to do next? [LINK]
 
 ## LinkedIn (image: 01-overview.png)
 
@@ -37,7 +37,7 @@ It is free and open source (MIT), for macOS 27+. I would love feedback from peop
 
 **Title:** ashTerm: a free, open-source macOS terminal that runs your AI agents as a team
 
-I'm the author. ashTerm is a native terminal (SwiftUI + SwiftTerm) with processes, ports, git and agent status next to your shell, plus rooms where Claude Code, Codex and Gemini agents get roles and tasks. macOS 27+, MIT. The download is signed and notarized. Feedback welcome: [LINK]
+I'm the author. ashTerm is a native terminal (SwiftUI + SwiftTerm) with processes, ports, git and agent status next to your shell, plus rooms where Claude Code, Codex and Gemini agents get roles and tasks. macOS 27+, MIT. The build is not notarized yet, so the first launch needs "Open Anyway". Feedback welcome: [LINK]
 
 ## Telegram / по-русски (картинка: 01-overview.png)
 
@@ -49,7 +49,7 @@ I'm the author. ashTerm is a native terminal (SwiftUI + SwiftTerm) with processe
 ▪️ расходы и лимиты Claude Code, месячный бюджет;
 ▪️ настоящий терминал: сплиты, процессы, порты, git.
 
-Бесплатно, открытый код (MIT), macOS 27+. Интерфейс на английском и русском. Сборка подписана и нотаризована: [LINK]
+Бесплатно, открытый код (MIT), macOS 27+. Интерфейс на английском и русском. Сборка пока не нотаризована, как открыть, написано в релизе: [LINK]
 
 ## Hashtags
 

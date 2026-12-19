@@ -22,8 +22,8 @@ The full list of changes is in [CHANGELOG.md](https://github.com/ashashot/ashTer
 
 Requires **macOS 27 or newer** and an Apple Silicon Mac. You install the agent CLIs (Claude Code, Codex, Gemini) yourself.
 
-1. Download `ashTerm-0.32.1-macOS.zip` below, unzip it and move `AshTerm.app` to Applications.
-2. Open it. The app is signed with a Developer ID and notarized by Apple.
+1. Download `ashTerm-0.32.1-macOS.zip` below, unzip it and move `ashTerm.app` to Applications.
+2. This build is **not notarized by Apple**, so macOS blocks the first launch. Try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 3. Prefer to build it yourself? Run `scripts/build-app.sh`.
 
 ## Good to know

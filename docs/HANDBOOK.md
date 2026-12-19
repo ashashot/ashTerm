@@ -124,6 +124,8 @@ Use `ashterm help` for the command overview and `ashterm tasks help` for task sy
 | `ashterm tasks ID child 'JSON'` | Create a subtask. Requires manager or lead permissions. |
 | `ashterm tasks ID report 'JSON'` | Save a structured report as the result. Set the status separately. |
 
+Agents cannot create top-level tasks; only the user creates them (**Tasks → New task** or ashTerm Remote). Managers and room leads can split an open, non-blocked parent task with `ashterm tasks ID child 'JSON'`, subject to the project's **Automation** limits (execution mode, delegation depth, parallel subtasks, and task API budget). When no suitable parent task exists, agents should propose the task to the user with `ashterm msg user "TEXT"`.
+
 A subtask payload requires `goal`, an existing `roleID`, and an `acceptance` array with at least one criterion. Optional fields are `paths`, `context`, `constraints`, `dependencyIDs`, and `checks`. The `checks` are instructions for the assignee. ashTerm does not execute them. A report requires `result` and can also include `changedFiles`, `checks`, `errors`, and `blockers`.
 
 ```sh

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The lead of a room can launch agents itself, if you allow it under Lead Can Launch Agents in the room's
+  menu: choose how many may run at once, which agents and which roles. Off by default. Agents that skip
+  permissions or have full access are still launched only by you.
 - Agents know about the project memory: they read it with `ashterm memory` and suggest entries with
   `ashterm memory add`. A suggestion names its agent and stays private until you share it.
 - The project's Memory shows an example of each kind while empty, explains sharing under the ? button, and

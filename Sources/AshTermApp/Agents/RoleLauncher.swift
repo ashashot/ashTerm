@@ -18,7 +18,7 @@ enum RoleLauncher {
     }
 
     /// The mail commands room agents may run without asking.
-    private static let mailCommands = ["msg", "team", "inbox", "vote", "status", "memory"]
+    private static let mailCommands = ["msg", "team", "inbox", "vote", "status", "memory", "launch"]
 
     /// What a room agent needs on its command line so it can use the mail.
     /// - Parameter role: when given, its execution mode and reasoning effort are enforced

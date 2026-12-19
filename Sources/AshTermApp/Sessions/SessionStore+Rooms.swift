@@ -247,6 +247,120 @@ extension SessionStore {
         }
     }
 
+    struct LaunchFailure: LocalizedError {
+        let errorDescription: String?
+        init(_ reason: String) { errorDescription = reason }
+    }
+
+    /// Adds an agent to a room and starts it in a new session in `directory`.
+    /// - Parameter canRun: the programs the role's own model preference may choose from.
+    func addAgent(project: String, roomID: String, role: AgentRole, name: String, preset: AgentPreset, model: String = "",
+                  prompt: String = "", worktree: Bool = false, directory: String,
+                  canRun: (String) -> Bool) throws -> RoomAgent {
+        let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: name,
+                                                    roomName: rooms[project]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name,
+                                                    workingDirectory: directory, roles: roles)
+        let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role,
+                                            isInstalled: canRun)
+        let command = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
+                                              arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role),
+                                              workingDirectory: directory)
+        guard let session = launch(command: command, in: directory) else {
+            throw LaunchFailure(roomError ?? "The agent did not start")
+        }
+        let added = try RoomStore.addAgent(project: project, name: name, roleID: role.id, presetID: resolved.preset.id,
+                                           model: resolved.preset.usesLocalModel ? LocalModels.model : (resolved.model.isEmpty ? nil : resolved.model),
+                                           worktree: worktree, directory: directory,
+                                           sessionID: session.id,
+                                           task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
+                                           roomID: roomID)
+        // The form already shows the warning next to the selected preset.
+        if resolved.preset.usesCodexFullAccess {
+            RoomAgentFullAccess(agentID: added.id, project: project, directory: directory).approve()
+        }
+        changeRoster(project) {}
+        recorder.setRoomContext(HistoryRecorder.roomContext(agent: added, project: project,
+                                                            instructions: instructions.text), for: session.id)
+        return added
+    }
+
+    /// `ashterm launch …`: a lead starts agents of its own room within what the user allows.
+    private func launchForLead(_ text: String, caller: RoomAgent, project: String, roster: Roster) -> ControlResponse {
+        func refuse(_ message: String) -> ControlResponse { ControlResponse(ok: false, message: message) }
+        guard roster.isLead(caller) else { return refuse("only the lead of the room may start agents") }
+        let room = roster.roomID(of: caller)
+        let policy = LeadLaunchPolicy.load(project, room: room)
+        guard policy.isEnabled else { return refuse(LeadLaunchPolicy.disabled) }
+        guard roster.room(of: caller)?.isPaused != true else { return refuse("the room is paused") }
+
+        let members = roster.agents(in: room)
+        // An open session counts even before its agent has started, or a burst would pass the limit.
+        let running = members.filter { session(for: $0) != nil }.count
+        func program(of agent: RoomAgent) -> String { cloudRelaunchOrigin(for: agent, project: project)?.presetID ?? agent.presetID }
+        func isUsable(_ preset: AgentPreset) -> Bool {
+            preset.problem == nil && (preset.usesLocalModel || canLaunch(preset.executable, project: project))
+        }
+        let words = text.split(separator: " ").map(String.init)
+
+        guard let first = words.first else {
+            let closed = members.filter { session(for: $0) == nil && !roster.isPaused($0) }
+            let allowedRoles = roles.filter { policy.allows(role: $0.id) }
+            return ControlResponse(ok: true, message: [
+                "Running in your room: \(running) of \(policy.maxRunning).",
+                "Programs: " + (policy.allowedPrograms.isEmpty ? "none" : policy.allowedPrograms.joined(separator: ", ")),
+                "Roles: " + (allowedRoles.isEmpty ? "none" : allowedRoles.map { "\($0.id) (\($0.title))" }.joined(separator: ", ")),
+                "Closed agents: " + (closed.isEmpty ? "none" : closed.map { "\($0.name) (\($0.roleID), \(program(of: $0)))" }.joined(separator: ", ")),
+                "Start a closed agent: ashterm launch NAME. Add one: ashterm launch --new ROLE [PROGRAM].",
+            ].joined(separator: "\n"))
+        }
+
+        // The user keeps working where they are, and a refusal goes to the lead, not to the dashboard.
+        let selection = selectedID, savedError = roomError
+        defer {
+            selectedID = selection
+            roomError = savedError
+        }
+        roomError = nil
+        let started: String
+        if first == "--new" {
+            guard (2...3).contains(words.count) else { return refuse("usage: ashterm launch --new ROLE [PROGRAM]") }
+            guard let role = roles.first(where: { $0.id.lowercased() == words[1].lowercased() }) else {
+                return refuse("there is no role \(words[1]); roles: ashterm launch")
+            }
+            let asked = words.count == 3 ? words[2].lowercased() : nil
+            if let problem = policy.refusal(program: asked, role: role.id, running: running) { return refuse(problem) }
+            let usable = (asked.map { [$0] } ?? policy.allowedPrograms).compactMap(AgentCatalog.preset).filter(isUsable)
+            guard let preset = usable.first else {
+                return refuse("no allowed program can start now: not installed, without quota or without a local model")
+            }
+            let programs = Set(usable.filter { !$0.usesLocalModel }.map(\.executable))
+            do {
+                started = try addAgent(project: project, roomID: room, role: role,
+                                       name: RoomStore.uniqueName(project: project, base: RoomStore.sanitize(role.id)),
+                                       preset: preset, directory: project, canRun: programs.contains).name
+            } catch {
+                return refuse(error.localizedDescription)
+            }
+        } else {
+            guard words.count == 1, let agent = members.first(where: { $0.name == RoomStore.sanitize(first) }) else {
+                return refuse("no agent “\(text)” in your room")
+            }
+            guard session(for: agent) == nil else { return refuse("“\(agent.name)” already has an open session") }
+            let id = program(of: agent)
+            if let problem = policy.refusal(program: id, role: agent.roleID, running: running) { return refuse(problem) }
+            if let preset = AgentCatalog.preset(id: id), !preset.usesLocalModel, !canLaunch(preset.executable, project: project) {
+                return refuse("\(id) is not installed or its quota is used up")
+            }
+            guard relaunch(agent, project: project, allowFullAccessPrompt: false) != nil else {
+                return refuse(roomError ?? "the agent did not start")
+            }
+            started = agent.name
+        }
+        relaunchNotice = InterfaceLanguage.current.text("\(caller.name) launched \(started)")
+        return ControlResponse(ok: true, message: "Started: \(started). Running: \(running + 1) of \(policy.maxRunning). "
+            + "Give it work: ashterm tasks ID assign \(started), or ashterm msg \(started) \"TEXT\".")
+    }
+
     /// Starts every closed, unpaused agent of the project (or of one room) again, each on
     /// its own role and model. Paused and live agents are never touched; one failure does
     /// not abort the rest. The selection and `roomError` are left as they were — the result
@@ -299,6 +413,10 @@ extension SessionStore {
     func appoint(_ agent: RoomAgent, project: String) {
         changeRoster(project) { try RoomStore.update(project: project) { $0.appoint(agent) } }
         tell(agent, "You were appointed the lead of the room. Details: ashterm team")
+    }
+
+    func tellLead(of roomID: String, project: String, _ note: String) {
+        if let lead = rooms[project]?.lead(of: roomID) { tell(lead, note) }
     }
 
     /// Starts elections where a room has lost its lead, and finishes the ones ready to be counted.
@@ -830,6 +948,8 @@ extension SessionStore {
                 }
                 try ProjectMemory.add(project: project, kind: kind, text: request.text, author: caller.name)
                 return ControlResponse(ok: true, message: "Suggested. Agents see it once the user shares it in the project's Memory.")
+            case .launch:
+                return launchForLead(request.text, caller: caller, project: project, roster: roster)
             case .notify, .name, .run:
                 return refuse("unknown command")
             }
@@ -861,6 +981,9 @@ extension SessionStore {
             if !others.isEmpty {
                 lines.append("As a lead you may also write to:")
                 lines += others
+            }
+            if LeadLaunchPolicy.load(project, room: own).isEnabled {
+                lines.append("The user lets you start agents in this room: ashterm launch.")
             }
             lines.append("Rooms of other projects: ashterm rooms; a lead writes to a lead with ashterm msg <project>/<agent>.")
         }

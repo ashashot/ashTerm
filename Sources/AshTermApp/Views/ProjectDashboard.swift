@@ -30,6 +30,8 @@ struct ProjectDashboard: View {
     @State private var removing: Removal?
     @State private var naming: RoomName?
     @State private var roomName = ""
+    /// The room whose lead is being given the right to launch agents.
+    @State private var leadLaunchRoom: Room?
     @State private var isWide = true
     /// Every room card has the width of the main column.
     @State private var roomWidth = RoomWidth.full
@@ -121,6 +123,7 @@ struct ProjectDashboard: View {
             Button("Save") { saveRoomName() }
             Button("Cancel", role: .cancel) {}
         }
+        .sheet(item: $leadLaunchRoom) { LeadLaunchSheet(projectPath: projectPath, room: $0) }
     }
 
     /// Two columns as in docs/mockups/01-project.png: rooms on the left, the project's details on
@@ -431,6 +434,7 @@ struct ProjectDashboard: View {
                         store.startElection(in: room.id, project: projectPath)
                     }
                     .disabled(agents.count < 2)
+                    Button("Lead Can Launch Agents…", systemImage: "play.circle") { leadLaunchRoom = room }
                     Divider()
                     Button("Rename…", systemImage: "pencil") {
                         roomName = room.name
@@ -446,7 +450,7 @@ struct ProjectDashboard: View {
                 .labelStyle(.iconOnly)
                 .fixedSize()
                 .frame(width: 32, height: 32)
-                .help("Elect a lead (spends a few tokens), rename or delete the room")
+                .help("Elect a lead (spends a few tokens), let the lead launch agents, rename or delete the room")
             }
             .padding(.bottom, DesignTokens.Spacing.sm)
             if agents.isEmpty {

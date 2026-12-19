@@ -724,3 +724,13 @@
 "%@ · %lld more" = "%@ · ещё %lld";
 "Removed agent" = "Удалённый агент";
 "Sessions outside rooms" = "Сессии вне комнат";
+"Agents that skip permissions or have full access are launched only by you." = "Агентов без запроса разрешений и с полным доступом запускаете только вы.";
+"All roles" = "Все роли";
+"%@ launched %@" = "%@ запускает агента %@";
+"Elect a lead (spends a few tokens), let the lead launch agents, rename or delete the room" = "Выбрать руководителя (тратит немного токенов), разрешить ему запускать агентов, переименовать или удалить комнату";
+"Lead can launch agents" = "Руководитель может запускать агентов";
+"Lead Can Launch Agents…" = "Запуск агентов руководителем…";
+"Lead of “%@”" = "Руководитель комнаты «%@»";
+"Running agents" = "Работают одновременно";
+"The lead starts closed agents of this room and adds new ones without asking you. Each agent spends your quota." = "Руководитель запускает закрытых агентов комнаты и добавляет новых, не спрашивая вас. Каждый агент расходует ваши лимиты.";
+"Up to %lld, including the lead" = "До %lld, включая руководителя";

@@ -11,8 +11,9 @@ public struct ControlRequest: Codable, Sendable, Equatable {
         case run
         /// Room agents: a message to another agent, the team, the mailbox, a vote for the lead,
         /// project status, rooms, project tasks and the project memory (`target`: the kind of a new
-        /// entry; without it the shared entries are shown).
-        case msg, team, inbox, vote, status, rooms, tasks, memory
+        /// entry; without it the shared entries are shown), and starting agents, for a lead the
+        /// user allows to.
+        case msg, team, inbox, vote, status, rooms, tasks, memory, launch
     }
 
     /// The caller's `ASHTERM_SID`.

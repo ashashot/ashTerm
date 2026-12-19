@@ -179,31 +179,9 @@ struct AddAgentSheet: View {
             if useWorktree {
                 target = try GitInspector.addWorktree(repository: projectPath, branch: branch)
             }
-            let instructions = try RoleLauncher.prepare(project: projectPath, role: role, agentName: name,
-                                                          roomName: store.rooms[projectPath]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name,
-                                                          workingDirectory: target, roles: store.roles)
-            let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role,
-                                                isInstalled: { store.canLaunch($0, project: projectPath) })
-            let command = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
-                                                  arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role),
-                                                  workingDirectory: target)
-            guard let session = store.launch(command: command, in: target) else {
-                error = store.roomError
-                return
-            }
-            let added = try RoomStore.addAgent(project: projectPath, name: name, roleID: role.id, presetID: resolved.preset.id,
-                                       model: resolved.preset.usesLocalModel ? LocalModels.model : (resolved.model.isEmpty ? nil : resolved.model),
-                                       worktree: useWorktree, directory: target,
-                                       sessionID: session.id,
-                                       task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
-                                       roomID: roomID)
-            // The form already shows the warning next to the selected preset.
-            if resolved.preset.usesCodexFullAccess {
-                RoomAgentFullAccess(agentID: added.id, project: projectPath, directory: target).approve()
-            }
-            store.changeRoster(projectPath) {}
-            store.recorder.setRoomContext(HistoryRecorder.roomContext(agent: added, project: projectPath,
-                                                                instructions: instructions.text), for: session.id)
+            let added = try store.addAgent(project: projectPath, roomID: roomID, role: role, name: name, preset: preset,
+                                           model: model, prompt: prompt, worktree: useWorktree, directory: target,
+                                           canRun: { store.canLaunch($0, project: projectPath) })
             if var task = linkedTask {
                 do {
                     task.agentID = added.id
@@ -217,6 +195,83 @@ struct AddAgentSheet: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// What the lead of a room may start by itself: how many agents, which programs and roles.
+struct LeadLaunchSheet: View {
+    let projectPath: String
+    let room: Room
+    @Environment(SessionStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var policy: LeadLaunchPolicy
+    @State private var error: String?
+
+    init(projectPath: String, room: Room) {
+        self.projectPath = projectPath
+        self.room = room
+        _policy = State(initialValue: .load(projectPath, room: room.id))
+    }
+
+    var body: some View {
+        SheetScaffold(title: "Lead of “\(room.name)”", icon: "star", primaryTitle: "Save",
+                      primaryDisabled: policy.isEnabled && (policy.programs.isEmpty || policy.roles?.isEmpty == true),
+                      primary: save) {
+            SheetToggle("Lead can launch agents", isOn: $policy.isEnabled,
+                        help: "The lead starts closed agents of this room and adds new ones without asking you. Each agent spends your quota.")
+            if policy.isEnabled {
+                SheetRow("Running agents") {
+                    Stepper(value: $policy.maxRunning, in: LeadLaunchPolicy.range) {
+                        Text("Up to \(policy.maxRunning), including the lead").monospacedDigit()
+                    }
+                }
+                SheetRow("Agents") {
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                        ForEach(LeadLaunchPolicy.programIDs.compactMap(AgentCatalog.preset)) { preset in
+                            Toggle(preset.title, isOn: contains(preset.id, in: $policy.programs))
+                        }
+                        Text("Agents that skip permissions or have full access are launched only by you.")
+                            .font(.system(size: DesignTokens.TextSize.metadata))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                SheetRow("Roles") {
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                        Toggle("All roles", isOn: Binding(
+                            get: { policy.roles == nil },
+                            set: { policy.roles = $0 ? nil : Set(store.roles.map(\.id)) }))
+                        if policy.roles != nil {
+                            ForEach(store.roles) { role in
+                                Toggle(role.title, isOn: contains(role.id, in: Binding(
+                                    get: { policy.roles ?? [] }, set: { policy.roles = $0 })))
+                                    .padding(.leading, DesignTokens.Spacing.md)
+                            }
+                        }
+                    }
+                }
+            }
+            if let error { SheetError(error) }
+        }
+        .toggleStyle(.checkbox)
+    }
+
+    private func contains(_ id: String, in set: Binding<Set<String>>) -> Binding<Bool> {
+        Binding(get: { set.wrappedValue.contains(id) }, set: { isOn in
+            if isOn { set.wrappedValue.insert(id) } else { set.wrappedValue.remove(id) }
+        })
+    }
+
+    private func save() {
+        let wasEnabled = LeadLaunchPolicy.load(projectPath, room: room.id).isEnabled
+        do {
+            try policy.save(projectPath, room: room.id)
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        if policy.isEnabled, !wasEnabled { store.tellLead(of: room.id, project: projectPath, "The user lets you start agents in this room. Details: ashterm launch") }
+        dismiss()
     }
 }
 

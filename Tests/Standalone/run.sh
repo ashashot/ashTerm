@@ -40,8 +40,7 @@ for name in MissionProject ProjectHandoff; do
         sed -n "/^private struct $name:/,/^}/p" "$views/ProjectsSection.swift"
         sed -n "/^enum $name {/,/^}/p" "$views/ProjectDashboard.swift"
     } > "$tmp/source.swift"
-    run_check "$name" -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a" \
-        -framework AudioToolbox -framework CoreAudio -lcompression -Xlinker -dead_strip
+    run_check "$name" -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a"
 done
 
 sed -n '/^enum TaskMeter {/,/^}/p' Sources/AshTermApp/Sessions/SessionStore.swift > "$tmp/source.swift"
@@ -52,12 +51,12 @@ run_check VoiceTaskDraft
 agents=Sources/AshTermApp/Agents
 {
     sed -n '1,/^enum LocalModels {/ { /^enum LocalModels {/!p; }' "$agents/AgentLauncher.swift"
-    sed -n '/^enum AgentInstructions {/,/^}/p; /^enum AgentCatalog {/,/^}/p; /^enum Shell {/,/^}/p' "$agents/AgentLauncher.swift"
+    cat Sources/AshTermApp/Localization/InterfaceLanguage.swift
+    sed -n '/^enum LocalModels {/,/^}/p; /^enum AgentInstructions {/,/^}/p; /^enum AgentCatalog {/,/^}/p; /^enum Shell {/,/^}/p' "$agents/AgentLauncher.swift"
     sed -n '/^enum RoleLauncher {/,/\/\/\/ Writes the instructions/p' "$agents/RoleLauncher.swift"
     echo '}'
 } > "$tmp/source.swift"
-run_check AgentLaunch -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a" \
-    -framework AudioToolbox -framework CoreAudio -lcompression -Xlinker -dead_strip
+run_check AgentLaunch -target arm64-apple-macosx27.0 -I "$out" -I "$out/include" "$out/libAshCore.a"
 
 { echo 'import Foundation'; sed -n '/SidebarQuota begin/,/SidebarQuota end/p' "$views/SessionSidebar.swift"; } > "$tmp/source.swift"
 run_check SidebarQuota -swift-version 6

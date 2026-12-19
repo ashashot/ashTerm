@@ -64,7 +64,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: "DebugBackground") { return }
         #endif
         NSApp.activate()
-        Task { await LocalModels.syncBuiltinServer() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

@@ -358,7 +358,6 @@ struct AgentPresetOptions: View {
 
 /// Server address stays in Settings; here only the model, picked from what the server offers.
 struct LocalModelField: View {
-    @AppStorage(Preferences.useBuiltinUzuServer) private var useBuiltinUzuServer = false
     @AppStorage(Preferences.localModelName) private var model = ""
     @AppStorage(Preferences.localModelServer) private var server = LocalModels.defaultServer
     @State private var available: [String] = []
@@ -389,10 +388,7 @@ struct LocalModelField: View {
                     .help("Ask \(server) for its models")
             }
         }
-        .task(id: "\(useBuiltinUzuServer)|\(server)") {
-            await LocalModels.syncBuiltinServer()
-            await reload()
-        }
+        .task(id: server) { await reload() }
         // The error pattern of docs/mockups/25-error.png, inline: the form and its values stay.
         if failed {
             HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.xs) {

@@ -27,6 +27,9 @@ import Testing
         #expect(HTTPRequest.parse(Data("hello\r\n\r\n".utf8)) == .invalid)
         let huge = "POST / HTTP/1.1\r\nContent-Length: \(HTTPRequest.maxBodyBytes + 1)\r\n\r\n"
         #expect(HTTPRequest.parse(Data(huge.utf8)) == .invalid)
+        for length in ["-1", "abc"] {
+            #expect(HTTPRequest.parse(Data("POST / HTTP/1.1\r\nContent-Length: \(length)\r\n\r\n".utf8)) == .invalid)
+        }
     }
 
     @Test func tokensAreRandomAndCompared() {

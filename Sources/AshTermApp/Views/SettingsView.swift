@@ -217,7 +217,6 @@ private struct AgentSettings: View {
     @AppStorage(Preferences.sessionBudgetUSD) private var sessionBudget = 0.0
     @AppStorage(Preferences.dailyBudgetUSD) private var dailyBudget = 0.0
     @AppStorage(Preferences.agentInstructions) private var agentInstructions = ""
-    @AppStorage(Preferences.useBuiltinUzuServer) private var useBuiltinUzuServer = false
     @AppStorage(Preferences.localModelServer) private var localModelServer = LocalModels.defaultServer
 
     var body: some View {
@@ -241,19 +240,7 @@ private struct AgentSettings: View {
                 Text("Passed to Claude Code (also with a local model) at every launch from ashTerm: the agent button, ⌘⇧A, new projects, resumed conversations. They apply to all projects. An agent started by typing claude in a terminal does not get them.")
             }
             Section {
-                Toggle("Use built-in Uzu server (Apple Silicon)", isOn: $useBuiltinUzuServer)
-                    .onChange(of: useBuiltinUzuServer) { _, _ in
-                        Task { await LocalModels.syncBuiltinServer() }
-                    }
-                if useBuiltinUzuServer {
-                    LabeledContent("Server") {
-                        Text(LocalModels.uzuServerURL)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                } else {
-                    TextField("Server", text: $localModelServer, prompt: Text(LocalModels.defaultServer))
-                }
+                TextField("Server", text: $localModelServer, prompt: Text(LocalModels.defaultServer))
                 LocalModelField()
             } header: {
                 Text("Local models")

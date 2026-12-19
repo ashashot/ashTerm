@@ -652,7 +652,6 @@
 "Unpair All Phones…" = "Отключить все телефоны…";
 "Unpair All" = "Отключить все телефоны";
 "Use a separate Git worktree" = "Использовать отдельное рабочее дерево Git";
-"Use built-in Uzu server (Apple Silicon)" = "Использовать встроенный сервер Uzu (Apple Silicon)";
 "Use SQLite: the app has to work offline." = "Используем SQLite: приложение должно работать без сети.";
 "Value" = "Значение";
 "Version %@ (%@)" = "Версия %@ (%@)";

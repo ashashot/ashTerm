@@ -79,10 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With no projects and nothing open, the window offers Start your first project with New
   session and New project.
 
+### Removed
+
+- The built-in Uzu model server and its switch in Settings → Agents. Local models run through Ollama or
+  LM Studio. If you used Uzu, choose a model again; the ones it downloaded stay in `~/.cache/mirai/models`.
+
 ### Security
 
-- The built-in local model server accepts connections from this Mac only. It used to answer, without a
-  login, to the whole network. It also refuses requests from web pages and bodies over 32 MB.
 - The phone remote's pairing token moved from the preferences file to the Keychain; paired phones stay
   paired. The remote no longer accepts the token in a link's query.
 

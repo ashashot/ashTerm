@@ -39,8 +39,6 @@ Known boundaries:
   plain HTTP. Every API call needs the pairing token, but anyone able to read the traffic can take
   the token and control ashTerm. Use it on trusted Wi‑Fi or through a VPN such as Tailscale.
   Unpair All Phones in Settings → Remote replaces a token that may have leaked.
-- **Built-in model server** (Settings → Agents, off by default) has no login. It accepts
-  connections from this Mac only and refuses requests from web pages, but any local process can use it.
 - **Control socket**: processes running as your user can send commands to ashTerm sessions.
 - **Claude Code status line**: the `statusLine` command of a project's `.claude/settings.json` runs
   as your user, as it does in Claude Code itself. Review that file before opening a project you do not trust.

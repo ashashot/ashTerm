@@ -82,8 +82,7 @@ enum Preferences {
     static let historyRetentionDays = "historyRetentionDays"
     /// Standing instructions passed to every agent started from the app.
     static let agentInstructions = "agentInstructions"
-    /// Claude Code with a local model: server address, model name, and built-in Uzu toggle.
-    static let useBuiltinUzuServer = "useBuiltinUzuServer"
+    /// Claude Code with a local model: server address and model name.
     static let localModelServer = "localModelServer"
     static let localModelName = "localModelName"
     /// Agent picked last time in the new project sheet.

@@ -1,5 +1,5 @@
 {
-  "originHash" : "4f5f3b5212ea2ebfc431c1123643564826c9a654d1a8e91ffc967b6e2d776f57",
+  "originHash" : "710212edbbfa59e7d8a47ebff95dda8a1ead9e29f5c3cf91095941724ac3c238",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -17,15 +17,6 @@
       "state" : {
         "revision" : "5d14406844143538cd8f8851d2d8a67c1fe443e5",
         "version" : "1.20.0"
-      }
-    },
-    {
-      "identity" : "uzu",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/trymirai/uzu.git",
-      "state" : {
-        "revision" : "085b9a3306a0c1521867f7cd5da1f6021141cf3d",
-        "version" : "0.7.14"
       }
     }
   ],

@@ -7,7 +7,6 @@ enum Preferences {
     static let agentInstructions = "AgentLaunchTestInstructions"
     static let localModelName = "AgentLaunchTestModel"
     static let localModelServer = "AgentLaunchTestServer"
-    static let useBuiltinUzuServer = "AgentLaunchTestBuiltinServer"
 }
 enum HistoryRecorder { static let supportDirectory = FileManager.default.temporaryDirectory }
 

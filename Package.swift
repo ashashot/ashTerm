@@ -11,13 +11,9 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.20.0"),
-        .package(url: "https://github.com/trymirai/uzu.git", from: "0.7.14"),
     ],
     targets: [
-        .target(
-            name: "AshCore",
-            dependencies: [.product(name: "Uzu", package: "uzu")]
-        ),
+        .target(name: "AshCore"),
         .executableTarget(name: "ashterm", dependencies: ["AshCore"]),
         .executableTarget(
             name: "AshTermApp",

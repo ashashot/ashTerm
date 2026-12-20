@@ -102,15 +102,20 @@ private func tempProject() throws -> String {
         #expect(RoomStore.uniqueName(project: project, base: "frontend") == "frontend")
     }
 
-    @Test func sessionAndTaskSurviveTheReload() throws {
+    @Test func firstAgentKeepsItsMainRoomRoleSessionAndTaskAfterReload() throws {
         let project = try tempProject()
         defer { try? FileManager.default.removeItem(atPath: project) }
         _ = try RoomStore.addAgent(project: project, name: "backend", roleID: "backend", presetID: "claude",
                                    model: nil, worktree: false, directory: project,
-                                   sessionID: "abc123def456", task: "Реализуй API /users")
-        let agent = try #require(RoomStore.load(project: project)?.agents.first)
+                                   sessionID: "abc123def456", task: "Implement the users API", roomID: Room.mainID)
+        let roster = try #require(RoomStore.load(project: project))
+        #expect(roster.rooms.map(\.id) == [Room.mainID])
+        let agent = try #require(roster.agents(in: Room.mainID).first)
+        #expect(agent.roomID == Room.mainID)
+        #expect(agent.roleID == "backend")
+        #expect(agent.presetID == "claude")
         #expect(agent.sessionID == "abc123def456")
-        #expect(agent.task == "Реализуй API /users")
+        #expect(agent.task == "Implement the users API")
     }
 
     @Test func roomFilesWithoutTheNewFieldsStillDecode() throws {

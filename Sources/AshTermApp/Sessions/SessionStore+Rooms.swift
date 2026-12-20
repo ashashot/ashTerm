@@ -256,31 +256,35 @@ extension SessionStore {
     /// - Parameter canRun: the programs the role's own model preference may choose from.
     func addAgent(project: String, roomID: String, role: AgentRole, name: String, preset: AgentPreset, model: String = "",
                   prompt: String = "", worktree: Bool = false, directory: String,
+                  setupCommand: String? = nil,
                   canRun: (String) -> Bool) throws -> RoomAgent {
+        guard !refuseUnavailable(directory) else {
+            throw LaunchFailure(roomError ?? "The agent did not start")
+        }
         let instructions = try RoleLauncher.prepare(project: project, role: role, agentName: name,
                                                     roomName: rooms[project]?.rooms.first { $0.id == roomID }?.name ?? Room.main.name,
                                                     workingDirectory: directory, roles: roles)
         let resolved = RoleLauncher.resolve(preset: preset, model: model == role.suggestedModel ? "" : model, role: role,
                                             isInstalled: canRun)
-        let command = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
-                                              arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role),
-                                              workingDirectory: directory)
-        guard let session = launch(command: command, in: directory) else {
-            throw LaunchFailure(roomError ?? "The agent did not start")
-        }
-        let added: RoomAgent
-        do {
-            added = try RoomStore.addAgent(project: project, name: name, roleID: role.id, presetID: resolved.preset.id,
+        let agentCommand = resolved.preset.command(prompt: prompt, model: resolved.model, instructions: instructions,
+                                                   arguments: try RoleLauncher.roomArguments(for: resolved.preset, role: role),
+                                                   workingDirectory: directory)
+        let command = setupCommand.map { $0 + " && " + agentCommand } ?? agentCommand
+        // Save the room membership before the shell can run setup or the agent can ask for work.
+        let session = TerminalSession(workingDirectory: directory, initialCommand: command)
+        let added = try RoomStore.addAgent(project: project, name: name, roleID: role.id, presetID: resolved.preset.id,
                                            model: resolved.preset.usesLocalModel ? LocalModels.model : (resolved.model.isEmpty ? nil : resolved.model),
                                            worktree: worktree, directory: directory,
                                            sessionID: session.id,
-                                           task: prompt.trimmingCharacters(in: .whitespaces).isEmpty ? nil : prompt,
+                                           task: prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : prompt,
                                            roomID: roomID)
-        } catch {
-            // Without its place in the room the session would run uncounted and out of reach of the team.
+        openSession(session)
+        guard session.isRunning else {
             perform(PendingTermination(session: session, kind: .closeSession))
-            throw error
+            try RoomStore.removeAgent(project: project, id: added.id)
+            throw LaunchFailure("The agent session did not start.")
         }
+        RecentProjects.add(directory)
         // The form already shows the warning next to the selected preset.
         if resolved.preset.usesCodexFullAccess {
             RoomAgentFullAccess(agentID: added.id, project: project, directory: directory).approve()

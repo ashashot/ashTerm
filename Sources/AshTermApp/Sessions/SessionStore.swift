@@ -245,6 +245,11 @@ final class SessionStore {
             command = nil
         }
         let session = TerminalSession(workingDirectory: directory ?? NSHomeDirectory(), initialCommand: command)
+        openSession(session)
+        return session
+    }
+
+    func openSession(_ session: TerminalSession) {
         session.onExit = { [weak self] session in
             // Like Terminal.app: a shell that exits closes its tab.
             guard let self else { return }
@@ -264,7 +269,6 @@ final class SessionStore {
         session.start()
         if let shell = session.shellPID { spawnWatcher.watch(shell) }
         recorder.sessionStarted(session)
-        return session
     }
 
     /// Splits the focused pane: a new shell in the same folder, next to or below it.
@@ -591,14 +595,21 @@ final class SessionStore {
         presentedSheet = .newProject
     }
 
-    func createProject(_ request: ProjectRequest) throws {
-        defer { reloadProjects() }
-        let (directory, command) = try ProjectCreator.create(request)
+    func createProject(_ request: ProjectRequest) throws -> String {
+        let directory = try ProjectCreator.create(request)
         // Listed at once, wherever it is; the entry goes when the scan finds the folder itself.
         let project = ExternalProject(folder: directory)
         register(project)
         unscannedCreations.insert(project.path)
-        if canRunInActiveSession, let selected {
+        reloadProjects()
+        return project.path
+    }
+
+    func startNewProjectSession(in directory: String, setup command: String?) throws {
+        guard !refuseUnavailable(directory) else {
+            throw LaunchFailure(roomError ?? "The project folder is unavailable.")
+        }
+        if canRunInActiveSession, let selected, roomAgent(of: selected) == nil {
             selected.runCommand(["cd \(Shell.quote(directory))", command].compactMap(\.self).joined(separator: " && "))
         } else {
             newSession(in: directory, command: command)

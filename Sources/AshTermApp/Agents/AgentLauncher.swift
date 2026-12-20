@@ -474,12 +474,10 @@ struct ProjectRequest {
     var template = ProjectTemplate.empty
     var initializeGit = true
     var createReadme = true
-    /// `nil` creates the folder without starting an agent.
-    var preset: AgentPreset? = AgentCatalog.defaultPreset
-    var prompt = ""
+    var projectName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var directory: String {
-        URL(fileURLWithPath: parentDirectory).appendingPathComponent(name.trimmingCharacters(in: .whitespaces)).path
+        URL(fileURLWithPath: parentDirectory).appendingPathComponent(projectName).path
     }
 }
 
@@ -501,9 +499,9 @@ enum ProjectError: LocalizedError {
 
 enum ProjectCreator {
     /// Creates the folder and starter files.
-    /// - Returns: the project directory and the command to type into its new session.
-    static func create(_ request: ProjectRequest) throws -> (directory: String, command: String?) {
-        let name = request.name.trimmingCharacters(in: .whitespaces)
+    /// - Returns: the project directory.
+    static func create(_ request: ProjectRequest) throws -> String {
+        let name = request.projectName
         guard !name.isEmpty else { throw ProjectError.emptyName }
         guard !name.contains("/"), !name.hasPrefix(".") else { throw ProjectError.invalidName }
 
@@ -526,12 +524,8 @@ enum ProjectCreator {
         }
         try ProjectLayout.scaffold(at: URL(fileURLWithPath: directory), areas: request.template.areas)
 
-        let commands = [
-            request.template.setupCommand(projectName: name),
-            request.preset?.command(prompt: request.prompt, workingDirectory: directory),
-        ].compactMap(\.self)
         RecentProjects.add(directory)
-        return (directory, commands.isEmpty ? nil : commands.joined(separator: " && "))
+        return directory
     }
 
     private static func runGitInit(in directory: String) throws {

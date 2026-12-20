@@ -96,43 +96,57 @@ struct NewProjectSheet: View {
         parentDirectory: UserDefaults.standard.string(forKey: Preferences.projectsDirectory) ?? NSHomeDirectory()
     )
     @AppStorage(Preferences.newProjectPresetID) private var presetID = AgentCatalog.defaultPreset.id
+    @AppStorage(Preferences.newProjectRoleID) private var roleID = RoleCatalog.builtin[0].id
+    @State private var prompt = ""
+    @State private var createdDirectory: String?
     @State private var error: String?
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        SheetScaffold(title: "New project", icon: "folder.badge.plus", primaryTitle: "Create",
-                      primaryDisabled: request.name.trimmingCharacters(in: .whitespaces).isEmpty,
+        SheetScaffold(title: "New project", icon: "folder.badge.plus",
+                      primaryTitle: createdDirectory == nil ? "Create" : "Start session",
+                      primaryDisabled: request.projectName.isEmpty,
                       primary: create) {
-            SheetRow("Name") {
-                TextField("Name", text: $request.name, prompt: Text("my-app"))
-                    .labelsHidden()
-                    .focused($nameFocused)
-            }
-            SheetRow("Create in") { DirectoryField(title: "Create in", path: $request.parentDirectory).labelsHidden() }
-            SheetNote("Choosing another folder does not replace your main projects folder.")
-            if !request.name.isEmpty {
-                SheetNote(Format.abbreviatePath(request.directory))
-            }
-            Divider()
-            SheetRow("Template") {
-                Picker("Template", selection: $request.template) {
-                    ForEach(ProjectTemplate.allCases) { Text($0.title).tag($0) }
+            Group {
+                SheetRow("Name") {
+                    TextField("Name", text: $request.name, prompt: Text("my-app"))
+                        .labelsHidden()
+                        .focused($nameFocused)
                 }
-                .labelsHidden()
+                SheetRow("Create in") { DirectoryField(title: "Create in", path: $request.parentDirectory).labelsHidden() }
+                SheetNote("Choosing another folder does not replace your main projects folder.")
+                if !request.projectName.isEmpty {
+                    SheetNote(Format.abbreviatePath(request.directory))
+                }
+                Divider()
+                SheetRow("Template") {
+                    Picker("Template", selection: $request.template) {
+                        ForEach(ProjectTemplate.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                }
+                SheetToggle("Initialize Git and add .gitignore", isOn: $request.initializeGit)
+                SheetToggle("Create README.md", isOn: $request.createReadme)
             }
-            SheetToggle("Initialize Git and add .gitignore", isOn: $request.initializeGit)
-            SheetToggle("Create README.md", isOn: $request.createReadme)
+            .disabled(createdDirectory != nil)
             Divider()
             SheetRow("Agent") {
                 AgentPicker(title: "Agent", selection: $presetID, allowsNone: true, startingWithPrompt: true)
                     .labelsHidden()
             }
             if let preset = AgentCatalog.preset(id: presetID) {
+                SheetRow("Role") {
+                    Picker("Role", selection: $roleID) {
+                        ForEach(store.roles) { role in
+                            Label(role.title, systemImage: role.icon).tag(role.id)
+                        }
+                    }
+                    .labelsHidden()
+                }
+                SheetNote(InterfaceLanguage.current.text("The first agent joins the Main room."))
                 AgentPresetOptions(preset: preset)
-            }
-            if !presetID.isEmpty {
                 SheetRow("First task") {
-                    TextField("First task", text: $request.prompt,
+                    TextField("First task", text: $prompt,
                               prompt: Text("For example: build a CLI that…"), axis: .vertical)
                         .labelsHidden()
                         .lineLimit(1...8)
@@ -143,14 +157,34 @@ struct NewProjectSheet: View {
         .onAppear {
             if let parent = store.newProjectParent { request.parentDirectory = parent }
             store.newProjectParent = nil
+            if !presetID.isEmpty, AgentCatalog.preset(id: presetID)?.acceptsPrompt != true {
+                presetID = AgentCatalog.defaultPreset.id
+            }
+            if store.role(id: roleID) == nil { roleID = RoleCatalog.builtin[0].id }
             nameFocused = true
         }
     }
 
     private func create() {
-        request.preset = AgentCatalog.preset(id: presetID)
+        error = nil
+        let preset = AgentCatalog.preset(id: presetID)
+        if let problem = preset?.problem {
+            error = problem
+            return
+        }
         do {
-            try store.createProject(request)
+            let directory = try createdDirectory ?? store.createProject(request)
+            createdDirectory = directory
+            let setup = request.template.setupCommand(projectName: request.projectName)
+            if let preset {
+                let role = store.role(id: roleID) ?? RoleCatalog.builtin[0]
+                let name = RoomStore.uniqueName(project: directory, base: role.id)
+                _ = try store.addAgent(project: directory, roomID: Room.mainID, role: role, name: name,
+                                       preset: preset, prompt: prompt, directory: directory, setupCommand: setup,
+                                       canRun: { $0 == preset.executable && store.canLaunch($0, project: directory) })
+            } else {
+                try store.startNewProjectSession(in: directory, setup: setup)
+            }
             dismiss()
         } catch {
             self.error = error.localizedDescription

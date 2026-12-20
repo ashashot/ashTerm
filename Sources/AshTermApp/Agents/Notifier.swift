@@ -87,6 +87,7 @@ enum Preferences {
     static let localModelName = "localModelName"
     /// Agent picked last time in the new project sheet.
     static let newProjectPresetID = "newProjectPresetID"
+    static let newProjectRoleID = "newProjectRoleID"
     static let inspectorDock = "inspectorDock"
     static let inspectorBottomHeight = "inspectorBottomHeight"
     /// First-run onboarding was shown and dismissed (docs/DESIGN.md §3).

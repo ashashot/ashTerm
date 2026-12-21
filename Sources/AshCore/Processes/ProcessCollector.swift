@@ -34,6 +34,15 @@ public struct ProcessCollector {
     private var previousCPU: [ProcessKey: UInt64] = [:]
     private var previousUptime: UInt64?
     private var argumentsBuffer: [UInt8] = []
+    /// Listening ports per process instance, reused for a few seconds. The port scan is the
+    /// costliest part of a tick — `PROC_PIDLISTFDS` plus one `proc_pidfdinfo` per socket file
+    /// descriptor — and a process's listeners barely change moment to moment. Keyed by pid and
+    /// start time so a reused pid never inherits the old process's ports. Only the monitoring
+    /// path uses this; termination reads ports through a fresh, separate collector.
+    private var portCache: [ProcessKey: (ports: [ListeningPort], at: Date)] = [:]
+
+    /// How long a process's ports are trusted before they are read again.
+    public var portCacheTTL: TimeInterval = 5
 
     public init(
         options: CollectOptions = .all,
@@ -84,9 +93,22 @@ public struct ProcessCollector {
                 record.environment = decoded.environment
             }
             if options.contains(.ports) {
-                record.listeningPorts = Kernel.listeningPorts(pid: record.pid)
+                let key = ProcessKey(record)
+                if let cached = portCache[key], Date().timeIntervalSince(cached.at) < portCacheTTL {
+                    record.listeningPorts = cached.ports
+                } else {
+                    let ports = Kernel.listeningPorts(pid: record.pid)
+                    portCache[key] = (ports, Date())
+                    record.listeningPorts = ports
+                }
             }
             processes[pid] = record
+        }
+
+        // Forget the ports of processes that are gone, so the cache stays bounded.
+        if !portCache.isEmpty {
+            let alive = Set(processes.keys)
+            portCache = portCache.filter { alive.contains($0.key.pid) }
         }
 
         previousCPU = currentCPU

@@ -164,7 +164,7 @@ public actor HistoryStore {
 
     private static func migrate(_ db: SQLiteConnection) throws {
         let version = try db.query("PRAGMA user_version") { $0.int(0) }.first ?? 0
-        if version >= 3 { return }
+        if version >= 4 { return }
         if version >= 1 {
             // All steps and their user_version are one transaction: an interrupted migration
             // leaves the old schema whole.
@@ -184,6 +184,13 @@ public actor HistoryStore {
                     ALTER TABLE agents ADD COLUMN reasoning_tokens INTEGER;
                     PRAGMA user_version = 3;
                     """)
+                }
+                if version < 4 {
+                    // usage(from:to:) filters agents by last_seen and first_seen; without an
+                    // index on last_seen that read is a full table scan that grows with the
+                    // history. The window stays wide on purpose: a resumed conversation repeats
+                    // what it cost before, and a narrow window would lose those records.
+                    try db.execute("CREATE INDEX IF NOT EXISTS agents_last_seen ON agents(last_seen); PRAGMA user_version = 4;")
                 }
             }
             return
@@ -212,6 +219,7 @@ public actor HistoryStore {
             task_binding_estimated INTEGER, instructions_tokens INTEGER, reasoning_tokens INTEGER,
             PRIMARY KEY (session_id, agent_session_id)
         );
+        CREATE INDEX agents_last_seen ON agents(last_seen);
         CREATE TABLE processes (
             session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
             pid INTEGER NOT NULL, start_time REAL NOT NULL, name TEXT NOT NULL, command TEXT NOT NULL,
@@ -224,7 +232,7 @@ public actor HistoryStore {
             at REAL NOT NULL, kind TEXT NOT NULL, detail TEXT
         );
         CREATE INDEX events_session ON events(session_id, at);
-        PRAGMA user_version = 3;
+        PRAGMA user_version = 4;
         """)
     }
 

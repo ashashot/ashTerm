@@ -102,12 +102,10 @@ struct SessionSummary: Sendable, Equatable {
 /// Polls the process table and turns it into per-session summaries.
 actor SessionMonitor {
     private var collector = ProcessCollector()
-    private var gitCache: [String: (status: GitStatus?, checkedAt: Date)] = [:]
     /// One reader per transcript file, so each tick only reads what was appended.
     private var transcripts: [URL: ClaudeTranscriptReader] = [:]
     /// How each Claude Code process is paid for; fixed for the life of the process.
     private var billings: [Int32: ClaudeBilling] = [:]
-    private let gitRefreshInterval: TimeInterval = 3
 
     /// - Parameter shells: shell PID → session ID. Each shell leads its own Unix session
     ///   (SwiftTerm forks it with `setsid`), so this also catches its `nohup`/`&` jobs.
@@ -189,7 +187,7 @@ actor SessionMonitor {
         let directory = shell?.workingDirectory
         return SessionSummary(
             workingDirectory: directory,
-            git: directory.flatMap(git(at:)),
+            git: directory.flatMap { GitInspector.status(at: $0) },
             cpuPercent: group.cpuPercent,
             footprintBytes: group.footprintBytes,
             ports: Array(Set(group.listeningPorts.map(\.port))).sorted(),
@@ -230,15 +228,6 @@ actor SessionMonitor {
         agent.isIdle = info.status == "idle"
         agent.firstUsageAt = transcript.firstUsageAt
         return agent
-    }
-
-    private func git(at directory: String) -> GitStatus? {
-        if let cached = gitCache[directory], Date().timeIntervalSince(cached.checkedAt) < gitRefreshInterval {
-            return cached.status
-        }
-        let status = GitInspector.status(at: directory)
-        gitCache[directory] = (status, Date())
-        return status
     }
 }
 

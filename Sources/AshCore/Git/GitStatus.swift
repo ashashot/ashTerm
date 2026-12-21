@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public struct GitChange: Sendable, Equatable, Hashable {
     public enum Kind: String, Sendable {
@@ -37,9 +38,30 @@ public struct GitStatus: Sendable, Equatable {
 }
 
 public enum GitInspector {
+    /// One cache shared by every reader of a folder's status — the session monitor and the
+    /// project dashboard — so a folder is not read by git twice per tick. Short on purpose:
+    /// the working tree changes as agents edit files, and a stale summary must not linger.
+    private static let statusCache = Mutex<[String: (status: GitStatus?, checkedAt: Date)]>([:])
+    private static let statusTTL: TimeInterval = 3
+
     /// Reads repository state for `directory`, or `nil` if it is not inside a git work tree.
-    /// Runs `git` synchronously; call it off the main thread.
+    /// Runs `git` synchronously; call it off the main thread. Results are cached briefly.
     public static func status(at directory: String) -> GitStatus? {
+        let now = Date()
+        if let cached = statusCache.withLock({ $0[directory] }),
+           now.timeIntervalSince(cached.checkedAt) < statusTTL {
+            return cached.status
+        }
+        let status = compute(at: directory)
+        statusCache.withLock { cache in
+            // Folders come and go with sessions; a bound keeps the cache from growing forever.
+            if cache.count > 128 { cache.removeAll() }
+            cache[directory] = (status, now)
+        }
+        return status
+    }
+
+    private static func compute(at directory: String) -> GitStatus? {
         guard let root = run(["rev-parse", "--show-toplevel"], in: directory)?
             .trimmingCharacters(in: .whitespacesAndNewlines), !root.isEmpty,
               let porcelain = run(["status", "--porcelain=v2", "--branch"], in: directory)

@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Monitoring costs less while sessions sit idle: the terminal screen is read only when it changes,
   the process-tree walk is linear instead of quadratic, and the watcher reuses its argument buffer.
+- A process's listening ports are read at most every few seconds instead of every tick, the git
+  status of a folder is cached once for the monitor and the project dashboard together, and the
+  history database gains an index so the spending read stops scanning the whole table.
 
 - Automatic assignment, reviews and handovers to a stronger model choose only agents that are running.
   When none fits, the task stays unassigned for the project manager or room lead.

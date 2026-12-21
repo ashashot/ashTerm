@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Monitoring costs less while sessions sit idle: the terminal screen is read only when it changes,
+  the process-tree walk is linear instead of quadratic, and the watcher reuses its argument buffer.
+
 - Automatic assignment, reviews and handovers to a stronger model choose only agents that are running.
   When none fits, the task stays unassigned for the project manager or room lead.
 - The task list shows each task's ID, with Copy Task ID in its menu. The newest open tasks and the last

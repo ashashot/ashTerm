@@ -26,6 +26,9 @@ public final class SpawnWatcher: @unchecked Sendable {
     private let queue: Int32
     private let state = Mutex(State())
     private let onEvent: @Sendable (SpawnedProcess) -> Void
+    /// The `KERN_PROCARGS2` buffer, reused across records: it holds about 1 MB, and allocating
+    /// one per fork or exec made a burst of short-lived processes pay for it every time.
+    private let argumentsBuffer = Mutex<[UInt8]>([])
 
     private struct State {
         /// Watched PID → the root it descends from.
@@ -121,8 +124,9 @@ public final class SpawnWatcher: @unchecked Sendable {
     private func record(_ pid: Int32, root: Int32) {
         guard let info = Kernel.process(pid: pid) else { return }
         let base = Kernel.record(from: info)
-        var buffer: [UInt8] = []
-        let arguments = Kernel.argumentsAndEnvironment(pid: pid, buffer: &buffer)?.arguments ?? []
+        let arguments = argumentsBuffer.withLock { buffer -> [String] in
+            Kernel.argumentsAndEnvironment(pid: pid, buffer: &buffer)?.arguments ?? []
+        }
         var process = SpawnedProcess(
             identity: base.identity, parent: base.ppid, root: root,
             name: arguments.first.map { ($0 as NSString).lastPathComponent } ?? base.name,

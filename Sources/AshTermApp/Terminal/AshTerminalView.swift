@@ -14,17 +14,25 @@ final class AshTerminalView: LocalProcessTerminalView {
     /// When the program last printed and the user last typed, to tell an idle agent.
     private(set) var lastOutputAt = Date()
     private(set) var lastInputAt = Date.distantPast
+    /// Bumped on every chunk of output; `screenText` is rebuilt only when it moves, so an idle
+    /// session costs nothing to read instead of translating every screen row once a second.
+    private var outputGeneration = 0
+    private var cachedScreen: (generation: Int, text: String)?
 
     override func dataReceived(slice: ArraySlice<UInt8>) {
         lastOutputAt = Date()
+        outputGeneration += 1
         super.dataReceived(slice: slice)
     }
 
     /// The text visible on the screen right now.
     var screenText: String {
+        if let cachedScreen, cachedScreen.generation == outputGeneration { return cachedScreen.text }
         let terminal = getTerminal()
-        return (0..<terminal.rows).compactMap { terminal.getLine(row: $0)?.translateToString(trimRight: true) }
+        let text = (0..<terminal.rows).compactMap { terminal.getLine(row: $0)?.translateToString(trimRight: true) }
             .joined(separator: "\n")
+        cachedScreen = (outputGeneration, text)
+        return text
     }
 
     override init(frame: CGRect) {
@@ -98,6 +106,8 @@ final class AshTerminalView: LocalProcessTerminalView {
     /// ⌘K: drop the scrollback and let the shell redraw its prompt, like Terminal.app.
     func clearHistory() {
         clearScrollback()
+        // The screen changed without output arriving; the cached text is gone with the scrollback.
+        cachedScreen = nil
         send(txt: "\u{0C}")
     }
 

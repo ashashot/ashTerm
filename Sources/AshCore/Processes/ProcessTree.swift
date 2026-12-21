@@ -30,12 +30,18 @@ public struct ProcessTree: Sendable {
     }
 
     /// All descendants, breadth-first. Does not include `pid` itself.
+    ///
+    /// The queue is walked by an index instead of `removeFirst()`: removing the first element
+    /// of an Array shifts everything after it, which made a deep tree O(n²). Appending and
+    /// advancing an index keeps the same breadth-first order in O(n).
     public func descendants(of pid: Int32) -> [ProcessRecord] {
         var result: [ProcessRecord] = []
         var queue = childrenByParent[pid] ?? []
         var seen: Set<Int32> = [pid]
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
+        var head = 0
+        while head < queue.count {
+            let next = queue[head]
+            head += 1
             guard seen.insert(next).inserted, let process = processes[next] else { continue }
             result.append(process)
             queue.append(contentsOf: childrenByParent[next] ?? [])

@@ -125,3 +125,16 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 1. *Native iOS app first*: better notifications and feel, but a second app to build, sign and install before anything works. Kept for later on the same API.
 2. *HTTPS with a self-signed certificate*: phones warn on every visit and refuse to install such a page as an app. Plain HTTP with a token is accepted for a trusted LAN; outside the LAN, a VPN carries the encryption.
 3. *Server-sent events or WebSockets*: fewer requests, but more code on both ends and fragile through proxies; polling is enough at this scale.
+
+## 2026-12-21 — Project state stays in files, not a database
+
+**Decision.** A project's state — `.ashterm/room.json`, `tasks.json`, `chat.jsonl`, `inbox` — stays as plain files inside the project folder. It is not migrated to a database. The SQLite store remains for app-internal session history only.
+
+**Why.** These files are the contract between ashTerm and the agents: the `ashterm` CLI and every agent process read and write them, so a format change would break all agents at once. They travel with the project — moving, copying or deleting a folder moves its state with it, which a database cannot do. They are human-readable and can be hand-edited. A database would become a second source of truth that must be reconciled whenever a project is moved, deleted, or edited by hand — the same objection that ruled out a central room registry (2026-12-14). The real performance bottlenecks are elsewhere (process polling, git subprocesses, unindexed history queries) and are being addressed without changing storage.
+
+**Alternatives considered.**
+
+1. *Migrate `.ashterm/` state to SQLite*: faster lookups, but it breaks the agent contract, decouples state from the project folder, and creates a second source of truth to reconcile. Rejected.
+2. *Hybrid — files for agents, database for app reads*: keeps the contract but adds a sync layer and a second source of truth. Rejected — the files are small and the app already reads them directly.
+
+**Scope.** Project state only. The session history store (commands, agents, processes, events) is app-internal, does not travel with the project, and stays in SQLite; its slow queries get indexes and bounded windows instead.

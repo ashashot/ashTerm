@@ -138,3 +138,17 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 2. *Hybrid — files for agents, database for app reads*: keeps the contract but adds a sync layer and a second source of truth. Rejected — the files are small and the app already reads them directly.
 
 **Scope.** Project state only. The session history store (commands, agents, processes, events) is app-internal, does not travel with the project, and stays in SQLite; its slow queries get indexes and bounded windows instead.
+
+## 2026-12-21 — Control-socket identity is a coordination label, not an auth boundary
+
+**Decision.** The control socket (`~/Library/Application Support/ashTerm/control.sock`) identifies its caller by `ASHTERM_SID` only. This is accepted as is: the `sessionID` is a coordination label, not a secret. The socket's security boundary is the user account (`chmod 0600`), not per-agent credentials.
+
+**Why.** ashTerm is a single-user Mac app and its agents run as that user. The socket is `chmod 0600`, so only that user can connect — that is the real boundary. Any process running as the user can already read and write `.ashterm/` (roster, mailbox, tasks) directly, so connecting to the socket and setting any `ASHTERM_SID` grants no ability the same-user file access does not already grant. The handler's lead check (`roster.isLead(caller)`) coordinates room rules but does not defend against a same-user process, which could edit `room.json` itself. Per-agent secrets would not change this — a same-user process could read them too.
+
+**Alternatives considered.**
+
+1. *Per-agent secrets verified on the socket*: rejected — the secrets would live in files or environment the same user can read, so they add no real boundary.
+2. *Kernel peer credentials (UID)*: the user-level boundary is already `chmod 0600`; peer credentials cannot tell one agent process from another (all run as the same user), so they do not help.
+3. *Accept as inherent*: chosen — consistent with the single-user threat model and the file-based contract (2026-12-21).
+
+**Scope.** Control socket only; the phone remote (HTTP) has its own token boundary (2026-12-15). Revisit if ashTerm ever runs agents under different users or the threat model widens past one trusted user.

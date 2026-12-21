@@ -112,14 +112,21 @@ private func current(_ project: String, _ id: String) throws -> RoomAgent {
         #expect(try current(project, agent.id).inboxRead == 0)
     }
 
-    @Test func unreadShowsOnlyTheLastTwentyThousandCharacters() throws {
+    @Test func unreadHandsOverTheWholeMailboxWithoutLosingTheStart() throws {
         let project = try mailboxProject()
         defer { try? FileManager.default.removeItem(atPath: project) }
         let agent = try addAgent(project)
-        try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: String(repeating: "y", count: 30_000) + "TAIL")
+        // Longer than any display limit once had: the start must survive, not be cut off while
+        // the whole mailbox is still marked read.
+        let head = "HEAD-MARKER"
+        let body = String(repeating: "y", count: 30_000)
+        try RoomStore.postMessage(project: project, from: "a", to: agent.name, text: head + body + "TAIL")
         let fresh = try RoomStore.unread(project: project, agent: current(project, agent.id))
-        #expect(fresh.count <= 20_000)
-        #expect(fresh.hasSuffix("TAIL"))
+        #expect(fresh.contains(head), "the beginning of a long letter is not dropped")
+        #expect(fresh.hasSuffix("TAIL"), "and its end arrives too")
+        #expect(try current(project, agent.id).inboxRead ?? 0 > 0, "the mark moved to what was handed over")
+        #expect(try RoomStore.unread(project: project, agent: current(project, agent.id)).isEmpty,
+                "a second read finds nothing new")
     }
 
     @Test func agentOutsideTheRosterStillGetsItsMail() throws {

@@ -388,7 +388,10 @@ public enum RoomStore {
             fresh = after(roster.agents[index].inboxRead ?? agent.inboxRead ?? 0)
             roster.agents[index].inboxRead = count
         }
-        return String(fresh.suffix(20_000)).trimmingCharacters(in: .whitespacesAndNewlines)
+        // The whole unread part is handed over and the mark moves to its end, so nothing is
+        // silently dropped: a mailbox longer than any display limit used to lose its beginning
+        // while still being marked read.
+        return fresh.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The room rules every agent receives together with its role: how agents write to each

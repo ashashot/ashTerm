@@ -104,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ashterm inbox` no longer silently drops the beginning of a letter longer than the old display
+  limit: the whole unread part is handed over and the read mark moves to its end, so nothing is
+  lost between two reads.
 - An empty task list shows No tasks yet and its New Task button in the middle, not at the left edge.
 - An agent that could not be saved to its room no longer leaves its session running.
 - About and Finder show the real version again: it had stayed at 0.25.0 (77) through three updates.

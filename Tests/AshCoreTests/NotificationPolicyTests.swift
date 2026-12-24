@@ -7,11 +7,45 @@ struct NotificationPolicyTests {
     let start = Date(timeIntervalSince1970: 1000)
 
     @Test func theMasterSwitchAndCategoriesFilter() {
-        var settings = NotificationSettings(isEnabled: true, categories: [.critical])
-        #expect(settings.allows(.critical))
-        #expect(!settings.allows(.resources))
+        var settings = NotificationSettings(isEnabled: true, categories: [.taskBlocked])
+        #expect(settings.allows(.taskBlocked))
+        #expect(!settings.allows(.budget))
         settings.isEnabled = false
-        #expect(!settings.allows(.critical))
+        #expect(!settings.allows(.taskBlocked))
+    }
+
+    @Test func eachChannelHasItsOwnSwitches() {
+        var values = NotificationSettings.defaults { _ in nil }
+        func allowed(_ category: NotificationCategory, _ channel: NotificationChannel) -> Bool {
+            NotificationSettings(channel: channel) { values[$0] ?? false }.allows(category)
+        }
+        for category in NotificationCategory.allCases {
+            #expect(allowed(category, .mac))
+            #expect(allowed(category, .phone) == category.channels.contains(.phone))
+        }
+        values[NotificationCategory.taskCompleted.key(on: .phone)] = false
+        #expect(allowed(.taskCompleted, .mac) && !allowed(.taskCompleted, .phone))
+        #expect(allowed(.taskBlocked, .phone))
+        values[NotificationChannel.mac.enabledKey] = false
+        #expect(!allowed(.taskCompleted, .mac) && allowed(.taskBlocked, .phone))
+    }
+
+    @Test func everySwitchHasItsOwnKey() {
+        let keys = NotificationChannel.allCases.flatMap { channel in
+            [channel.enabledKey] + NotificationCategory.allCases.map { $0.key(on: channel) }
+        }
+        #expect(Set(keys).count == keys.count)
+        // A new switch must not reuse the key of a retired one.
+        #expect(Set(NotificationCategory.allCases.compactMap(\.formerKey)).isDisjoint(with: keys))
+    }
+
+    @Test func splitSwitchesKeepTheFormerChoiceOnTheMac() {
+        let values = NotificationSettings.defaults { ["notifyCritical": false, "notifyAttention": true][$0] }
+        #expect(values["notifyTaskBlocked"] == false && values["notifyAgentFailure"] == false)
+        #expect(values["notifyInputRequest"] == true && values["notifyAgentMessage"] == true)
+        #expect(values["notifyBudget"] == true)
+        // The phone ignored the Mac's switches before, so it keeps getting everything.
+        #expect(values["notifyTaskBlockedPhone"] == true)
     }
 
     @Test func announcesOnlyNewDoneAndBlockedTasks() {
@@ -59,7 +93,7 @@ struct NotificationPolicyTests {
             #expect(changes.first?.previousStatus == previous)
             let expected: NotificationCategory = switch status {
             case .done: .taskCompleted
-            case .blocked: .critical
+            case .blocked: .taskBlocked
             case .todo, .inProgress: .taskStatusChanged
             }
             #expect(changes.first?.category == expected)
@@ -72,7 +106,7 @@ struct NotificationPolicyTests {
         let todo = ProjectTask(title: "Created to do")
         let changes = transitions.updateChanges([task, blocked, done, todo])
         #expect(changes.allSatisfy { $0.previousStatus == nil })
-        #expect(changes.map(\.category) == [.critical, .taskCompleted, nil])
+        #expect(changes.map(\.category) == [.taskBlocked, .taskCompleted, nil])
         #expect(transitions.updateChanges([task]).isEmpty)
     }
 

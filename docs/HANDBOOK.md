@@ -29,6 +29,10 @@ The Tasks tab groups work into **Open**, **Done**, and **Archive**. Each task ro
 
 Project managers can access tasks across the project. Room leads can manage their room's tasks and unassigned project-wide tasks. An agent can read and update work assigned to it. Project managers and room leads can assign work and create subtasks within their scope.
 
+### Notification settings
+
+Open **Settings → Notifications** to choose which events notify you. Tasks, agents, limits and budgets each have their own events, and every event has separate switches for this **Mac** and the paired **iPhone**. A dash marks an event that is not sent to the iPhone. **Notifications on this Mac** and **Notifications on iPhone** turn off everything on that device; the iPhone switches need phone access in **Settings → Remote**.
+
 ## Automation settings
 
 Open **Tasks → Automation**. These settings apply to the current project.

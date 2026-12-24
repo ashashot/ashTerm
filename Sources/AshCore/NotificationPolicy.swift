@@ -1,16 +1,67 @@
 import Foundation
 
+/// Where a notification appears; every channel has its own switches.
+public enum NotificationChannel: CaseIterable, Sendable {
+    case mac
+    case phone
+
+    /// Preference key of the channel's master switch.
+    public var enabledKey: String {
+        switch self {
+        case .mac: "notificationsEnabled"
+        case .phone: "phoneNotificationsEnabled"
+        }
+    }
+}
+
 /// What a notification is about; each has its own switch in the settings.
 public enum NotificationCategory: CaseIterable, Sendable {
     case taskCompleted
     case taskStatusChanged
-    case agentFinished
+    case taskBlocked
     case attention
-    case critical
-    case resources
+    case agentMessage
+    case agentFinished
+    case agentFailure
+    case usageLimit
+    case budget
+
+    /// The phone gets only what the user may have to act on away from the Mac.
+    public var channels: Set<NotificationChannel> {
+        switch self {
+        case .taskCompleted, .taskStatusChanged, .taskBlocked, .attention, .agentMessage: [.mac, .phone]
+        case .agentFinished, .agentFailure, .usageLimit, .budget: [.mac]
+        }
+    }
+
+    /// Preference key of the category's switch for a channel.
+    public func key(on channel: NotificationChannel) -> String {
+        let name = switch self {
+        case .taskCompleted: "notifyTaskCompleted"
+        case .taskStatusChanged: "notifyTaskStatus"
+        case .taskBlocked: "notifyTaskBlocked"
+        case .attention: "notifyInputRequest"
+        case .agentMessage: "notifyAgentMessage"
+        case .agentFinished: "notifyAgentFinished"
+        case .agentFailure: "notifyAgentFailure"
+        case .usageLimit: "notifyUsageLimit"
+        case .budget: "notifyBudget"
+        }
+        return channel == .mac ? name : name + "Phone"
+    }
+
+    /// The switch that covered this category on the Mac before it got its own (up to 0.33).
+    var formerKey: String? {
+        switch self {
+        case .taskBlocked, .agentFailure: "notifyCritical"
+        case .attention, .agentMessage: "notifyAttention"
+        case .usageLimit, .budget: "notifyResources"
+        case .taskCompleted, .taskStatusChanged, .agentFinished: nil
+        }
+    }
 }
 
-/// The user's notification switches. The master switch wins over every category.
+/// The user's notification switches for one channel. The master switch wins over every category.
 public struct NotificationSettings: Sendable, Equatable {
     public var isEnabled: Bool
     public var categories: Set<NotificationCategory>
@@ -18,6 +69,28 @@ public struct NotificationSettings: Sendable, Equatable {
     public init(isEnabled: Bool, categories: Set<NotificationCategory>) {
         self.isEnabled = isEnabled
         self.categories = categories
+    }
+
+    /// Reads the switches of a channel; `isOn` tells the value stored under a preference key.
+    public init(channel: NotificationChannel, isOn: (String) -> Bool) {
+        self.init(isEnabled: isOn(channel.enabledKey),
+                  categories: Set(NotificationCategory.allCases.filter {
+                      $0.channels.contains(channel) && isOn($0.key(on: channel))
+                  }))
+    }
+
+    /// Everything is on until switched off. A category that got its own switch starts with
+    /// the choice made for the switch it was part of; `stored` gives that saved choice.
+    public static func defaults(stored: (String) -> Bool?) -> [String: Bool] {
+        var values: [String: Bool] = [:]
+        for channel in NotificationChannel.allCases {
+            values[channel.enabledKey] = true
+            for category in NotificationCategory.allCases where category.channels.contains(channel) {
+                let former = channel == .mac ? category.formerKey.flatMap(stored) : nil
+                values[category.key(on: channel)] = former ?? true
+            }
+        }
+        return values
     }
 
     public func allows(_ category: NotificationCategory) -> Bool {
@@ -36,7 +109,7 @@ public struct TaskTransitions: Sendable {
         public var category: NotificationCategory? {
             switch task.status {
             case .done: .taskCompleted
-            case .blocked: .critical
+            case .blocked: .taskBlocked
             case .todo, .inProgress: previousStatus == nil ? nil : .taskStatusChanged
             }
         }
@@ -50,7 +123,7 @@ public struct TaskTransitions: Sendable {
 
     /// Tasks that have just become done or blocked, including newly created tasks.
     public mutating func update(_ tasks: [ProjectTask]) -> [ProjectTask] {
-        updateChanges(tasks).filter { $0.category == .taskCompleted || $0.category == .critical }.map(\.task)
+        updateChanges(tasks).filter { $0.category == .taskCompleted || $0.category == .taskBlocked }.map(\.task)
     }
 
     /// The first call only records a baseline. Later calls include creations and status changes.

@@ -1,4 +1,5 @@
 import AppKit
+import AshCore
 import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
@@ -21,6 +22,7 @@ struct SettingsView: View {
             case .terminal: TerminalSettings()
             case .agents: SettingsPageView("Agents") { AgentSettings() }
             case .roles: RolesView(showsPageHeader: true)
+            case .notifications: SettingsPageView("Notifications") { NotificationsSettings() }
             case .history: SettingsPageView("History") { HistorySettings() }
             case .remote: SettingsPageView("Remote") { RemoteSettingsView() }
             }
@@ -30,7 +32,7 @@ struct SettingsView: View {
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, terminal, agents, roles, history, remote
+    case general, terminal, agents, roles, notifications, history, remote
 
     var id: String { rawValue }
 
@@ -40,6 +42,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .terminal: "Terminal"
         case .agents: "Agents"
         case .roles: "Roles"
+        case .notifications: "Notifications"
         case .history: "History"
         case .remote: "Remote"
         }
@@ -51,6 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .terminal: "apple.terminal"
         case .agents: "sparkles"
         case .roles: "person.2"
+        case .notifications: "bell"
         case .history: "clock.arrow.circlepath"
         case .remote: "iphone"
         }
@@ -88,9 +92,11 @@ struct SettingsPageView<Accessory: View, Content: View>: View {
 
 private struct GeneralSettings: View {
     @AppStorage(InterfaceLanguage.preferenceKey) private var language = InterfaceLanguage.english
+    @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
 
     var body: some View {
         Form {
+            Toggle("Menu bar icon", isOn: $showMenuBarItem)
             Picker("Interface language", selection: $language) {
                 ForEach(InterfaceLanguage.allCases) { option in
                     Text(verbatim: option.name).tag(option)
@@ -256,7 +262,6 @@ private struct AgentSettings: View {
             } footer: {
                 Text("Shows usage reported by Claude Code in ashTerm, local Codex session logs and Gemini CLI. Run /stats in Gemini to show its daily quota. Hover over a row for reset times.")
             }
-            NotificationSettings()
             Section {
                 TextField("Session budget, $", value: $sessionBudget, format: .number.precision(.fractionLength(0...2)))
                 TextField("Daily budget, $", value: $dailyBudget, format: .number.precision(.fractionLength(0...2)))
@@ -272,58 +277,81 @@ private struct AgentSettings: View {
     }
 }
 
-private struct NotificationSettings: View {
-    @AppStorage(Preferences.showMenuBarItem) private var showMenuBarItem = true
-    @AppStorage(Preferences.notificationsEnabled) private var isEnabled = true
-    @AppStorage(Preferences.notifyTaskCompleted) private var taskCompleted = true
-    @AppStorage(Preferences.notifyTaskStatus) private var taskStatus = true
-    @AppStorage(Preferences.notifyAgentFinished) private var agentFinished = true
-    @AppStorage(Preferences.notifyAttention) private var attention = true
-    @AppStorage(Preferences.notifyCritical) private var critical = true
-    @AppStorage(Preferences.notifyResources) private var resources = true
+/// Which events notify the user, separately on this Mac and on the paired iPhone.
+private struct NotificationsSettings: View {
+    @AppStorage(NotificationChannel.mac.enabledKey) private var macEnabled = true
+    @AppStorage(NotificationChannel.phone.enabledKey) private var phoneEnabled = true
+    @AppStorage(NotificationCategory.usageLimit.key(on: .mac)) private var usageLimit = true
     @AppStorage(Preferences.notifyUsageThreshold) private var usageThreshold = 90
     @AppStorage(Preferences.notificationSound) private var sound = true
+    @AppStorage(Preferences.remoteEnabled) private var remoteEnabled = false
     @State private var permission: UNAuthorizationStatus?
 
     // UNUserNotificationCenter crashes outside an app bundle (e.g. `swift run`).
     private let isBundled = Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app"
 
     var body: some View {
-        Section("Notifications") {
-            Toggle("Menu bar icon", isOn: $showMenuBarItem)
-            Toggle("Enable notifications", isOn: $isEnabled)
-            Group {
-                Toggle("A task is completed", isOn: $taskCompleted)
-                Toggle("A task changes status", isOn: $taskStatus)
-                Toggle("An agent has finished and waits for a task", isOn: $agentFinished)
-                Toggle("Requests for input, approvals, and agent messages", isOn: $attention)
-                Toggle("Blocked tasks and agent failures", isOn: $critical)
-                Toggle("Resource and usage limit warnings", isOn: $resources)
+        Form {
+            Section {
+                Toggle("Notifications on this Mac", isOn: $macEnabled)
+                Toggle("Play sound", isOn: $sound).disabled(!macEnabled)
+                LabeledContent("macOS permission") {
+                    Label(permissionTitle, systemImage: permissionIcon)
+                        .foregroundStyle(.secondary)
+                }
+                if permission == .denied {
+                    HStack {
+                        Spacer()
+                        Button("Open System Settings…") { openSystemSettings() }
+                    }
+                }
+                Toggle("Notifications on iPhone", isOn: $phoneEnabled).disabled(!remoteEnabled)
+            } footer: {
+                if !remoteEnabled {
+                    Text("To notify an iPhone, allow control from a phone in Settings → Remote.")
+                }
+            }
+            Section {
+                row(.taskCompleted, "A task is completed")
+                row(.taskStatusChanged, "A task moves to To do or In progress")
+                row(.taskBlocked, "A task is blocked")
+            } header: {
+                NotificationColumns(title: "Tasks")
+            }
+            Section {
+                row(.attention, "An agent needs your input or approval")
+                row(.agentMessage, "An agent sends you a message")
+                row(.agentFinished, "An agent has finished and waits for a task")
+                row(.agentFailure, "An agent stops with an error or cannot resume")
+            } header: {
+                NotificationColumns(title: "Agents")
+            }
+            Section {
+                row(.usageLimit, "A usage limit is close or an agent changes models because of it")
                 Picker("Warn at quota usage", selection: $usageThreshold) {
                     ForEach([75, 80, 90, 95, 100], id: \.self) { Text("\($0)%").tag($0) }
                 }
-                .disabled(!resources)
-                Toggle("Play sound", isOn: $sound)
-            }
-            .disabled(!isEnabled)
-            LabeledContent("macOS permission") {
-                Label(permissionTitle, systemImage: permissionIcon)
-                    .foregroundStyle(.secondary)
-            }
-            if permission == .denied {
-                HStack {
-                    Spacer()
-                    Button("Open System Settings…") { openSystemSettings() }
-                }
+                .disabled(!macEnabled || !usageLimit)
+                row(.budget, "A budget is reached")
+            } header: {
+                NotificationColumns(title: "Limits and budgets")
+            } footer: {
+                Text("A dash means the event is not sent to the iPhone.")
             }
         }
+        .formStyle(.grouped)
         .task { await refreshPermission() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshPermission() }
         }
     }
 
-    private var permissionTitle: String {
+    private func row(_ category: NotificationCategory, _ title: LocalizedStringKey) -> some View {
+        NotificationRow(category: category, title: title, macEnabled: macEnabled,
+                        phoneEnabled: phoneEnabled && remoteEnabled)
+    }
+
+    private var permissionTitle: LocalizedStringKey {
         guard isBundled else { return "Unavailable outside the app bundle" }
         return switch permission {
         case nil: "Checking…"
@@ -352,6 +380,71 @@ private struct NotificationSettings: View {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
             NSWorkspace.shared.open(url)
         }
+    }
+}
+
+/// Section header with the headings of the two switch columns below it.
+private struct NotificationColumns: View {
+    static let width: CGFloat = 56
+    let title: LocalizedStringKey
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(title)
+            Spacer()
+            // Every switch names its device itself.
+            Group {
+                Text(verbatim: "Mac").frame(width: Self.width)
+                Text(verbatim: "iPhone").frame(width: Self.width)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// One event with its switch for the Mac and, where it is sent there, for the iPhone.
+private struct NotificationRow: View {
+    let category: NotificationCategory
+    let title: LocalizedStringKey
+    let macEnabled: Bool
+    let phoneEnabled: Bool
+    @AppStorage private var mac: Bool
+    @AppStorage private var phone: Bool
+
+    init(category: NotificationCategory, title: LocalizedStringKey, macEnabled: Bool, phoneEnabled: Bool) {
+        self.category = category
+        self.title = title
+        self.macEnabled = macEnabled
+        self.phoneEnabled = phoneEnabled
+        _mac = AppStorage(wrappedValue: true, category.key(on: .mac))
+        _phone = AppStorage(wrappedValue: true, category.key(on: .phone))
+    }
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 0) {
+                toggle($mac, device: "Mac").disabled(!macEnabled)
+                if category.channels.contains(.phone) {
+                    toggle($phone, device: "iPhone").disabled(!phoneEnabled)
+                } else {
+                    Text(verbatim: "–")
+                        .foregroundStyle(.tertiary)
+                        .frame(width: NotificationColumns.width)
+                        .accessibilityHidden(true)
+                }
+            }
+        } label: {
+            Text(title)
+        }
+    }
+
+    private func toggle(_ isOn: Binding<Bool>, device: String) -> some View {
+        Toggle(isOn: isOn) { Text("\(Text(title)), \(Text(verbatim: device))") }
+            .labelsHidden()
+            .toggleStyle(.checkbox)
+            .frame(width: NotificationColumns.width)
     }
 }
 

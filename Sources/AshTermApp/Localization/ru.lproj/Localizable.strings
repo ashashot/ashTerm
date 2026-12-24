@@ -31,7 +31,6 @@
 "A new code is made; every phone has to scan it again." = "Будет создан новый код. Отсканируйте его заново на каждом телефоне.";
 "A new task into the agent's session" = "Отправить новую задачу в сессию агента";
 "A session is open" = "Есть открытая сессия";
-"A task changes status" = "Задача меняет статус";
 "A task is completed" = "Задача выполнена";
 "A year" = "Год";
 "About ashTerm" = "Об ashTerm";
@@ -103,7 +102,6 @@
 "Billing" = "Тарификация";
 "Blinking cursor" = "Мигающий курсор";
 "Block" = "Блок";
-"Blocked tasks and agent failures" = "Заблокированные задачи и сбои агентов";
 "Blocked · %@" = "Заблокировано · %@";
 "Blocked" = "Заблокировано";
 "Bottom" = "Снизу";
@@ -220,7 +218,6 @@
 "Edit the role" = "Редактировать роль";
 "Edit" = "Редактировать";
 "Elect a Lead" = "Выбрать руководителя";
-"Enable notifications" = "Включить уведомления";
 "Everyone" = "Все";
 "Everything running in the agents' sessions will be terminated. Project files and worktrees stay." = "Все процессы в сессиях агентов будут завершены. Файлы и рабочие деревья проекта сохранятся.";
 "Execution mode" = "Режим выполнения";
@@ -462,11 +459,9 @@
 "Request review on completion" = "Запросить проверку по завершении";
 "Request Review" = "Запросить проверку";
 "Requested changes: %@" = "Запрошенные изменения: %@";
-"Requests for input, approvals, and agent messages" = "Запросы ввода, подтверждения и сообщения агентов";
 "Requests" = "Запросы";
 "Required capabilities" = "Обязательные возможности";
 "Resets %@" = "Сброс %@";
-"Resource and usage limit warnings" = "Предупреждения о ресурсах и лимитах";
 "Resources" = "Ресурсы";
 "Restart the agent on %@" = "Перезапустить агента на %@";
 "Restore Original" = "Восстановить оригинал";
@@ -736,3 +731,20 @@
 "Running agents" = "Работают одновременно";
 "The lead starts closed agents of this room and adds new ones without asking you. Each agent spends your quota." = "Руководитель запускает закрытых агентов комнаты и добавляет новых, не спрашивая вас. Каждый агент расходует ваши лимиты.";
 "Up to %lld, including the lead" = "До %lld, включая руководителя";
+"Notifications on this Mac" = "Уведомления на этом Mac";
+"Notifications on iPhone" = "Уведомления на iPhone";
+"To notify an iPhone, allow control from a phone in Settings → Remote." = "Чтобы получать уведомления на iPhone, разрешите управление с телефона на странице удалённого доступа в настройках.";
+"A task moves to To do or In progress" = "Задача переходит в «К выполнению» или «В работе»";
+"A task is blocked" = "Задача заблокирована";
+"An agent needs your input or approval" = "Агенту нужен ваш ответ или подтверждение";
+"An agent sends you a message" = "Агент прислал вам сообщение";
+"An agent stops with an error or cannot resume" = "Агент остановился с ошибкой или не смог продолжить работу";
+"Limits and budgets" = "Лимиты и бюджеты";
+"A usage limit is close or an agent changes models because of it" = "Лимит почти исчерпан или агент из-за него сменил модель";
+"A budget is reached" = "Бюджет исчерпан";
+"A dash means the event is not sent to the iPhone." = "Прочерк означает, что событие не отправляется на iPhone.";
+"Unavailable outside the app bundle" = "Недоступно вне пакета приложения";
+"Checking…" = "Проверка…";
+"Denied" = "Запрещено";
+"Not requested yet" = "Ещё не запрошено";
+"Allowed" = "Разрешено";

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Settings → Notifications: each event has its own switch for this Mac and for the iPhone, and each device
+  has a master switch. Blocked tasks and agent failures, requests for input and agents' messages, usage
+  limits and budgets are now separate. Your earlier choices are kept. Menu bar icon moved to General.
 - The lead of a room can launch agents itself, if you allow it under Lead Can Launch Agents in the room's
   menu: choose how many may run at once, which agents and which roles. Off by default. Agents that skip
   permissions or have full access are still launched only by you.

@@ -20,10 +20,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    /// The one way out: every notification passes the user's switches here.
+    /// The one way out on the Mac: every notification passes the user's switches here.
     /// `target` opens on click; without one the click only brings ashTerm to the front.
     func post(_ category: NotificationCategory, title: String, body: String, target: NotificationTarget?) {
-        guard isAvailable, Preferences.notificationSettings.allows(category) else { return }
+        guard isAvailable, Preferences.notificationSettings(for: .mac).allows(category) else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -59,13 +59,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
 /// User preferences, shared by the settings window and the store.
 enum Preferences {
-    static let notifyAgentFinished = "notifyAgentFinished"
-    static let notifyAttention = "notifyAttention"
-    static let notificationsEnabled = "notificationsEnabled"
-    static let notifyTaskCompleted = "notifyTaskCompleted"
-    static let notifyTaskStatus = "notifyTaskStatus"
-    static let notifyCritical = "notifyCritical"
-    static let notifyResources = "notifyResources"
     static let notificationSound = "notificationSound"
     /// Percent of a usage window used, 75…100.
     static let notifyUsageThreshold = "notifyUsageThreshold"
@@ -93,27 +86,16 @@ enum Preferences {
     /// First-run onboarding was shown and dismissed (docs/DESIGN.md §3).
     static let onboardingCompleted = "onboardingCompleted"
 
-    static var notificationSettings: NotificationSettings {
-        let switches: [(NotificationCategory, String)] = [
-            (.taskCompleted, notifyTaskCompleted), (.taskStatusChanged, notifyTaskStatus),
-            (.agentFinished, notifyAgentFinished),
-            (.attention, notifyAttention), (.critical, notifyCritical), (.resources, notifyResources),
-        ]
-        let defaults = UserDefaults.standard
-        return NotificationSettings(isEnabled: defaults.bool(forKey: notificationsEnabled),
-                                    categories: Set(switches.filter { defaults.bool(forKey: $0.1) }.map(\.0)))
+    static func notificationSettings(for channel: NotificationChannel) -> NotificationSettings {
+        NotificationSettings(channel: channel) { UserDefaults.standard.bool(forKey: $0) }
     }
 
     static func register() {
+        UserDefaults.standard.register(defaults: NotificationSettings.defaults {
+            UserDefaults.standard.object(forKey: $0) as? Bool
+        })
         let sites = NSHomeDirectory() + "/Sites"
         UserDefaults.standard.register(defaults: [
-            notifyAgentFinished: true,
-            notifyAttention: true,
-            notificationsEnabled: true,
-            notifyTaskCompleted: true,
-            notifyTaskStatus: true,
-            notifyCritical: true,
-            notifyResources: true,
             notificationSound: true,
             notifyUsageThreshold: 90,
             sessionBudgetUSD: 0.0,

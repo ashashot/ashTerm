@@ -658,12 +658,14 @@ final class SessionStore {
     }
 
     func recordRemoteAttention(title: String, sessionID: String) {
-        notifyRemote(title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."),
+        notifyRemote(.attention, title: title, body: InterfaceLanguage.current.text("Your answer or confirmation is needed."),
                      target: .session(sessionID))
     }
 
     /// Adds to the feed an open phone app reads, and pushes to the phones that registered.
-    func notifyRemote(title: String, body: String, target: NotificationTarget) {
+    /// Like `Notifier.post` on the Mac, it passes the user's switches for the phone.
+    func notifyRemote(_ category: NotificationCategory, title: String, body: String, target: NotificationTarget) {
+        guard Preferences.notificationSettings(for: .phone).allows(category) else { return }
         RemoteAccess.shared.push(remoteNotifications.append(title: title, body: body, target: target))
     }
 
@@ -674,7 +676,7 @@ final class SessionStore {
             if AgentFailure.startsAgent(command) { agentCommands.insert(session.id) }
         case .commandFinished(let code):
             guard agentCommands.remove(session.id) != nil, AgentFailure.isCrash(exitCode: code), !isVisible else { return }
-            Notifier.shared.post(.critical, title: InterfaceLanguage.current.text("\(label(for: session).title) stopped with an error"),
+            Notifier.shared.post(.agentFailure, title: InterfaceLanguage.current.text("\(label(for: session).title) stopped with an error"),
                                  body: InterfaceLanguage.current.text("The agent exited with code \(Int(code ?? 0))."), target: .session(session.id))
         case .directoryChanged, .ready:
             break
@@ -683,14 +685,14 @@ final class SessionStore {
 
     func notifyFailure(of agent: RoomAgent, project: String, reason: String) {
         let projectName = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(.critical, title: InterfaceLanguage.current.text("\(role(id: agent.roleID)?.title ?? agent.name) could not resume · \(projectName)"),
+        Notifier.shared.post(.agentFailure, title: InterfaceLanguage.current.text("\(role(id: agent.roleID)?.title ?? agent.name) could not resume · \(projectName)"),
                              body: reason, target: .project(project))
     }
 
     /// Warns when a subscription window of Claude, Codex or Gemini is nearly used up.
     private func checkUsageAlerts() async {
         guard Date().timeIntervalSince(usageCheckedAt) >= 30 else { return }
-        let alerts = Preferences.notificationSettings.allows(.resources)
+        let alerts = Preferences.notificationSettings(for: .mac).allows(.usageLimit)
         let providers = Set(rooms.values.flatMap { roster in
             roster.agents.compactMap { TaskQuotaProvider(presetID: $0.presetID) }
         })
@@ -709,7 +711,7 @@ final class SessionStore {
                 guard usageAlerts.shouldWarn("\(name):\(window.label)", usedPercent: window.used, resetsAt: window.reset,
                                              threshold: threshold, at: Date()) else { continue }
                 let reset = window.reset.map { " Resets \(Format.dateTime($0))." } ?? ""
-                Notifier.shared.post(.resources, title: "\(name) usage limit: \(window.label)",
+                Notifier.shared.post(.usageLimit, title: "\(name) usage limit: \(window.label)",
                                      body: "\(Int(window.used))% used.\(reset)", target: nil)
             }
         }
@@ -721,7 +723,7 @@ final class SessionStore {
         overBudget.insert(session.id)
         recorder.addEvent(session, kind: "budget", detail: String(format: "$%.2f", cost))
         Notifier.shared.post(
-            .resources,
+            .budget,
             title: "Session budget of “\(session.displayName)” exceeded",
             body: String(format: "Spent ≈ $%.2f at API prices with a budget of $%.2f.", cost, budget),
             target: .session(session.id)
@@ -978,7 +980,7 @@ final class SessionStore {
         guard budget > 0, todaySpendUSD >= budget, dailyBudgetWarnedOn != today else { return }
         dailyBudgetWarnedOn = today
         Notifier.shared.post(
-            .resources,
+            .budget,
             title: "Daily budget exceeded",
             body: String(format: "Today agents spent ≈ $%.2f at API prices with a budget of $%.2f.", todaySpendUSD, budget),
             target: .report
@@ -1133,7 +1135,7 @@ extension SessionStore {
         let spent = inTokens
             ? "\(agent?.name ?? "Agent") used \(Format.tokens(Int(amount))) of \(Format.tokens(Int(budget))) tokens its role allows per task."
             : "Estimated \(Format.dollars(amount)) of \(Format.dollars(budget)) at API rates."
-        Notifier.shared.post(.resources, title: taskID.map { "Task \($0) reached its \(inTokens ? "token " : "")budget" } ?? "Monthly project budget reached",
+        Notifier.shared.post(.budget, title: taskID.map { "Task \($0) reached its \(inTokens ? "token " : "")budget" } ?? "Monthly project budget reached",
                              body: "\(name) · \(spent)",
                              target: taskID.map { .task($0, project: project) } ?? .project(project))
     }

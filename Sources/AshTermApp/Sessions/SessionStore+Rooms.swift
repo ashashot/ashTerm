@@ -565,7 +565,7 @@ extension SessionStore {
             }
             let body = String(task.title.prefix(200))
             let target = NotificationTarget.task(task.id, project: project)
-            notifyRemote(title: title, body: body, target: target)
+            notifyRemote(category, title: title, body: body, target: target)
             Notifier.shared.post(category, title: title, body: body, target: target)
         }
     }
@@ -660,9 +660,9 @@ extension SessionStore {
     private func notifyReply(from agent: RoomAgent, project: String, text: String) {
         let title = "\(role(id: agent.roleID)?.title ?? agent.name) · \(URL(fileURLWithPath: project).lastPathComponent)"
         let body = String(text.prefix(200))
-        notifyRemote(title: title, body: body, target: .chat(project))
+        notifyRemote(.agentMessage, title: title, body: body, target: .chat(project))
         guard !NSApp.isActive || selectedID != project else { return }
-        Notifier.shared.post(.attention, title: title, body: body, target: .chat(project))
+        Notifier.shared.post(.agentMessage, title: title, body: body, target: .chat(project))
     }
 
     /// An idle agent may be flagged as needing attention only because it rang the bell when it
@@ -795,7 +795,7 @@ extension SessionStore {
 
     private func postFallback(title: String, body: String, agent: RoomAgent, project: String, sessionID: String? = nil) {
         let projectName = URL(fileURLWithPath: project).lastPathComponent
-        Notifier.shared.post(.resources, title: "\(title) · \(projectName)", body: body,
+        Notifier.shared.post(.usageLimit, title: "\(title) · \(projectName)", body: body,
                              target: sessionID.map { .session($0) } ?? .project(project))
     }
 

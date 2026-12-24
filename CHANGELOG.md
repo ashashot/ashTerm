@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A task's Assignee lists only running agents: those of the chosen room, or of the whole project when no room
+  is chosen, on the Mac and in ashTerm Remote. An assignee that is not running stays listed, marked Not running.
 - Monitoring costs less while sessions sit idle: the terminal screen is read only when it changes,
   the process-tree walk is linear instead of quadratic, and the watcher reuses its argument buffer.
 - A process's listening ports are read at most every few seconds instead of every tick, the git

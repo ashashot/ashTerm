@@ -506,8 +506,8 @@ extension SessionStore {
         return preset.flatMap { taskProviderCapacity(project)[$0.id]?.weight }.map { $0 > 0 } ?? true
     }
 
-    /// Agents whose program runs now, busy or not: the ones automatic assignment may choose.
-    private func runningAgents(_ roster: Roster) -> Set<String> {
+    /// Agents whose program runs now, busy or not: the ones that may get a new task.
+    func runningAgents(_ roster: Roster) -> Set<String> {
         Set(roster.agents.filter {
             switch activity(of: $0) {
             case .working, .waitingForTask, .needsAttention: true

@@ -712,6 +712,22 @@ private func tempProject() throws -> String {
         #expect(targets.launch.map(\.name) == ["closed", "fresh"])
         #expect(targets.paused.map(\.name) == ["alone-paused", "in-paused-room"])
     }
+
+    @Test func aTaskIsOfferedToRunningAgentsOfItsRoom() {
+        let roster = Roster(rooms: [.main, Room(id: "web", name: "Web")], agents: [
+            agent("main-on"), agent("main-off"), agent("web-on", room: "web"), agent("web-off", room: "web"),
+        ])
+        let id = Dictionary(uniqueKeysWithValues: roster.agents.map { ($0.name, $0.id) })
+        let active: Set<String> = [id["main-on"]!, id["web-on"]!]
+        func names(_ room: String?, current: String? = nil) -> [String] {
+            roster.assignable(in: room, active: active, current: current.flatMap { id[$0] }).map(\.name)
+        }
+        #expect(names(nil) == ["main-on", "web-on"])
+        #expect(names("web") == ["web-on"])
+        #expect(names(nil, current: "main-off") == ["main-on", "main-off", "web-on"])
+        #expect(names("web", current: "main-off") == ["web-on"])
+        #expect(roster.assignable(in: nil, active: [], current: nil).isEmpty)
+    }
 }
 
 @Test func protocolTextConfinesTheAgentToItsWorkingFolder() {

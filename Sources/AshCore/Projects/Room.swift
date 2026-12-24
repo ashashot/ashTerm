@@ -118,6 +118,12 @@ public struct Roster: Codable, Sendable, Equatable {
         agents.filter { self.roomID(of: $0) == roomID }
     }
 
+    /// Agents to offer for a task: the running ones of its room, or of the whole project without
+    /// a room. The task's present assignee stays among them even when it does not run.
+    public func assignable(in roomID: String?, active: Set<String>, current: String?) -> [RoomAgent] {
+        (roomID.map(agents(in:)) ?? agents).filter { active.contains($0.id) || $0.id == current }
+    }
+
     /// Moves an agent into a new session. Its name, mailbox, room and lead post stay, so the
     /// team keeps writing to it as before. A fresh conversation forgets the old one.
     public mutating func attach(_ agentID: String, to sessionID: String, keepingConversation: Bool) {

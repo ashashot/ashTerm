@@ -93,6 +93,9 @@ enum API {
         let roomID: String
         let activity: String
         let sessionID: String?
+
+        /// The agent's program runs now, so it can take a task.
+        var isRunning: Bool { ["working", "ready", "needs you"].contains(activity) }
     }
 
     struct Approval: Decodable, Sendable, Equatable, Identifiable {

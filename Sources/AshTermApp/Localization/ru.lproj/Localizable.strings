@@ -788,3 +788,5 @@
 "Command" = "Команда";
 "Project folder" = "Папка проекта";
 "The command has to keep running in the terminal: use “docker compose up” without -d. With a port, ashTerm also checks that the service answers. Changes apply at the next start." = "Команда должна оставаться запущенной в терминале: используйте «docker compose up» без -d. Если указан порт, ashTerm проверяет, отвечает ли сервис. Изменения вступят в силу при следующем запуске.";
+"No agents are running in this project. Launch one to assign the task to it." = "В проекте нет запущенных агентов. Запустите агента, чтобы назначить ему задачу.";
+"No agents are running in this room. Launch one to assign the task to it." = "В комнате нет запущенных агентов. Запустите агента, чтобы назначить ему задачу.";

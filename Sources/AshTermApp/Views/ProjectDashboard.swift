@@ -2178,9 +2178,26 @@ private struct TaskEditor: View {
         return roster.agents(in: room)
     }
 
-    private func label(_ agent: RoomAgent) -> String {
-        guard task.roomID == nil, let room = roster.room(of: agent) else { return agent.name }
-        return "\(agent.name) · \(room.name)"
+    private func label(_ agent: RoomAgent, isRunning: Bool) -> String {
+        var parts = [agent.name]
+        if task.roomID == nil, let room = roster.room(of: agent) { parts.append(room.name) }
+        if !isRunning { parts.append(InterfaceLanguage.current.text("Not running")) }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var assigneePicker: some View {
+        let running = store.runningAgents(roster)
+        let choices = roster.assignable(in: task.roomID, active: running, current: task.agentID)
+        Picker("Assignee", selection: $task.assignee) {
+            Text("Auto").tag(TaskAssignee.auto)
+            Text("Nobody").tag(TaskAssignee.nobody)
+            ForEach(choices) { Text(label($0, isRunning: running.contains($0.id))).tag(TaskAssignee.agent($0.id)) }
+        }
+        if !agents.contains(where: { running.contains($0.id) }) {
+            Text(task.roomID == nil ? "No agents are running in this project. Launch one to assign the task to it."
+                 : "No agents are running in this room. Launch one to assign the task to it.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 
     private var attachmentsSection: some View {
@@ -2265,11 +2282,7 @@ private struct TaskEditor: View {
                     Text("None").tag(String?.none)
                     ForEach(roster.rooms) { Text($0.name).tag(Optional($0.id)) }
                 }
-                Picker("Assignee", selection: $task.assignee) {
-                    Text("Auto").tag(TaskAssignee.auto)
-                    Text("Nobody").tag(TaskAssignee.nobody)
-                    ForEach(agents) { Text(label($0)).tag(TaskAssignee.agent($0.id)) }
-                }
+                assigneePicker
                 if let hint {
                     Text(hint).font(.callout).foregroundStyle(.orange)
                 }

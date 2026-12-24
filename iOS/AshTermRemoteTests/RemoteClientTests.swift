@@ -187,6 +187,14 @@ struct ViewHelperTests {
         #expect(SessionRow.pill(for: nil) == nil)
     }
 
+    /// The words the Mac sends for an agent's activity.
+    @Test(arguments: [("working", true), ("ready", true), ("needs you", true),
+                      ("paused", false), ("exited", false), ("not running", false)])
+    func onlyRunningAgentsTakeTasks(activity: String, expected: Bool) {
+        let agent = API.Agent(id: "a", name: "a", title: "A", roomID: "main", activity: activity, sessionID: nil)
+        #expect(agent.isRunning == expected)
+    }
+
     @Test func recipientLabels() {
         let project = API.Project(
             path: "/p", name: "p",

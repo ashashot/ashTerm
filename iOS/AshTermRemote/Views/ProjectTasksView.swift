@@ -168,7 +168,7 @@ private struct NewMobileTaskView: View {
     }
 
     private var agents: [API.Agent] {
-        project.agents.filter { roomID == nil || $0.roomID == roomID }
+        project.agents.filter { $0.isRunning && (roomID == nil || $0.roomID == roomID) }
     }
 
     var body: some View {
@@ -192,7 +192,7 @@ private struct NewMobileTaskView: View {
                         ForEach(agents) { Text($0.name).tag(Assignee.agent($0.id)) }
                     }
                 } footer: {
-                    Text("Automatic uses the project’s assignment settings on your Mac. With Nobody the task waits until you choose an agent.")
+                    Text("Automatic uses the project’s assignment settings on your Mac. With Nobody the task waits until you choose an agent. Only running agents are listed.")
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }

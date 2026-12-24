@@ -327,6 +327,11 @@ private struct NotificationsSettings: View {
                 NotificationColumns(title: "Agents")
             }
             Section {
+                row(.serviceFailure, "A service stops with an error")
+            } header: {
+                NotificationColumns(title: "Services")
+            }
+            Section {
                 row(.usageLimit, "A usage limit is close or an agent changes models because of it")
                 Picker("Warn at quota usage", selection: $usageThreshold) {
                     ForEach([75, 80, 90, 95, 100], id: \.self) { Text("\($0)%").tag($0) }

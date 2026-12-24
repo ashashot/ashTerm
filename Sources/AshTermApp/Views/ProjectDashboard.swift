@@ -6,6 +6,7 @@ import SwiftUI
 enum ProjectTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case tasks = "Tasks"
+    case services = "Services"
     case chat = "Chat"
     case memory = "Memory"
     var id: String { rawValue }
@@ -81,6 +82,11 @@ struct ProjectDashboard: View {
                     .frame(maxWidth: .infinity)
             case .tasks:
                 ProjectTasksView(projectPath: projectPath)
+                    .id(projectPath)
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity)
+            case .services:
+                ProjectServicesView(project: projectPath)
                     .id(projectPath)
                     .frame(maxWidth: 1100)
                     .frame(maxWidth: .infinity)
@@ -173,6 +179,7 @@ struct ProjectDashboard: View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
             detailsCard
             latestUpdateCard
+            ServicesSummaryCard(project: projectPath) { tab = .services }
             budgetCard
             limitsCard
             ProjectResources(project: projectPath, roster: roster).id(projectPath)
@@ -590,6 +597,7 @@ struct ProjectDashboard: View {
 
     private func refresh() async {
         let path = projectPath
+        if tab == .overview { await store.services.refresh(path) }
         let repository = await Task.detached(priority: .utility) {
             (status: GitInspector.status(at: path), commits: GitInspector.recentCommits(at: path, limit: 4),
              state: ProjectState.load(project: path))

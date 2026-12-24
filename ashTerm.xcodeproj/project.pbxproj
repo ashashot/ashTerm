@@ -21,6 +21,7 @@
 		67E6EA78E221B69CBEF00149 /* AshTerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 372EEA53FC323FA6E65517B5 /* AshTerminalView.swift */; };
 		6F929582F8E48F6179608E68 /* RoleLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67C2DEEAEBF63592B5E4DAB4 /* RoleLauncher.swift */; };
 		7AF93E76B3B3B5E1561FE4CB /* ProjectChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B68B6C070E283C8F18DAB7E /* ProjectChatView.swift */; };
+		E06439EF11714B8B8D7F0209 /* ProjectServicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99084903E09C4CA993F192F5 /* ProjectServicesView.swift */; };
 		885B3369729BC56FD57979DC /* AgentLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28801F42E4218D6788586A1E /* AgentLauncher.swift */; };
 		88BA91EA90574FD8A978515D /* ProjectDashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B32841FE44E263964D3E3CF /* ProjectDashboard.swift */; };
 		8C526DDD21D5DF9CD563A2F9 /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97CEE9EE95CAD0C9A4C0827D /* Notifier.swift */; };
@@ -36,6 +37,7 @@
 		B500B4A5E593D0EC6874AAF1 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33B1426FC47CF49075C87A99 /* Appearance.swift */; };
 		B71854E4233CAE3D3C1295F1 /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 183A31652B8CF365DCBD1E61 /* MenuBarContent.swift */; };
 		B88B2F36227BD4EAC34059AC /* SessionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */; };
+		CD7A711D4C704FAEB0E8441E /* ServiceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFB8565EA65043359BFDDF33 /* ServiceController.swift */; };
 		B9D125D189AF0DDF21A1AE00 /* HistoryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B82748EC5D6D83422AD510 /* HistoryViews.swift */; };
 		C68A62730C7B1F997BF2466D /* ashterm in Resources */ = {isa = PBXBuildFile; fileRef = BD7513E30ADE7108C7C3C2AE /* ashterm */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C7EB35EACE631A2CAE420143 /* AshtermCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 426F4EF1364B573BC7C598B7 /* AshtermCLI.swift */; };
@@ -85,10 +87,12 @@
 		6638D0B86EF100AE90BF8968 /* SessionInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionInspector.swift; sourceTree = "<group>"; };
 		67C2DEEAEBF63592B5E4DAB4 /* RoleLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoleLauncher.swift; sourceTree = "<group>"; };
 		6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionMonitor.swift; sourceTree = "<group>"; };
+		CFB8565EA65043359BFDDF33 /* ServiceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceController.swift; sourceTree = "<group>"; };
 		6C3346FED1BCACB7408D9AE0 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		7B1D1CB4CDF7DCD70296BE1D /* SessionStatusBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStatusBar.swift; sourceTree = "<group>"; };
 		8967645A5E71D303FD144007 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		8B68B6C070E283C8F18DAB7E /* ProjectChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectChatView.swift; sourceTree = "<group>"; };
+		99084903E09C4CA993F192F5 /* ProjectServicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectServicesView.swift; sourceTree = "<group>"; };
 		97CEE9EE95CAD0C9A4C0827D /* Notifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifier.swift; sourceTree = "<group>"; };
 		A1E5C0010000000000000001 /* RemoteAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAccess.swift; sourceTree = "<group>"; };
 		A1E5C0010000000000000003 /* RemoteSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSettingsView.swift; sourceTree = "<group>"; };
@@ -138,6 +142,7 @@
 				6C3346FED1BCACB7408D9AE0 /* OnboardingView.swift */,
 				45E926AED909F2A2BE028C1F /* PaneLayoutView.swift */,
 				8B68B6C070E283C8F18DAB7E /* ProjectChatView.swift */,
+				99084903E09C4CA993F192F5 /* ProjectServicesView.swift */,
 				0B32841FE44E263964D3E3CF /* ProjectDashboard.swift */,
 				3F7FFF94BFBB8D0C42572EEB /* ProjectRoomSheet.swift */,
 				A9E3173B54B5C32EC41DABD3 /* ProjectsSection.swift */,
@@ -264,6 +269,7 @@
 			children = (
 				66100C99959126BD496E340B /* HistoryRecorder.swift */,
 				6BE47E0CC63BEA97E9546D09 /* SessionMonitor.swift */,
+				CFB8565EA65043359BFDDF33 /* ServiceController.swift */,
 				8967645A5E71D303FD144007 /* SessionStore.swift */,
 				CF2AFA30958C6ECBB75073C7 /* SessionStore+Rooms.swift */,
 				3BF6DC757424F3B48BC2C01D /* SplitLayout.swift */,
@@ -424,6 +430,7 @@
 				5855E323E59188ACB4E6BFD0 /* OnboardingView.swift in Sources */,
 				149D1DA9E2CE27DA4681B505 /* PaneLayoutView.swift in Sources */,
 				7AF93E76B3B3B5E1561FE4CB /* ProjectChatView.swift in Sources */,
+				E06439EF11714B8B8D7F0209 /* ProjectServicesView.swift in Sources */,
 				88BA91EA90574FD8A978515D /* ProjectDashboard.swift in Sources */,
 				1F87291A78DE08B55B58B997 /* ProjectRoomSheet.swift in Sources */,
 				91AE48EF00576ED2282583EF /* ProjectsSection.swift in Sources */,
@@ -433,6 +440,7 @@
 				3010B82D529BDF278A8F97BD /* RolesView.swift in Sources */,
 				9AAA53420A2DCF54D65692F1 /* SessionInspector.swift in Sources */,
 				B88B2F36227BD4EAC34059AC /* SessionMonitor.swift in Sources */,
+				CD7A711D4C704FAEB0E8441E /* ServiceController.swift in Sources */,
 				A1E5C0010000000000000002 /* RemoteAccess.swift in Sources */,
 				A1E5C0010000000000000004 /* RemoteSettingsView.swift in Sources */,
 				A1E5C0010000000000000006 /* RemoteWebApp.swift in Sources */,
@@ -472,7 +480,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 94;
+				CURRENT_PROJECT_VERSION = 95;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -481,7 +489,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.34.0;
+				MARKETING_VERSION = 0.35.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm;
 				PRODUCT_NAME = AshTerm;
 				SDKROOT = macosx;
@@ -493,7 +501,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 94;
+				CURRENT_PROJECT_VERSION = 95;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -502,7 +510,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.34.0;
+				MARKETING_VERSION = 0.35.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mbx.ashterm;
 				PRODUCT_NAME = AshTerm;
 				SDKROOT = macosx;

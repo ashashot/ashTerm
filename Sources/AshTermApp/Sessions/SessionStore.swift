@@ -144,6 +144,8 @@ final class SessionStore {
     /// Agent spending today across all sessions, refreshed periodically.
     private(set) var todaySpendUSD: Double = 0
     @ObservationIgnored let recorder = HistoryRecorder()
+    /// Local services of the projects.
+    @ObservationIgnored let services = ServiceController()
     @ObservationIgnored private var dailyBudgetWarnedOn: Date?
     /// Sessions already warned about exceeding the budget.
     private(set) var overBudget: Set<TerminalSession.ID> = []
@@ -212,6 +214,7 @@ final class SessionStore {
         Notifier.shared.setUp()
         Notifier.shared.onOpen = { [weak self] in self?.open($0) }
         roles = roleStore.all()
+        services.attach(self)
         // `open -a ashTerm --env ASHTERM_INITIAL_COMMAND='…'` runs a command in a session of its own.
         let initialCommand = ProcessInfo.processInfo.environment["ASHTERM_INITIAL_COMMAND"]
         newSession(command: initialCommand)
@@ -640,6 +643,7 @@ final class SessionStore {
         case .shell(let shellEvent):
             recorder.handle(shellEvent, in: session)
             watchForCrash(shellEvent, in: session, isVisible: isVisible)
+            services.handle(shellEvent, in: session, isVisible: isVisible)
             return
         case .processExited(let process):
             recorder.recordExited(process, in: session)
@@ -804,6 +808,9 @@ final class SessionStore {
         // A stopped process cannot handle the request to quit.
         thaw(session)
         var members = await monitor.members(shell: shell, sid: session.id)
+        if services.owns(sessionID: session.id) {
+            await interrupt(session, members.filter { $0.pid != shell })
+        }
         if includingShell {
             session.hangUp()
         } else {
@@ -816,6 +823,22 @@ final class SessionStore {
                   survivors.count, session.id, survivors.map { String($0.pid) }.joined(separator: ", "))
         }
         return survivors
+    }
+
+    /// Presses Ctrl-C and waits: dev servers and `docker compose` clean up after it, while a
+    /// quick SIGKILL would leave containers and child processes behind.
+    private func interrupt(_ session: TerminalSession, _ jobs: [ProcessIdentity]) async {
+        guard jobs.contains(where: ProcessSignaler.isAlive) else { return }
+        session.press("\u{3}")
+        let deadline = ContinuousClock.now + .seconds(12)
+        while ContinuousClock.now < deadline, jobs.contains(where: ProcessSignaler.isAlive) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Ends what runs in the session and keeps its shell, without asking.
+    func stopJobs(of session: TerminalSession) async {
+        await terminate(session, includingShell: false)
     }
 
     func membersOf(_ session: TerminalSession) async -> [ProcessIdentity] {
@@ -834,6 +857,7 @@ final class SessionStore {
         let tabID = session.tabID
         let tabIndex = tabs.firstIndex { $0.id == tabID }
         sessions.remove(at: index)
+        services.sessionClosed(session.id)
         lastFocused[tabID] = nil
 
         if let remaining = layouts[tabID]?.removing(session.id) {

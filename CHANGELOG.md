@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A project's Services tab: the commands it needs running locally, with Start, Stop and Restart for each and
+  Start all and Stop all, their status, port, CPU and memory, and their output in a terminal. ashTerm suggests
+  services from Docker Compose files, `package.json`, Procfiles, Django, Laravel and Rails. The overview shows
+  their status, and a service that stops with an error can notify you.
 - Settings → Notifications: each event has its own switch for this Mac and for the iPhone, and each device
   has a master switch. Blocked tasks and agent failures, requests for input and agents' messages, usage
   limits and budgets are now separate. Your earlier choices are kept. Menu bar icon moved to General.

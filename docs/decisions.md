@@ -152,3 +152,17 @@ Architectural and product decisions for ashTerm: what was decided, why, and whic
 3. *Accept as inherent*: chosen — consistent with the single-user threat model and the file-based contract (2026-12-21).
 
 **Scope.** Control socket only; the phone remote (HTTP) has its own token boundary (2026-12-15). Revisit if ashTerm ever runs agents under different users or the threat model widens past one trusted user.
+
+## 2026-12-23 — Project services run in ashTerm sessions
+
+**Decision.** A project's local services are listed in `.ashterm/services.json` and each one runs in an ashTerm session of its own.
+
+**Why.** Sessions already provide the output, process tree, ports, CPU and memory, history and termination. A separate background runner would duplicate all of it and hide the output.
+
+**What follows from it.**
+
+- Services end when ashTerm quits. A command that puts itself in the background (`docker compose up -d`) cannot be followed.
+- Stopping starts with Ctrl-C and a wait of up to 12 seconds, so dev servers and containers shut down cleanly.
+- Commands found in project files are only suggested; the user adds and starts them.
+
+**Alternatives considered.** `launchd` agents (survive the app, but are hard to observe and clean up) and a hidden process runner. Both rejected.

@@ -7,6 +7,7 @@ This guide uses the English labels in the macOS app. Open a project from the sid
 - [Voice tasks](#voice-tasks)
 - [Copy brief](#copy-brief)
 - [Project memory](#project-memory)
+- [Services](#services)
 - [Rooms](#rooms)
 - [Roles](#roles)
 - [CLI reference](#cli-reference)
@@ -80,6 +81,24 @@ Open **Memory** on the project dashboard to keep a shared record of **Decisions*
 - Shared entries are included in `ashterm memory`, at the end of `ashterm team`, and in **Tasks → Copy brief**.
 - The shared context is capped at **2,000 characters**, ordered from the most recently changed entries. Entries that do not fit are omitted. The character counter turns orange at 80% of the limit and red when the shared entries exceed it.
 - Do not share passwords or keys: shared entries are sent to the agents' model providers.
+
+## Services
+
+Open a project and choose **Services** to run what the project needs locally: a dev server, an API, a database.
+
+1. Click **Add service**, or **Add…** next to a suggestion under **Found in the project**. Suggestions come from Docker Compose files, `package.json`, Procfiles, Django, Laravel and Rails. Nothing starts until you start it.
+2. Enter the command and the folder it runs in. The command must stay in the foreground: use `docker compose up` without `-d`.
+3. Set **Port** if the service has one. ashTerm then shows **Running** only once the port answers, and links to it.
+
+| Status | Meaning |
+| --- | --- |
+| **Starting…** | The command has started; its port does not answer yet. |
+| **Running** | The command runs and its port, if set, answers. |
+| **Not responding** | The command runs, but the port stopped answering or did not open within a minute. |
+| **Exited with code N** | The service ended with an error. **Output** shows why. |
+| **Finished** / **Stopped** | The command ended by itself without an error, or was stopped. |
+
+Each service runs in its own ashTerm session, opened with **Output**. **Stop** presses Ctrl-C, waits up to 12 seconds, then terminates what is left. **Start all** starts every stopped service at once and skips those whose port is already taken. Services stop when ashTerm quits. The list is kept in `.ashterm/services.json`, which is not committed.
 
 ## Rooms
 

@@ -23,6 +23,7 @@ public enum NotificationCategory: CaseIterable, Sendable {
     case agentMessage
     case agentFinished
     case agentFailure
+    case serviceFailure
     case usageLimit
     case budget
 
@@ -30,7 +31,7 @@ public enum NotificationCategory: CaseIterable, Sendable {
     public var channels: Set<NotificationChannel> {
         switch self {
         case .taskCompleted, .taskStatusChanged, .taskBlocked, .attention, .agentMessage: [.mac, .phone]
-        case .agentFinished, .agentFailure, .usageLimit, .budget: [.mac]
+        case .agentFinished, .agentFailure, .serviceFailure, .usageLimit, .budget: [.mac]
         }
     }
 
@@ -44,6 +45,7 @@ public enum NotificationCategory: CaseIterable, Sendable {
         case .agentMessage: "notifyAgentMessage"
         case .agentFinished: "notifyAgentFinished"
         case .agentFailure: "notifyAgentFailure"
+        case .serviceFailure: "notifyServiceFailure"
         case .usageLimit: "notifyUsageLimit"
         case .budget: "notifyBudget"
         }
@@ -56,7 +58,7 @@ public enum NotificationCategory: CaseIterable, Sendable {
         case .taskBlocked, .agentFailure: "notifyCritical"
         case .attention, .agentMessage: "notifyAttention"
         case .usageLimit, .budget: "notifyResources"
-        case .taskCompleted, .taskStatusChanged, .agentFinished: nil
+        case .taskCompleted, .taskStatusChanged, .agentFinished, .serviceFailure: nil
         }
     }
 }

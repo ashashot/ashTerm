@@ -98,6 +98,8 @@ Open a project and choose **Services** to run what the project needs locally: a 
 | **Exited with code N** | The service ended with an error. **Output** shows why. |
 | **Finished** / **Stopped** | The command ended by itself without an error, or was stopped. |
 
+Agents started from ashTerm are told to keep this list complete: they add a service with `ashterm services add` when they create a project or a new service, and it appears in the tab within seconds. They cannot start it from there. Agents that were already running learn the rule when they are launched again.
+
 Each service runs in its own ashTerm session, opened with **Output**. **Stop** presses Ctrl-C, waits up to 12 seconds, then terminates what is left. **Start all** starts every stopped service at once and skips those whose port is already taken. Services stop when ashTerm quits. The list is kept in `.ashterm/services.json`, which is not committed.
 
 ## Rooms
@@ -176,5 +178,8 @@ ashterm tasks TASK_ID status done
 | `ashterm name [NAME]` | From an ashTerm session, set its sidebar name. Run it without a name to restore the folder name. |
 | `ashterm run [--split] COMMAND` | From an ashTerm session, run a command in a new tab or an adjacent pane. |
 | `ashterm layout [AREA ...]` | Scaffold areas in the current project folder. Choices are `app`, `web`, `server`, `database`, `docs`, and `scripts`. The `database` area creates `db/`. |
+| `ashterm services` | List the local services of the current project, as in its **Services** tab. |
+| `ashterm services add NAME "COMMAND" [--folder PATH] [--port N]` | Add a service to the list, or update the one with that name. It is not started. |
+| `ashterm services remove NAME` | Take a service off the list. |
 | `ashterm service add NAME` | Create `services/NAME/` in the current project and update `docs/STRUCTURE.md`. |
 | `ashterm statusline` | Internal Claude Code integration that consumes status JSON from standard input. |

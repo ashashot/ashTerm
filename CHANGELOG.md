@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Agents add the services they create to the project's Services tab themselves, with the new command
+  `ashterm services add NAME "COMMAND" [--folder PATH] [--port N]`. The user still starts them.
 - A project's Services tab: the commands it needs running locally, with Start, Stop and Restart for each and
   Start all and Stop all, their status, port, CPU and memory, and their output in a terminal. ashTerm suggests
   services from Docker Compose files, `package.json`, Procfiles, Django, Laravel and Rails. The overview shows

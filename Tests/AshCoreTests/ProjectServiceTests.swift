@@ -120,6 +120,62 @@ struct ProjectServiceTests {
         #expect(ServiceSuggestions.port(in: command) == expected)
     }
 
+    @Test func readsTheCommandLine() throws {
+        #expect(try ServiceCommand(arguments: []) == .list)
+        #expect(try ServiceCommand(arguments: ["add", "Web", "npm run dev -- --port 3000", "--folder", "web", "--port", "3000"])
+            == .add(name: "Web", command: "npm run dev -- --port 3000", folder: "web", port: 3000))
+        #expect(try ServiceCommand(arguments: ["remove", "Web"]) == .remove(name: "Web"))
+        for wrong in [["add", "Web"], ["add", "Web", "npm", "run"], ["add", "Web", "x", "--port"], ["add", "Web", "x", "--port", "a"],
+                      ["remove"], ["start", "Web"]] {
+            #expect(throws: ServiceCommand.Failure.self) { try ServiceCommand(arguments: wrong) }
+        }
+    }
+
+    @Test func agentsAddUpdateAndRemove() throws {
+        let root = try project(["web/index.html": ""])
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        func run(_ words: String...) throws -> String { try ServiceCommand(arguments: words).run(project: root) }
+        #expect(try run() == "no services")
+        #expect(try run("add", "Web", "npm run dev", "--folder", "web", "--port", "3000") == "added Web: npm run dev  in web  port 3000")
+        let id = try ProjectServiceStore.load(project: root)[0].id
+        #expect(try run("add", "web", "npm start", "--folder", "web") == "updated web: npm start  in web")
+        #expect(try ProjectServiceStore.load(project: root).map(\.id) == [id])
+        #expect(throws: ProjectService.Invalid.folder("../x")) { try run("add", "X", "x", "--folder", "../x") }
+        #expect(try run("remove", "WEB") == "removed web")
+        #expect(throws: ServiceCommand.Failure.self) { try run("remove", "web") }
+    }
+
+    @Test func parallelAddsAreAllKept() async throws {
+        let root = try project()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for index in 0..<20 {
+                group.addTask { _ = try ServiceCommand(arguments: ["add", "s\(index)", "run"]).run(project: root) }
+            }
+            try await group.waitForAll()
+        }
+        #expect(try ProjectServiceStore.load(project: root).count == 20)
+    }
+
+    @Test func findsTheProjectOfAFolder() throws {
+        let root = try project([".ashterm/room.json": "{}", "web/src/a": "", "sub/.git/HEAD": "", "sub/x/a": "",
+                                ".worktrees/fix/web/a": ""])
+        let bare = try project([".git/HEAD": "", "api/a": ""])
+        defer { for path in [root, bare] { try? FileManager.default.removeItem(atPath: path) } }
+        for folder in ["", "/web/src", "/sub/x", "/.worktrees/fix/web"] {
+            #expect(ServiceCommand.project(containing: root + folder) == root)
+        }
+        #expect(ServiceCommand.project(containing: bare + "/api") == bare)
+        // A home folder with its own .ashterm is not a project.
+        #expect(ServiceCommand.project(containing: root + "/web/src", home: root) == root + "/web/src")
+    }
+
+    @Test func agentsAreToldToListServices() {
+        #expect(ProjectWorkspaceInstructions.text(root: "/p").contains("ashterm services add NAME \"COMMAND\""))
+        #expect(RoomStore.protocolText(projectDirectory: "/p", agentName: "a", roleTitle: "Dev", roomName: "Main")
+            .contains("ashterm services add"))
+    }
+
     @Test func probesAPort() throws {
         let handle = socket(AF_INET, SOCK_STREAM, 0)
         var address = sockaddr_in()

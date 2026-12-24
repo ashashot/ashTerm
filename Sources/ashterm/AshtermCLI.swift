@@ -19,6 +19,12 @@ USAGE:
       Running Claude Code instances with status, tokens and estimated cost.
   ashterm projects [ROOT]
       Projects under ROOT (default ~/Sites): Claude, other agents, git; grouping folders.
+  ashterm services
+      Local services of the project in the current folder, as in its Services tab.
+  ashterm services add NAME "COMMAND" [--folder PATH] [--port N]
+      List a service, or update the one with that name. The user starts it in ashTerm.
+  ashterm services remove NAME
+      Take a service off the list.
 
 Inside an ashTerm session:
   ashterm notify MESSAGE        macOS notification, session marked as waiting for you
@@ -449,6 +455,16 @@ func layoutCommand(_ command: String, _ arguments: [String]) {
     }
 }
 
+/// `ashterm services …` for the project the current folder belongs to.
+func servicesCommand(_ arguments: [String]) {
+    do {
+        let project = ServiceCommand.project(containing: FileManager.default.currentDirectoryPath)
+        Swift.print(try ServiceCommand(arguments: arguments).run(project: project))
+    } catch {
+        fail(error.localizedDescription)
+    }
+}
+
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("ashterm: \(message)\n".utf8))
     exit(1)
@@ -476,6 +492,7 @@ enum AshtermCLI {
         case "git": gitCommand(Array(arguments.dropFirst()))
         case "agents": agentsCommand()
         case "projects": projectsCommand(Array(arguments.dropFirst()))
+        case "services": servicesCommand(Array(arguments.dropFirst()))
         case "service", "layout": layoutCommand(arguments[0], Array(arguments.dropFirst()))
         case "notify": control(.notify, Array(arguments.dropFirst()))
         case "name": control(.name, Array(arguments.dropFirst()))

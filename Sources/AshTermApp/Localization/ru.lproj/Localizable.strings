@@ -770,6 +770,7 @@
 "Stopping…" = "Останавливается…";
 "Finished" = "Завершён";
 "Exited with code %lld" = "Завершился с кодом %lld";
+"Port %@" = "Порт %@";
 "Port %@ is already in use by another program." = "Порт %@ уже занят другой программой.";
 "Open the terminal the service runs in" = "Открыть терминал, в котором работает сервис";
 "Output of %@" = "Вывод %@";

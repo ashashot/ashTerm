@@ -243,7 +243,10 @@ private struct ServiceCard: View {
     private func usage(_ session: TerminalSession) -> some View {
         HStack(spacing: DesignTokens.Spacing.sm) {
             ForEach(controller.openPorts(service, in: project), id: \.self) { port in
-                if let url = URL(string: "http://localhost:\(port)") {
+                if let domain = controller.domains[port], let host = domain.host() {
+                    Link(host, destination: domain).help("Open in the browser")
+                    Text("Port \(String(port))").monospacedDigit()
+                } else if let url = URL(string: "http://localhost:\(port)") {
                     Link("localhost:\(String(port))", destination: url).help("Open in the browser")
                 }
             }

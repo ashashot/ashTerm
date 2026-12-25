@@ -25,6 +25,9 @@ final class ServiceController {
     private(set) var states: [Key: ServiceRun.State] = [:]
     /// The last failure to read, save or start, by project.
     var errors: [String: String] = [:]
+    /// Local domains by the port behind them, e.g. 8100 → https://shop.local.
+    private(set) var domains: [Int: URL] = [:]
+    @ObservationIgnored private var domainsCheckedAt = Date.distantPast
     private var answeringPorts: Set<Int> = []
     private var entries: [Key: Entry] = [:]
     @ObservationIgnored private weak var store: SessionStore?
@@ -85,6 +88,15 @@ final class ServiceController {
             followProcesses(of: key)
             update(key)
         }
+        await refreshDomains()
+    }
+
+    /// Domains change rarely, and Caddy logs every request, so it is not asked at each refresh.
+    private func refreshDomains() async {
+        guard states.values.contains(where: \.isLive), Date().timeIntervalSince(domainsCheckedAt) > 30 else { return }
+        domainsCheckedAt = Date()
+        let loaded = await LocalDomains.load()
+        if domains != loaded { domains = loaded }
     }
 
     // MARK: Editing

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A running service shows its local domain, such as `shop.local`, and its port separately, when a Caddy on
+  this Mac serves the port. Without a domain it still shows `localhost` with the port.
 - Agents add the services they create to the project's Services tab themselves, with the new command
   `ashterm services add NAME "COMMAND" [--folder PATH] [--port N]`. The user still starts them.
 - A project's Services tab: the commands it needs running locally, with Start, Stop and Restart for each and

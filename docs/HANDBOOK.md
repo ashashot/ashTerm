@@ -88,7 +88,7 @@ Open a project and choose **Services** to run what the project needs locally: a 
 
 1. Click **Add service**, or **Add…** next to a suggestion under **Found in the project**. Suggestions come from Docker Compose files, `package.json`, Procfiles, Django, Laravel and Rails. Nothing starts until you start it.
 2. Enter the command and the folder it runs in. The command must stay in the foreground: use `docker compose up` without `-d`.
-3. Set **Port** if the service has one. ashTerm then shows **Running** only once the port answers, and links to it.
+3. Set **Port** if the service has one. ashTerm then shows **Running** only once the port answers, and links to it. When a Caddy on this Mac serves the port under a local domain, such as `shop.local`, the link shows the domain and the port stands next to it. ashTerm reads the domains from Caddy's admin API on port 2019 or 2020.
 
 | Status | Meaning |
 | --- | --- |

@@ -217,6 +217,10 @@ struct LeadLaunchSheet: View {
         SheetScaffold(title: "Lead of “\(room.name)”", icon: "star", primaryTitle: "Save",
                       primaryDisabled: policy.isEnabled && (policy.programs.isEmpty || policy.roles?.isEmpty == true),
                       primary: save) {
+            SheetToggle("Lead can pause and resume agents", isOn: Binding(
+                get: { policy.canPauseAgents == true },
+                set: { policy.canPauseAgents = $0 }
+            ), help: "The lead can pause work and resume paused agents in this room, including agents you paused.")
             SheetToggle("Lead can launch agents", isOn: $policy.isEnabled,
                         help: "The lead starts closed agents of this room and adds new ones without asking you. Each agent spends your quota.")
             if policy.isEnabled {
@@ -263,14 +267,17 @@ struct LeadLaunchSheet: View {
     }
 
     private func save() {
-        let wasEnabled = LeadLaunchPolicy.load(projectPath, room: room.id).isEnabled
+        let previous = LeadLaunchPolicy.load(projectPath, room: room.id)
         do {
             try policy.save(projectPath, room: room.id)
         } catch {
             self.error = error.localizedDescription
             return
         }
-        if policy.isEnabled, !wasEnabled { store.tellLead(of: room.id, project: projectPath, "The user lets you start agents in this room. Details: ashterm launch") }
+        if policy.canPauseAgents == true, previous.canPauseAgents != true {
+            store.tellLead(of: room.id, project: projectPath, "You can now use ashterm pause NAME and ashterm resume NAME in this room.")
+        }
+        if policy.isEnabled, !previous.isEnabled { store.tellLead(of: room.id, project: projectPath, "The user lets you start agents in this room. Details: ashterm launch") }
         dismiss()
     }
 }

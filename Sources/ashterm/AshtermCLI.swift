@@ -41,6 +41,8 @@ For agents of a project room:
   ashterm vote NAME             vote for the room lead during an election
   ashterm status TEXT           the lead sets the project status shown on the dashboard
   ashterm launch                what the lead may start here, if the user allows it
+  ashterm pause NAME            pause an agent in your room (authorized lead)
+  ashterm resume NAME           resume an agent in your room (authorized lead)
   ashterm launch NAME           start a closed agent of your room (lead)
   ashterm launch --new ROLE [PROGRAM]   add an agent to your room and start it (lead)
   ashterm memory                decisions, requirements, problems and results the user shared
@@ -484,6 +486,9 @@ enum AshtermCLI {
         case "inbox": room(.inbox, Array(arguments.dropFirst()))
         case "vote": room(.vote, Array(arguments.dropFirst()))
         case "status": room(.status, Array(arguments.dropFirst()))
+        case "pause", "resume":
+            guard arguments.count == 2 else { fail("usage: ashterm pause|resume NAME") }
+            room(arguments[0] == "pause" ? .pause : .resume, Array(arguments.dropFirst()))
         case "launch": room(.launch, Array(arguments.dropFirst()))
         case "memory": memoryCommand(Array(arguments.dropFirst()))
         case "tasks": tasksCommand(Array(arguments.dropFirst()))

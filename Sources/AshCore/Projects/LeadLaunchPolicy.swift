@@ -8,6 +8,8 @@ public struct LeadLaunchPolicy: Codable, Equatable, Sendable {
     public static let programIDs = ["claude", "codex", "gemini", "antigravity", "claude-local", "codex-local"]
     public static let range = 1...20
 
+    /// Independent of launch permission. Older room settings omit this field.
+    public var canPauseAgents: Bool?
     public var isEnabled = false
     /// Agents of the room with an open session, the lead included.
     public var maxRunning = 4
@@ -16,6 +18,25 @@ public struct LeadLaunchPolicy: Codable, Equatable, Sendable {
     public var roles: Set<String>?
 
     public init() {}
+
+    public func pauseTarget(named name: String, caller: RoomAgent, roster: Roster) throws -> RoomAgent {
+        guard roster.isLead(caller), !roster.isPaused(caller) else {
+            throw PauseError("only the active room lead may pause or resume agents")
+        }
+        guard canPauseAgents == true else {
+            throw PauseError("the user has not enabled pause and resume for this room")
+        }
+        guard let target = roster.agents(in: roster.roomID(of: caller)).first(where: { $0.name == name }),
+              target.id != caller.id else {
+            throw PauseError("choose another agent in your room: ashterm team")
+        }
+        return target
+    }
+
+    private struct PauseError: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) { errorDescription = message }
+    }
 
     public static func key(_ project: String, room: String) -> String { "leadLaunch:\(room):\(project)" }
 

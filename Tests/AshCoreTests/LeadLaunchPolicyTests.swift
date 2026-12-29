@@ -10,6 +10,27 @@ import Testing
         return policy
     }
 
+    @Test func pauseRequiresSeparatePermissionAndActiveLeadership() throws {
+        var room = Room(name: "Dev")
+        let lead = RoomAgent(name: "lead", roleID: "dev", presetID: "codex", directory: ".", roomID: room.id)
+        room.leadID = lead.id
+        var peer = RoomAgent(name: "peer", roleID: "dev", presetID: "codex", directory: ".", roomID: room.id)
+        peer.isPaused = true
+        let other = Room(name: "Other")
+        let outsider = RoomAgent(name: "outside", roleID: "dev", presetID: "codex", directory: ".", roomID: other.id)
+        var roster = Roster(rooms: [room, other], agents: [lead, peer, outsider])
+        var policy = try JSONDecoder().decode(LeadLaunchPolicy.self, from: JSONEncoder().encode(enabled()))
+        #expect(throws: (any Error).self) { try policy.pauseTarget(named: "peer", caller: lead, roster: roster) }
+        policy.canPauseAgents = true
+        #expect(try policy.pauseTarget(named: "peer", caller: lead, roster: roster).id == peer.id)
+        #expect(throws: (any Error).self) { try policy.pauseTarget(named: "outside", caller: lead, roster: roster) }
+        #expect(throws: (any Error).self) { try policy.pauseTarget(named: "lead", caller: lead, roster: roster) }
+        roster.agents[1].isPaused = false
+        #expect(throws: (any Error).self) { try policy.pauseTarget(named: "lead", caller: peer, roster: roster) }
+        roster.rooms[0].isPaused = true
+        #expect(throws: (any Error).self) { try policy.pauseTarget(named: "peer", caller: lead, roster: roster) }
+    }
+
     @Test func offUntilTurnedOn() {
         #expect(LeadLaunchPolicy().refusal(program: "claude", role: "qa", running: 0) != nil)
         #expect(enabled().refusal(program: "claude", role: "qa", running: 1) == nil)

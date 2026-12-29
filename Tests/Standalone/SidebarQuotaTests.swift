@@ -27,6 +27,13 @@ struct SidebarQuotaTests {
         precondition(quota?.current(at: now.addingTimeInterval(500)) == nil)
         precondition(SidebarQuota.codex(tail: Data(other.utf8)) == nil)
 
+        let report = quota!.report("Codex", at: now)
+        precondition(report.contains("75% left") && report.contains("81% left"))
+        precondition(!report.contains("rollout-test"))
+        precondition(quota!.report("Codex", at: now.addingTimeInterval(500)).contains("unknown"))
+        let stale = SidebarQuota(updated: now, windows: [.init(label: "7d", used: 0, reset: now.addingTimeInterval(8000))])
+        precondition(stale.report("Claude", at: now.addingTimeInterval(3600)).contains("unknown"))
+
         func gemini(_ text: String) -> SidebarQuota? { SidebarQuota.gemini(screen: text, at: now) }
         precondition(gemini("42% used\nUsage limit: 100")?.windows.first?.used == 42)
         precondition(gemini("42% used\nUsage limit: 100")?.current(at: now.addingTimeInterval(3600)) == nil)

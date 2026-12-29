@@ -283,6 +283,19 @@ struct SidebarQuota: Equatable, Sendable {
         windows.first?.reset.map { Int($0.timeIntervalSince(updated).rounded()) }
     }
 
+    /// A future reset alone does not make an old reading current.
+    func report(_ provider: String, at now: Date) -> String {
+        let stamp = updated.ISO8601Format()
+        guard (0..<3600).contains(now.timeIntervalSince(updated)), let quota = current(at: now) else {
+            return "\(provider): unknown (last update \(stamp))"
+        }
+        let limits = quota.windows.map { window in
+            let percent = window.remaining.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "en_US_POSIX")))
+            return "\(window.label) \(percent)% left, reset \(window.reset?.ISO8601Format() ?? "unknown")"
+        }
+        return "\(provider): \(limits.joined(separator: "; ")) (updated \(stamp))"
+    }
+
     func current(at now: Date) -> SidebarQuota? {
         let valid = windows.filter {
             (0...100).contains($0.used) && ($0.reset ?? updated.addingTimeInterval(3600)) > now

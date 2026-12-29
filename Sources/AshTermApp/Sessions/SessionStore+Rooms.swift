@@ -959,6 +959,17 @@ extension SessionStore {
                 }
                 try ProjectMemory.add(project: project, kind: kind, text: request.text, author: caller.name)
                 return ControlResponse(ok: true, message: "Suggested. Agents see it once the user shares it in the project's Memory.")
+            case .quota:
+                guard caller.sessionID == request.sessionID, roster.isLead(caller), !roster.isPaused(caller) else {
+                    return refuse("only an active room lead may check quota")
+                }
+                guard request.text.isEmpty else { return refuse("usage: ashterm quota") }
+                let now = Date()
+                let report = TaskQuotaProvider.allCases.map { provider in
+                    let reading = provider == .gemini ? SidebarQuota.gemini(in: sessions) : taskQuotaReadings[provider]
+                    return reading?.report(provider.rawValue, at: now) ?? "\(provider.rawValue): unknown"
+                }
+                return ControlResponse(ok: true, message: report.joined(separator: "\n"))
             case .launch:
                 return launchForLead(request.text, caller: caller, project: project, roster: roster)
             case .notify, .name, .run:
@@ -993,6 +1004,7 @@ extension SessionStore {
                 lines.append("As a lead you may also write to:")
                 lines += others
             }
+            lines.append("Check account limits: ashterm quota.")
             if LeadLaunchPolicy.load(project, room: own).isEnabled {
                 lines.append("The user lets you start agents in this room: ashterm launch.")
             }

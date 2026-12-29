@@ -14,6 +14,7 @@ public struct ControlRequest: Codable, Sendable, Equatable {
         /// entry; without it the shared entries are shown), and starting agents, for a lead the
         /// user allows to.
         case msg, team, inbox, vote, status, rooms, tasks, memory, launch
+        case quota
     }
 
     /// The caller's `ASHTERM_SID`.

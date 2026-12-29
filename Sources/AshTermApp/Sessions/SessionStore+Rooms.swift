@@ -959,6 +959,16 @@ extension SessionStore {
                 }
                 try ProjectMemory.add(project: project, kind: kind, text: request.text, author: caller.name)
                 return ControlResponse(ok: true, message: "Suggested. Agents see it once the user shares it in the project's Memory.")
+            case .pause, .resume:
+                guard caller.sessionID == request.sessionID else { return refuse("session has changed") }
+                let policy = LeadLaunchPolicy.load(project, room: roster.roomID(of: caller))
+                let target = try policy.pauseTarget(named: request.text, caller: caller, roster: roster)
+                let pause = request.command == .pause
+                setPaused(pause, agent: target, project: project)
+                if let error = roomError { return refuse(error) }
+                let state = pause ? "paused" : "resumed"
+                let hint = !pause && session(for: target) == nil ? ". Session closed. Start with ashterm launch \(target.name)" : ""
+                return ControlResponse(ok: true, message: "\(target.name) \(state)\(hint)")
             case .launch:
                 return launchForLead(request.text, caller: caller, project: project, roster: roster)
             case .notify, .name, .run:
@@ -993,7 +1003,11 @@ extension SessionStore {
                 lines.append("As a lead you may also write to:")
                 lines += others
             }
-            if LeadLaunchPolicy.load(project, room: own).isEnabled {
+            let policy = LeadLaunchPolicy.load(project, room: own)
+            if policy.canPauseAgents == true {
+                lines.append("Manage your room: ashterm pause NAME or ashterm resume NAME.")
+            }
+            if policy.isEnabled {
                 lines.append("The user lets you start agents in this room: ashterm launch.")
             }
             lines.append("Rooms of other projects: ashterm rooms; a lead writes to a lead with ashterm msg <project>/<agent>.")

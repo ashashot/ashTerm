@@ -725,6 +725,8 @@
 "All roles" = "Все роли";
 "%@ launched %@" = "%@ запускает агента %@";
 "Elect a lead (spends a few tokens), let the lead launch agents, rename or delete the room" = "Выбрать руководителя (тратит немного токенов), разрешить ему запускать агентов, переименовать или удалить комнату";
+"Lead can pause and resume agents" = "Руководитель может приостанавливать и возобновлять работу агентов";
+"The lead can pause work and resume paused agents in this room, including agents you paused." = "Руководитель может приостанавливать и возобновлять работу агентов комнаты, в том числе тех, кого вы поставили на паузу.";
 "Lead can launch agents" = "Руководитель может запускать агентов";
 "Lead Can Launch Agents…" = "Запуск агентов руководителем…";
 "Lead of “%@”" = "Руководитель комнаты «%@»";

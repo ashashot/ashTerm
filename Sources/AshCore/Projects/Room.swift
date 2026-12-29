@@ -425,6 +425,7 @@ public enum RoomStore {
         - Update progress with `ashterm tasks ID status todo|inProgress|blocked|done`.
         - `ashterm vote <name>`: vote for the room lead while an election runs;
         - `ashterm status "<one or two sentences>"`: the lead updates the project status after notable milestones;
+        - `ashterm pause NAME` pauses a teammate and `ashterm resume NAME` continues their session when the user allows this in your room. Use `ashterm launch NAME` for a closed session;
         - `ashterm launch`: a lead whom the user allows to start agents sees the limit, programs and roles; then `ashterm launch NAME` starts a closed agent of the room and `ashterm launch --new ROLE [PROGRAM]` adds one. Start only as many as the work needs: each one spends the user's quota;
         - `ashterm memory`: show the project memory, the decisions, requirements, problems and results the user chose to share with agents; `ashterm team` ends with the same "Project memory" block;
         - `ashterm memory add decision|requirement|problem|result "<text>"`: suggest an entry.
